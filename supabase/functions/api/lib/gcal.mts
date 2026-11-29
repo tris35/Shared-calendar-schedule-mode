@@ -82,6 +82,16 @@ export async function handleCallback(url: URL) {
   if (!tok.refresh_token) throw new Error("Google 没有给长期授权，请到 myaccount.google.com/permissions 移除本 App 后再连接一次");
   if (!String(tok.scope || "").includes("auth/calendar")) throw new Error("请在 Google 授权画面勾选「日历」权限");
 
+  // 一个 Gmail 只能由一个人连接；一个 App 日历也只能有一个 Google 连结（两个人连同一个会互相复制、产生重复活动）
+  const taken: any = await db.gmailLinkedBy(gmail, userId);
+  const mine: any[] = await db.listMyCalendars(userId);
+  const target = (await db.getGoogleLink(userId))?.app_calendar_id ?? (mine.find((c) => c.role === "owner") || mine[0])?.id;
+  const calTaken: any = target ? await db.calendarSyncLink(target) : null;
+  if (taken || (calTaken && calTaken.user_id !== userId)) {
+    if (tok.access_token) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tok.access_token)}`, { method: "POST" }).catch(() => {});
+    const who = taken || calTaken;
+    throw new Error(`这个日历已经由 ${who.name} 同步 ${calTaken?.gmail || gmail}，你不用再连接`);
+  }
   const { timezone } = await getSettings();
   const old = await db.getGoogleLink(userId);
   const link: Link = { user_id: userId, gmail, refresh_token: tok.refresh_token, calendar_id: old?.gmail === gmail ? old.calendar_id : "" };

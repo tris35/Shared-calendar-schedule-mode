@@ -6,6 +6,9 @@ export const langFrom = (req: Request) => normLang(req.headers.get("x-lang"));
 
 // 服务器内部用简体中文写错误讯息，回传前依语言翻译（$1、$2 是括号里抓到的内容）
 const T: [RegExp, Record<Exclude<Lang, "zh">, string>][] = [
+  [/^这个日历已经由 (.+) 同步 (\S+)，你不用再连接$/, { en: "This calendar is already synced with $2 by $1. You don't need to connect.", "zh-TW": "這個日曆已經由 $1 同步 $2，你不用再連接", ms: "Kalendar ini sudah disegerakkan dengan $2 oleh $1. Anda tidak perlu menyambung." }],
+  [/^这个日历已经由 (.+) 同步 (\S+)$/, { en: "This calendar is already synced with $2 by $1", "zh-TW": "這個日曆已經由 $1 同步 $2", ms: "Kalendar ini sudah disegerakkan dengan $2 oleh $1" }],
+  [/^(\S+) 已经由 (.+) 连接，你不用再连接$/, { en: "$1 is already connected by $2. You don't need to connect.", "zh-TW": "$1 已經由 $2 連接，你不用再連接", ms: "$1 sudah disambung oleh $2. Anda tidak perlu menyambung." }],
   [/^请输入正确的 Gmail 地址$/, { en: "Please enter a valid Gmail address", "zh-TW": "請輸入正確的 Gmail 地址", ms: "Sila masukkan alamat Gmail yang sah" }],
   [/^请输入你的名字$/, { en: "Please enter your name", "zh-TW": "請輸入你的名字", ms: "Sila masukkan nama anda" }],
   [/^请输入名字$/, { en: "Please enter a name", "zh-TW": "請輸入名字", ms: "Sila masukkan nama" }],

@@ -182,7 +182,9 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "auth") {
       if (seg[1] === "me" && method === "GET") {
         const link = await db.getGoogleLink(me.id);
-        return Response.json({ ...publicUser(me), avatar: await avatarUrl(me), google: link ? { gmail: link.gmail, appCalendarId: link.app_calendar_id ?? null, calendarName: link.calendar_name || desc(normLang(me.lang), "calendar") } : null });
+        // 这个日历和哪个 Gmail 同步、谁连的（每个人都看得到）
+        const cs: any = calId ? await db.calendarSyncLink(calId) : null;
+        return Response.json({ ...publicUser(me), avatar: await avatarUrl(me), calendarSync: cs ? { gmail: cs.gmail, by: cs.name, mine: cs.user_id === me.id } : null, google: link ? { gmail: link.gmail, appCalendarId: link.app_calendar_id ?? null, calendarName: link.calendar_name || desc(normLang(me.lang), "calendar") } : null });
       }
       // 头像照片：上传（App 已经裁成正方形、缩小）/ 移除
       // 注册到一半按「返回登录」→ 这个帐号不算注册（只限还没完成设定的帐号）
@@ -489,6 +491,8 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "google" && seg[1] === "app-calendar" && method === "PUT") {
       const cid = Number((await body()).calendarId);
       if (!roleIn(cid)) notFound();
+      const cs: any = await db.calendarSyncLink(cid);
+      if (cs && cs.user_id !== me.id) throw new HttpError(409, `这个日历已经由 ${cs.name} 同步 ${cs.gmail}`);
       await db.setGoogleAppCalendar(me.id, cid);
       return Response.json({ ok: true });
     }
@@ -594,7 +598,15 @@ export async function handleApi(req: Request): Promise<Response> {
 
     // ---------- 我的 Google 日历 ----------
     if (r === "google") {
-      if (seg[1] === "connect" && method === "POST") return Response.json({ url: await authUrl(siteUrl, me.id, String((await body()).gmail || me.email)) });
+      if (seg[1] === "connect" && method === "POST") {
+        // 这个日历已经有人同步 / 这个 Gmail 已经有人连了 → 不用（也不能）再连接
+        const gmail = String((await body()).gmail || me.email).trim().toLowerCase();
+        const cs: any = await db.calendarSyncLink(calId);
+        if (cs && cs.user_id !== me.id) throw new HttpError(409, `这个日历已经由 ${cs.name} 同步 ${cs.gmail}，你不用再连接`);
+        const taken: any = await db.gmailLinkedBy(gmail, me.id);
+        if (taken) throw new HttpError(409, `${gmail} 已经由 ${taken.name} 连接，你不用再连接`);
+        return Response.json({ url: await authUrl(siteUrl, me.id, gmail) });
+      }
       if (seg[1] === "disconnect" && method === "POST") { await disconnect(me.id); return Response.json({ ok: true }); }
       // 我的 Google「我的日历」清单，和每个日历是否同步（勾选）
       if (seg[1] === "calendars" && !seg[2] && method === "GET") return Response.json(await listSyncCalendars(me.id));

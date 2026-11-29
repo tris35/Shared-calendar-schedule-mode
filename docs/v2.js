@@ -90,6 +90,9 @@ const T = {
   trash: ["回收站", "Recycle bin"], restore: ["复原", "Restore"], restored: ["已复原", "Restored"], trash_empty: ["回收站是空的", "The recycle bin is empty"],
   days_left: ["{n} 天后永久删除", "Deleted for good in {n} days"], hours_left: ["{n} 小时后永久删除", "Deleted for good in {n} h"], deleted_by: ["{who} 删除", "Deleted by {who}"],
   a_event_restored: ["{who} 复原了「{t}」", "{who} restored “{t}”"], storage: ["照片空间", "Photo space"], photos_n: ["{n} 张照片", "{n} photos"], fixed: ["固定", "Fixed"], connected_as: ["已连接：{g}", "Connected: {g}"],
+  g_linked: ["已同步：<b>{g}</b>（由 {n} 连接）", "Synced with <b>{g}</b> (connected by {n})"],
+  g_linked_other: ["这个日历已经和 Google 日历同步，你不用再连接。", "This calendar is already synced with Google Calendar. You don't need to connect."],
+  g_not_linked: ["这个日历还没有连接 Google 日历，请管理员连接。", "This calendar isn't linked to Google Calendar yet. Ask an admin to connect it."],
 };
 let lang = LANGS[store.get("lang")] ? store.get("lang") : (navigator.language || "").startsWith("zh") ? "zh" : "en";
 const t = (k, v = {}) => String((T[k] || [k, k])[lang === "zh" ? 0 : 1]).replace(/\{(\w+)\}/g, (_, x) => esc(v[x] ?? ""));
@@ -767,7 +770,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=254"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=255"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1450,10 +1453,10 @@ async function openSettings() {
         <div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === (me.timezone || tz()) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div></div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
+      <div class="sec" id="s-google"><h3>${t("google")}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
       <div class="sec" id="s-req"><h3>${t("requests")}</h3><div class="list" id="req-list"></div></div>
       <div class="sec"><h3>${t("admins")}</h3><div class="list" id="adm-list"></div></div>
-      <div class="sec" id="s-google"><h3>${t("google")}</h3><div id="g-box"></div></div>
       <div class="sec"><h3>${t("storage")}</h3><div id="st-box">${sk("", "height:46px")}</div></div>
       <div class="sec"><h3>${t("backup")}</h3><div class="sub" id="bk-info">${t("no_backup")}</div>
         <div class="lbl" style="margin-top:6px">${t("now_data")}</div>
@@ -1534,6 +1537,7 @@ async function openSettings() {
     };
     $("#s-cal", d)?.addEventListener("change", async (e) => { store.set("cal", e.target.value); d.close(); await loadConfig(); state.cursor = null; renderApp(); });
     $("#s-logout", d).onclick = async () => { if (!(await confirmBox({ title: t("cf_logout"), text: oqCount ? t("cf_logout_pending", { n: oqCount }) : t("cf_logout_t"), ok: t("logout"), danger: !!oqCount }))) return; await clearDataCache(); store.set("token", null); store.set("cal", null); d.close(); Object.assign(ob, { step: 0, emoji: null }); boot(); };
+    drawGoogle(d);
     if (isAdmin()) wireAdmin(d); else drawApply(d);
   });
 }
@@ -1550,7 +1554,7 @@ async function drawApply(d) {
   } catch (e) { box.textContent = e.message; }
 }
 function wireAdmin(d) {
-  drawRequests(d); drawAdmins(d); drawGoogle(d); drawStorage(d);
+  drawRequests(d); drawAdmins(d); drawStorage(d);
   api("/api/admin/backup/info").then((r) => {
     // 每周存下来的备份：每一份都可以下载（Excel / 完整）
     const box = $("#bk-saved", d);
@@ -1643,6 +1647,11 @@ async function drawGoogle(d) {
   const box = $("#g-box", d);
   if (!box.children.length) box.innerHTML = skRows(3, 50);
   const me = await api("/api/auth/me").catch(() => state.me);
+  // 每个日历只有一个 Google 连结：大家都看得到连到哪个 Gmail、谁连的
+  const cs = me.calendarSync;
+  const linked = cs ? `<div class="g-linked">🔗 ${t("g_linked", { g: cs.gmail, n: cs.by })}</div>` : "";
+  if (cs && !cs.mine) { box.innerHTML = `${linked}<p class="sub">${t("g_linked_other")}</p>`; return; }
+  if (!me.google && !isAdmin()) { box.innerHTML = `<p class="sub">${t("g_not_linked")}</p>`; return; }
   if (!me.google) {
     box.innerHTML = `<div class="row"><div class="field"><label for="g-mail">${t("gmail_for_sync")}</label><input class="input" id="g-mail" type="email" value="${esc(me.email)}"></div>
       <button class="btn" id="g-connect">${t("connect")}</button></div>`;
@@ -1651,7 +1660,7 @@ async function drawGoogle(d) {
     };
     return;
   }
-  box.innerHTML = `<div class="sub">${t("connected_as", { g: me.google.gmail })}</div><div class="list" id="g-cals"></div>
+  box.innerHTML = `${linked || `<div class="sub">${t("connected_as", { g: me.google.gmail })}</div>`}<div class="list" id="g-cals"></div>
     <div class="row"><button class="btn sm" id="g-sync">${t("sync_now")}</button><button class="btn danger sm" id="g-off">${t("disconnect")}</button></div>`;
   try {
     const cals = await api("/api/google/calendars");

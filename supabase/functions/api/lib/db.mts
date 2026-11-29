@@ -718,6 +718,15 @@ export async function addTourSeen(id: number, page: string) {
   await sql`UPDATE users SET tours_seen = array_append(tours_seen, ${page}) WHERE id = ${id} AND NOT (${page} = ANY(tours_seen))`;
   return getUser(id);
 }
+// ---- 每个日历只有一个 Google 连结：谁连了、哪个 Gmail ----
+export async function calendarSyncLink(calendarId: number) {
+  return (await sql`SELECT gl.user_id, gl.gmail, COALESCE(u.name, ${UNKNOWN_USER}) AS name FROM google_links gl LEFT JOIN users u ON u.id = gl.user_id
+    WHERE gl.app_calendar_id = ${calendarId} ORDER BY gl.user_id LIMIT 1`)[0] ?? null;
+}
+export async function gmailLinkedBy(gmail: string, exceptUser: number) {
+  return (await sql`SELECT gl.user_id, gl.app_calendar_id, COALESCE(u.name, ${UNKNOWN_USER}) AS name FROM google_links gl LEFT JOIN users u ON u.id = gl.user_id
+    WHERE lower(gl.gmail) = lower(${gmail}) AND gl.user_id <> ${exceptUser} LIMIT 1`)[0] ?? null;
+}
 // ---- 一次性清理（2026-11-29：两个帐号连了同一个 Gmail，App 在 Google 里多建的副本） ----
 export async function cleanupPending(limit: number) {
   return sql`SELECT calendar_id, google_event_id FROM cleanup_google_20261129 WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;

@@ -785,3 +785,9 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 .evd-dot{width:12px;height:12px;border-radius:50%;background:var(--c);display:inline-block}
 .evd-row.bad .evd-main,.evd-row.bad .evd-ic{color:#f87171}
 [data-theme="light"] .evd-row.bad .evd-main,[data-theme="light"] .evd-row.bad .evd-ic{color:#dc2626}
+
+/* 设置：这个日历和哪个 Gmail 同步 */
+.g-linked{padding:12px 14px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);font-size:15px}
+.g-linked b{color:var(--cyan)}
+[data-theme="light"] .g-linked{background:#eff6ff;border-color:#bfdbfe}
+[data-theme="light"] .g-linked b{color:#1d4ed8}
