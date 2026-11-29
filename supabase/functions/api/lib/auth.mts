@@ -159,7 +159,6 @@ export const isAdmin = (u: any) => {
 /** Top Admin：可以批准管理员申请，收到申请和 Google 同步出错的弹出通知 */
 export const topAdminEmails = () => topAdmins ?? FIRST_ADMINS();
 export const isTopAdmin = (u: any) => isAdmin(u) && topAdminEmails().includes(String(u?.email || "").toLowerCase());
-export const canWhatsApp = (u: any) => isAdmin(u) || !!u?.wa_allowed;
 export const publicUser = (u: any) => ({ id: u.id, email: u.email, name: u.name, lang: u.lang || "en", admin: isAdmin(u), top: isTopAdmin(u),
   emoji: u.emoji || null, color: u.color || null, birth_month: u.birth_month ?? null, birth_day: u.birth_day ?? null,
   timezone: u.timezone || null, onboarded: !!u.onboarded, tours_seen: u.tours_seen || [] });

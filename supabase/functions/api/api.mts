@@ -10,9 +10,7 @@ import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from
 import { buildBackup } from "./lib/backup.mts";
 import { chat, claudeEnabled } from "./lib/claude.mts";
 import { syncEvent, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "./lib/gcal.mts";
-import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser, isAdmin, canWhatsApp, fixedAdmins, isTopAdmin, topAdminEmails } from "./lib/auth.mts";
-import { waConfig, sendCustomerMessage, sendTimeFor, waUsage, buildDigest, sendHourOf, isPreview, fillText, DEFAULT_SEND_HOUR, sendTest, normPhone } from "./lib/whatsapp.mts";
-import { autoFillUpcoming, scheduleOverview, refreshContacts, DEFAULT_TEXT } from "./lib/schedule.mts";
+import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser, isAdmin, fixedAdmins, isTopAdmin, topAdminEmails } from "./lib/auth.mts";
 import { tr, langFrom, normLang, LANG_CODES, desc } from "./lib/i18n.mts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -156,10 +154,10 @@ export async function handleApi(req: Request): Promise<Response> {
       if (write && roleIn(e.calendar_id) === "viewer") throw new HttpError(403, "你只能查看这个日历");
       return e;
     };
-    // 没有 WhatsApp 权限 → 忽略客户电话 / 讯息 / 自动发送的修改
+    // WhatsApp 已经不用了：客户电话 / 讯息等栏位一律不接受
     const eventInput = async () => {
       const b = await body();
-      if (!canWhatsApp(me)) { delete b.customer_phone; delete b.customer_note; delete b.customer_auto; delete b.customer_name; delete b.customer_send_at; }
+      for (const k of ["customer_phone", "customer_note", "customer_auto", "customer_name", "customer_send_at"]) delete b[k];
       return b;
     };
     // 负责人（Person in charge）：选片 / 了解 一定要选；只能选这个日历里的人（包括管理员）
@@ -174,14 +172,11 @@ export async function handleApi(req: Request): Promise<Response> {
     };
     const eventDetail = async (eid: number) => {
       // 同时查（不要一个等一个），打开行程更快
-      const [e, g, s, feed] = await Promise.all([db.getEvent(eid), db.getEventGoogle(eid, me.id), getSettings(), db.eventFeed(eid)]);
+      const [e, g, feed] = await Promise.all([db.getEvent(eid), db.getEventGoogle(eid, me.id), db.eventFeed(eid)]);
       if (!e) notFound();
       // 照片用自己的永久连结（跟 Google 日历里的一样，只能看那一张），网址里不放登录钥匙
       for (const f of feed as any[]) if (f.type === "photo") f.url = `${apiBase()}/api/p/${f.id}?s=${await photoSignature(f.id)}`;
-      return { ...e, google: g ? { synced_at: g.synced_at, error: g.error } : null, feed,
-        customer_send_at: e.start ? sendTimeFor(e, s.timezone, sendHourOf(s)).toISOString() : null, customer_send_custom: !!e.customer_send_at,
-        customer_preview: e.customer_note ? fillText(e.customer_note, e, s.timezone) : null,
-        customer_error: e.customer_error ? tr(e.customer_error, lang) : null };
+      return { ...e, google: g ? { synced_at: g.synced_at, error: g.error } : null, feed };
     };
 
     if (r === "auth") {
@@ -260,7 +255,7 @@ export async function handleApi(req: Request): Promise<Response> {
 
     if (r === "config" && method === "GET") {
       const s = await getSettings();
-      return Response.json({ admin: isAdmin(me), calendarName: cur.name || "", claude: claudeEnabled(), timezone: s.timezone, labels: db.LABELS, labelNames: cur.label_names || {}, labelList, templates, calendarId: calId, calendarRole: cur.role, waDefault: s.waDefault || s.schedule?.text || DEFAULT_TEXT, waSendHour: sendHourOf(s), waPreviewMode: isPreview(s), googleLoginReady: !!clientCredentials(), whatsapp: !!waConfig(), siteUrl: mainUrl(siteUrl), googleRedirectUri: redirectUri() });
+      return Response.json({ admin: isAdmin(me), calendarName: cur.name || "", claude: claudeEnabled(), timezone: s.timezone, labels: db.LABELS, labelNames: cur.label_names || {}, labelList, templates, calendarId: calId, calendarRole: cur.role, googleLoginReady: !!clientCredentials(), siteUrl: mainUrl(siteUrl), googleRedirectUri: redirectUri() });
     }
 
     // ---------- 行程 ----------
@@ -281,21 +276,6 @@ export async function handleApi(req: Request): Promise<Response> {
         }
       }
       if (seg[1]) await needEvent(id, method !== "GET"); // 只能看 / 改自己日历里的行程
-      // 清单：列出 / 新增（文字或范本）
-      if (seg[2] === "checklist" && method === "GET") return Response.json(await db.listChecklist(id));
-      if (seg[2] === "checklist" && method === "POST") {
-        if (!(await db.getEvent(id))) notFound();
-        const b = await body();
-        const items = b.templateId ? ((await db.getTemplate(Number(b.templateId)))?.items || []) : [String(b.text || "")];
-        await db.addChecklistItems(id, items);
-        return Response.json(await db.listChecklist(id));
-      }
-      // WhatsApp Schedule：已发送的讯息从清单删掉
-      if (seg[2] === "wa-hide" && method === "POST") {
-        if (!canWhatsApp(me)) throw new HttpError(403, "没有权限");
-        if (!(await db.hideCustomerMessage(id))) throw new HttpError(400, "还没发送的讯息不能删除");
-        return Response.json({ ok: true });
-      }
       // 任务清单：打勾完成（只在 App 里）
       if (seg[2] === "done" && method === "POST") {
         if (!(await db.setEventDone(id, !!(await body()).done, who))) notFound();
@@ -314,12 +294,6 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json(await eventDetail(id));
       }
       if (seg[2] === "sync" && method === "POST") return Response.json(await syncEvent(id, siteUrl, me.id));
-      // 立即用 WhatsApp 发讯息给客户
-      if (seg[2] === "customer-send" && method === "POST") {
-        if (!canWhatsApp(me)) throw new HttpError(403, "只有管理员允许的帐号可以发送 WhatsApp");
-        await sendCustomerMessage(id, { force: true, author: who });
-        return Response.json(await eventDetail(id));
-      }
       if (!seg[2]) {
         if (method === "GET") return Response.json(await eventDetail(id));
         if (method === "PATCH") {
@@ -387,45 +361,6 @@ export async function handleApi(req: Request): Promise<Response> {
       const ok = await db.deleteComment(id);
       if (c) sync(c.event_id);
       return Response.json({ ok });
-    }
-
-    // ---------- WhatsApp 行程摘要（管理员设定） ----------
-    if (r === "digest") {
-      if (!isAdmin(me)) throw new HttpError(403, "只有管理员可以设定");
-      const cur = (await getSettings()).digest || { mode: "off", hour: 8, phones: [] };
-      if (!seg[1] && method === "GET") {
-        const want = url.searchParams.get("preview") || (cur.mode === "date" ? cur.date : cur.mode) || ""; // 预览还没保存的选择
-        const isDate = /^\d{4}-\d{2}-\d{2}$/.test(want);
-        return Response.json({ ...cur, preview: await buildDigest(want === "weekly" ? "weekly" : "daily", new Date(), isDate ? want : undefined) });
-      }
-      if (!seg[1] && method === "PUT") {
-        const b = await body();
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? String(b.date) : "";
-        const mode = date ? "date" : ["off", "daily", "weekly"].includes(b.mode) ? b.mode : "off";
-        const hour = Math.min(23, Math.max(0, Math.floor(Number(b.hour) || 8)));
-        const phones = String(b.phones ?? "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
-        const digest = { mode, hour, phones, date, lastSent: date !== cur.date ? undefined : cur.lastSent };
-        await saveSettings({ digest });
-        return Response.json({ ...digest, preview: await buildDigest(mode === "weekly" ? "weekly" : "daily", new Date(), date || undefined) });
-      }
-    }
-
-    // ---------- 清单项目：打勾 / 删除 ----------
-    if (r === "checklist" && seg[1]) {
-      const itemId = Number(seg[1]);
-      const item: any = await db.getChecklistItem(itemId);
-      if (!item) notFound();
-      await needEvent(item.event_id, true);
-      if (method === "PATCH") { const r2 = await db.setChecklistDone(itemId, !!(await body()).done, who); if (!r2) notFound(); return Response.json(await db.listChecklist(r2.event_id)); }
-      if (method === "DELETE") { const r2 = await db.deleteChecklistItem(itemId); if (!r2) notFound(); return Response.json(await db.listChecklist(r2.event_id)); }
-    }
-    // ---------- 清单范本（所有人共用） ----------
-    if (r === "templates") {
-      if (!seg[1] && method === "GET") return Response.json(await db.listTemplates());
-      if (method !== "GET") mustAdmin(); // 所有日历共用 → 只有管理员能新增 / 改 / 删
-      if (!seg[1] && method === "POST") return Response.json(await db.saveTemplate(await body()));
-      if (seg[1] && method === "PUT") { const t2 = await db.saveTemplate({ ...(await body()), id: Number(seg[1]) }); if (!t2) notFound(); return Response.json(t2); }
-      if (seg[1] && method === "DELETE") return Response.json({ ok: await db.deleteTemplate(Number(seg[1])) });
     }
 
     // ---------- Dashboard：所有登录的人都能看；Rate 只有管理员能改 ----------
@@ -702,61 +637,7 @@ export async function handleApi(req: Request): Promise<Response> {
       }
     }
 
-    // ---------- WhatsApp 提醒（每个人都可以设定）：前一天几点发 + 讯息（所有行程一样） ----------
-    if (r === "schedule") {
-      const s = await getSettings();
-      const sc: any = { ...(s.schedule || {}) };
-      if (!seg[1] && method === "GET") return Response.json({ sendHour: sendHourOf(s), text: sc.text || DEFAULT_TEXT, whatsapp: !!waConfig(), weeklyAt: sc.weeklyAt || null });
-      if (!seg[1] && method === "PUT") {
-        mustEdit();
-        const b = await body();
-        if (b.sendHour !== undefined) {
-          const h = Math.floor(Number(b.sendHour));
-          sc.sendHour = h >= 0 && h <= 23 ? h : DEFAULT_SEND_HOUR;
-        }
-        if (b.text !== undefined) {
-          const text = String(b.text || "").trim().slice(0, 1000);
-          if (!text) throw new Error("请填写讯息");
-          sc.text = text;
-          await db.updateAutoNotes(text);
-        }
-        await saveSettings({ schedule: sc });
-        return Response.json({ ok: true });
-      }
-      // 测试发送：现在的讯息发到这个电话
-      if (seg[1] === "test" && method === "POST") {
-        mustEdit();
-        if (!canWhatsApp(me)) throw new HttpError(403, "只有管理员允许的帐号可以发送 WhatsApp"); // 跟「立即发送」一样要有 WhatsApp 权限
-        return Response.json(await sendTest(String((await body()).phone || ""), sc.text || DEFAULT_TEXT));
-      }
-      // 立即检查通讯录（不用等排程）
-      if (seg[1] === "refresh" && method === "POST") { await refreshContacts(true); return Response.json(await autoFillUpcoming()); }
-      // 找不到电话的行程（只看我能看到的日历）
-      if (seg[1] === "list" && method === "GET") {
-        const mine = new Set(myCals.map((c) => c.id));
-        const items = await scheduleOverview((e, tz) => sendTimeFor(e, tz, sendHourOf(s)));
-        // 每个客户要收到的讯息（已经换好名字、日期、时间、编号）→ 网页用 WhatsApp 按钮直接发
-        const text = sc.text || DEFAULT_TEXT;
-        return Response.json(items.filter((x: any) => mine.has(x.calendar_id)).map((x: any) => ({
-          ...x, message: fillText(text, { title: x.title, start: x.start, all_day: x.all_day, customer_name: x.name }, s.timezone) })));
-      }
-      // 员工在这里输入电话（任何国家；空 = 清掉）
-      if (seg[1] === "phone" && method === "POST") {
-        mustEdit();
-        const b = await body();
-        await needEvent(Number(b.id), true);
-        const raw = String(b.phone || "").trim();
-        const phone = raw ? normPhone(raw, (Deno.env.get("WHATSAPP_COUNTRY_CODE") || "60").replace(/\D/g, "")) : "";
-        if (raw && !phone) throw new Error("电话号码不正确");
-        await db.setTypedPhone(Number(b.id), phone || null, sc.text || DEFAULT_TEXT);
-        return Response.json({ ok: true, phone });
-      }
-    }
-
-    // WhatsApp 这个月用了几则（所有人都看得到）
-    if (r === "whatsapp" && seg[1] === "usage" && method === "GET") return Response.json(await waUsage());
-
-    // ---------- 管理员：谁可以发 WhatsApp ----------
+    // ---------- 管理员 ----------
     if (r === "admin") {
       if (!isAdmin(me)) throw new HttpError(403, "只有管理员可以设定");
       // 给客户的讯息：自己写的开头 / 结尾
@@ -813,18 +694,6 @@ export async function handleApi(req: Request): Promise<Response> {
         await saveSettings({ adminEmails: emails });
         return Response.json({ fixed: fixedAdmins(), extra: emails });
       }
-      // 每个月上限（例如 Kapso 免费方案）；0 或空 = 不限
-      if (seg[1] === "wa-limit" && method === "PUT") {
-        const n = Math.floor(Number((await body()).limit) || 0);
-        await saveSettings({ waLimit: n > 0 ? n : null });
-        return Response.json(await waUsage());
-      }
-      if (seg[1] === "users" && !seg[2] && method === "GET")
-        return Response.json((await db.listUsers()).map((u: any) => ({ id: u.id, email: u.email, name: u.name, admin: isAdmin(u), can_whatsapp: canWhatsApp(u) })));
-      if (seg[1] === "users" && seg[2] && method === "PATCH") {
-        if (!(await db.setUserWhatsApp(Number(seg[2]), !!(await body()).can_whatsapp))) notFound();
-        return Response.json({ ok: true });
-      }
     }
 
     // ---------- 设置 ----------
@@ -850,7 +719,7 @@ export async function handleApi(req: Request): Promise<Response> {
       const { timezone } = await getSettings();
       const reply = await chat(history, String(form.get("message") || ""),
         saved.map((p: any) => ({ id: p.id, mime: p.mime, data: Buffer.from(p._buf).toString("base64") })), timezone, who, lang,
-        { changed: (eid) => sync(eid), deleted: (m) => later(deleteGoogleEvents(m)), canWhatsApp: canWhatsApp(me),
+        { changed: (eid) => sync(eid), deleted: (m) => later(deleteGoogleEvents(m)),
           calendarId: calId, readable: myCals.map((c) => c.id), writable: myCals.filter((c) => c.role !== "viewer").map((c) => c.id) });
       return Response.json({ reply, photos: strip(saved) });
     }

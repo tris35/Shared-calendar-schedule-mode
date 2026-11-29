@@ -59,7 +59,7 @@ function outEvent(e: any) {
     color: e.label && LABELS[e.label] ? LABELS[e.label].hex : e.source_color || null, // 自己的颜色，或 Google 日历的颜色
     photo_count: Number(e.photo_count ?? 0), memo_count: Number(e.memo_count ?? 0),
     amount_total: e.amount_total == null ? null : Number(e.amount_total), amount_paid: e.amount_paid == null ? null : Number(e.amount_paid),
-    check_total: Number(e.check_total ?? 0), check_done: Number(e.check_done ?? 0),
+   
   };
 }
 const outRow = (r: any) => (r ? { ...r, created_at: iso(r.created_at) } : r);
@@ -68,8 +68,6 @@ const outRow = (r: any) => (r ? { ...r, created_at: iso(r.created_at) } : r);
 const EVENT_COLS = `e.*, m.name AS member_name, m.color AS member_color, m.emoji AS member_emoji,
   cu.name AS creator_name, cu.emoji AS creator_emoji, cu.color AS creator_color,
   pu.name AS person_name, pu.emoji AS person_emoji,
-  (SELECT COUNT(*) FROM event_checklist c WHERE c.event_id = e.id)::int AS check_total,
-  (SELECT COUNT(*) FROM event_checklist c WHERE c.event_id = e.id AND c.done)::int AS check_done,
   (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id)::int AS photo_count,
   (SELECT COUNT(*) FROM comments cm WHERE cm.event_id = e.id AND cm.photo_id IS NULL)::int AS memo_count`;
 
@@ -121,9 +119,6 @@ const cleanStage = (v: any) => (STAGES.includes(String(v)) ? String(v) : "booked
 const money = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
 
 /** WhatsApp Schedule：把已发送的讯息从清单拿掉 */
-export async function hideCustomerMessage(id: number) {
-  return (await sql`UPDATE events SET customer_hidden = TRUE WHERE id = ${id} AND customer_sent_at IS NOT NULL RETURNING id`).length > 0;
-}
 /** 任务清单：打勾 / 取消打勾（只在 App 里） */
 export async function setEventDone(id: number, done: boolean, who: string | null) {
   const r = await sql`UPDATE events SET done_at = ${done ? new Date().toISOString() : null}, done_by = ${done ? who : null} WHERE id = ${id} RETURNING id`;
@@ -131,9 +126,6 @@ export async function setEventDone(id: number, done: boolean, who: string | null
   return r.length > 0;
 }
 /** WhatsApp 摘要也算进每个月的用量（event_id 为空） */
-export async function logWaDigest() {
-  try { await sql`INSERT INTO wa_sent (event_id) VALUES (NULL)`; } catch { /* WhatsApp 已停用，表已删除 */ }
-}
 export async function updateEvent(id: number, e: any, author?: string | null) {
   const old = await getEvent(id);
   if (!old) return null;
@@ -205,76 +197,15 @@ export async function purgeTrash() {
 
 // ---------- 给客户的 WhatsApp ----------
 /** 还没发、开着自动发送、未来 3 天内开始的行程 */
-export async function pendingCustomerMessages() {
-  // 自己选的发送时间：到了（而且不超过 1 天前）就发；没选：行程在 3 天内（前一天下午 4 点发）
-  return sql`SELECT id, start, customer_phone, customer_note, customer_send_at FROM events
-    WHERE deleted_at IS NULL AND customer_auto AND customer_sent_at IS NULL AND customer_error IS NULL
-      AND COALESCE(customer_phone, '') <> '' AND COALESCE(customer_note, '') <> ''
-      AND ((customer_send_at IS NOT NULL AND customer_send_at <= NOW() AND customer_send_at > NOW() - INTERVAL '1 day')
-        OR (customer_send_at IS NULL AND start > NOW() AND start < NOW() + INTERVAL '3 days'))`;
-}
 // ---------- Schedule Mode：通讯录里的 booking number ----------
 /** 这个帐号的通讯录对照表整个换成新的 */
-export async function replaceContactBookings(userId: number, rows: { booking: string; name: string; phone: string; contact: string }[]) {
-  try { await sql`SELECT 1 FROM contact_bookings LIMIT 1`; } catch { return; } // WhatsApp 已停用，表已删除
-  await sql`DELETE FROM contact_bookings WHERE user_id = ${userId}`;
-  for (const r of rows)
-    await sql`INSERT INTO contact_bookings (user_id, booking, phone, name, contact) VALUES (${userId}, ${r.booking}, ${r.phone}, ${clean(r.name, 80)}, ${clean(r.contact, 200)})
-      ON CONFLICT (user_id, booking, phone) DO UPDATE SET name = EXCLUDED.name, contact = EXCLUDED.contact`;
-}
-export async function findContactBookings(booking: string) {
-  try { return await sql`SELECT booking, phone, name, contact FROM contact_bookings WHERE booking = ${booking} ORDER BY phone`; } catch { return []; }
-}
 /** 未来几天开始的行程（withPast = 也包括今天已经开始的，给清单显示） */
-export async function upcomingForSchedule(days: number, withPast = false) {
-  const from = withPast ? new Date(Date.now() - 86400_000) : new Date();
-  const to = new Date(Date.now() + days * 86400_000);
-  const rows = await sql`SELECT id, calendar_id, title, start, all_day, customer_phone, customer_name, customer_note, customer_auto, customer_sent_at,
-      customer_error, customer_send_at, customer_source, customer_lookup, customer_lookup_detail
-    FROM events WHERE deleted_at IS NULL AND start >= ${from.toISOString()} AND start < ${to.toISOString()} ORDER BY start`;
-  return rows.map((e: any) => ({ ...e, start: iso(e.start), customer_sent_at: iso(e.customer_sent_at), customer_send_at: iso(e.customer_send_at) }));
-}
 /** 从通讯录找到客户 → 填上电话、名字、提醒内容（电话换了 → 之后会重新发） */
-export async function setAutoCustomer(id: number, c: { phone: string; name: string | null; note: string }) {
-  await sql`UPDATE events SET
-      customer_sent_at = CASE WHEN customer_phone IS DISTINCT FROM ${c.phone} THEN NULL ELSE customer_sent_at END,
-      customer_error = CASE WHEN customer_phone IS DISTINCT FROM ${c.phone} THEN NULL ELSE customer_error END,
-      customer_phone = ${c.phone}, customer_name = ${clean(c.name, 80)}, customer_note = ${clean(c.note, 2000)},
-      customer_source = 'auto', customer_lookup = NULL, customer_lookup_detail = NULL
-    WHERE id = ${id}`;
-}
 /** 「WhatsApp 提醒」页签：通讯录找不到电话 → 员工自己输入（之后通讯录不会覆盖） */
-export async function setTypedPhone(id: number, phone: string | null, note: string) {
-  await sql`UPDATE events SET customer_phone = ${clean(phone, 40)}, customer_note = ${clean(note, 2000)}, customer_auto = TRUE,
-      customer_source = ${phone ? "typed" : null}, customer_lookup = NULL, customer_lookup_detail = NULL,
-      customer_sent_at = NULL, customer_error = NULL
-    WHERE id = ${id}`;
-}
 /** 改了提醒内容 → 还没发出的自动提醒也一起换 */
-export async function updateAutoNotes(text: string) {
-  await sql`UPDATE events SET customer_note = ${clean(text, 2000)} WHERE customer_source IN ('auto', 'typed') AND customer_sent_at IS NULL AND start > NOW()`;
-}
 /** 找不到 / 找到多个联络人：清掉之前自动填的电话，记下原因 */
-export async function setCustomerLookup(id: number, status: string, detail: string | null) {
-  await sql`UPDATE events SET customer_lookup = ${status}, customer_lookup_detail = ${clean(detail, 500)},
-      customer_phone = CASE WHEN customer_source = 'auto' AND customer_sent_at IS NULL THEN NULL ELSE customer_phone END
-    WHERE id = ${id}`;
-}
 
 /** 抢占发送（避免重复发）；force = 手动「立即发送」 */
-export async function claimCustomerSend(id: number, force = false) {
-  const r = force
-    ? await sql`UPDATE events SET customer_sent_at = NOW(), customer_error = NULL WHERE id = ${id} RETURNING id`
-    : await sql`UPDATE events SET customer_sent_at = NOW(), customer_error = NULL WHERE id = ${id} AND customer_sent_at IS NULL AND customer_error IS NULL RETURNING id`;
-  return r.length > 0;
-}
-// WhatsApp 已停用（wa_sent 表已删除）：这些都不会出错，只是不做事
-export async function recordWaSent(eventId: number) {
-  try { await sql`INSERT INTO wa_sent (event_id) VALUES (${eventId})`; } catch { /* 已停用 */ }
-}
-export async function countWaSentSince(since: Date) {
-  try { return Number((await sql`SELECT COUNT(*)::int AS n FROM wa_sent WHERE sent_at >= ${since.toISOString()}`)[0]?.n ?? 0); } catch { return 0; }
-}
 // ---------- 登录错误次数限制 ----------
 export async function loginFailures(email: string, ip: string) {
   const [r] = await sql`SELECT COUNT(*) FILTER (WHERE email = ${email})::int AS by_email, COUNT(*) FILTER (WHERE ip = ${ip})::int AS by_ip
@@ -288,17 +219,7 @@ export async function addLoginFailure(email: string, ip: string) {
 export async function clearLoginFailures(email: string) {
   await sql`DELETE FROM login_attempts WHERE email = ${email}`;
 }
-export async function setCustomerError(id: number, error: string) {
-  await sql`UPDATE events SET customer_sent_at = NULL, customer_error = ${error} WHERE id = ${id}`;
-}
 
-// ---------- 帐号 ----------
-export async function listUsers() {
-  return sql`SELECT id, email, name, wa_allowed, created_at FROM users ORDER BY created_at`;
-}
-export async function setUserWhatsApp(id: number, allowed: boolean) {
-  return (await sql`UPDATE users SET wa_allowed = ${allowed} WHERE id = ${id} RETURNING id`).length > 0;
-}
 export async function getUser(id: number) {
   return (await sql`SELECT * FROM users WHERE id = ${id}`)[0] ?? null;
 }
@@ -636,41 +557,6 @@ export async function setKv(key: string, value: any) {
 }
 
 
-// ---------- 每个行程的清单 ----------
-export async function listChecklist(eventId: number) {
-  return sql`SELECT id, text, done, done_by FROM event_checklist WHERE event_id = ${eventId} ORDER BY position, id`;
-}
-export async function addChecklistItems(eventId: number, texts: string[]) {
-  const [{ n }] = await sql`SELECT COALESCE(MAX(position), 0)::int AS n FROM event_checklist WHERE event_id = ${eventId}`;
-  let pos = n;
-  for (const t of texts.map((x) => clean(x, 200)).filter(Boolean)) {
-    pos++;
-    await sql`INSERT INTO event_checklist (event_id, text, position) VALUES (${eventId}, ${t}, ${pos})`;
-  }
-}
-export async function setChecklistDone(itemId: number, done: boolean, who: string | null) {
-  return (await sql`UPDATE event_checklist SET done = ${done}, done_by = ${done ? who : null} WHERE id = ${itemId} RETURNING event_id`)[0] ?? null;
-}
-export async function deleteChecklistItem(itemId: number) {
-  return (await sql`DELETE FROM event_checklist WHERE id = ${itemId} RETURNING event_id`)[0] ?? null;
-}
-// 清单范本
-export async function listTemplates() {
-  return sql`SELECT id, name, items FROM checklist_templates ORDER BY name`;
-}
-export async function saveTemplate(t: { id?: number; name: string; items: string[] }) {
-  const name = clean(t.name, 60);
-  if (!name) throw new Error("请填写范本名称");
-  const items = (t.items || []).map((x) => clean(x, 200)).filter(Boolean).slice(0, 40) as string[];
-  if (t.id) return (await sql`UPDATE checklist_templates SET name = ${name}, items = ${items} WHERE id = ${t.id} RETURNING id, name, items`)[0] ?? null;
-  return (await sql`INSERT INTO checklist_templates (name, items) VALUES (${name}, ${items}) RETURNING id, name, items`)[0];
-}
-export async function deleteTemplate(id: number) {
-  return (await sql`DELETE FROM checklist_templates WHERE id = ${id} RETURNING id`).length > 0;
-}
-export async function getTemplate(id: number) {
-  return (await sql`SELECT id, name, items FROM checklist_templates WHERE id = ${id}`)[0] ?? null;
-}
 
 
 // ---------- 日历（每个帐号自己的 + 一起编辑的） ----------
@@ -787,9 +673,6 @@ export async function joinCalendar(calendarId: number, userId: number, role: str
   // 已经是成员：保留比较高的权限
   await sql`INSERT INTO calendar_members (calendar_id, user_id, role) VALUES (${calendarId}, ${userId}, ${role})
     ON CONFLICT (calendar_id, user_id) DO UPDATE SET role = CASE WHEN calendar_members.role IN ('owner','editor') THEN calendar_members.role ELSE EXCLUDED.role END`;
-}
-export async function getChecklistItem(itemId: number) {
-  return (await sql`SELECT * FROM event_checklist WHERE id = ${itemId}`)[0] ?? null;
 }
 export async function setGoogleAppCalendar(userId: number, calendarId: number) {
   await sql`UPDATE google_links SET app_calendar_id = ${calendarId} WHERE user_id = ${userId}`;

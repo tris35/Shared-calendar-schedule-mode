@@ -135,26 +135,6 @@ async function createCalendar(l: Link, tz: string, lang: Lang) {
 }
 
 /** 读取这个 Gmail 的通讯录（只读）：每个联络人的名字和第一个电话 */
-export async function fetchContacts(l: Link) {
-  const token = await accessToken(l);
-  const out: { name: string; phone: string }[] = [];
-  let pageToken = "";
-  do {
-    const q = new URLSearchParams({ personFields: "names,phoneNumbers", pageSize: "1000", sortOrder: "LAST_MODIFIED_DESCENDING" });
-    if (pageToken) q.set("pageToken", pageToken);
-    const res = await fetch(`${PEOPLE_API}/v1/people/me/connections?${q}`, { headers: { Authorization: `Bearer ${token}` } });
-    if (res.status === 403 || res.status === 401) throw new Error("没有读取通讯录的权限，请到「设置」重新连接 Google，并允许「查看联络人」");
-    if (!res.ok) throw new Error(`Google 通讯录错误 ${res.status}`);
-    const data: any = await res.json();
-    for (const p of data.connections || []) {
-      const name = p.names?.[0]?.displayName || "";
-      const phone = p.phoneNumbers?.[0]?.value || "";
-      if (name && phone) out.push({ name, phone });
-    }
-    pageToken = data.nextPageToken || "";
-  } while (pageToken);
-  return out;
-}
 
 /** 取消连接：撤销授权（Google 日历上已同步的内容会保留） */
 export async function disconnect(userId: number) {

@@ -5,7 +5,6 @@
 //   /api/av/:id?v=&s=签名      头像照片
 //   /api/cal/<签名>.ics        订阅链接
 //   /api/cron/google-pull     资料库排程：从 Google 日历读回变更
-//   /api/cron/customer-messages  资料库排程：用 booking number 从通讯录找电话，前一天下午 2 点发 WhatsApp
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
 import { handleApi } from "./api.mts";
@@ -67,7 +66,6 @@ export async function handle(req: Request): Promise<Response> {
     else if (seg[1] === "cron" && req.method === "POST") {
       if (!(await cronAllowed(req))) res = new Response("forbidden", { status: 403 });
       else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await purgeTrash(); res = Response.json({ ok: true }); }
-      else if (seg[2] === "customer-messages") res = Response.json({ ok: true, off: "WhatsApp 提醒已停用" }); // 不再读通讯录、不发 WhatsApp
       else if (seg[2] === "backup") res = Response.json(await saveBackup()); // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
       else res = new Response("not found", { status: 404 });

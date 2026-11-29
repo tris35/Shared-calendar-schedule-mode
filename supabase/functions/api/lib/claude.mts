@@ -23,7 +23,7 @@ const fmt = (iso: string | Date, tz: string) =>
  * calendarId = 现在用的日历；readable / writable = 这个人可以看 / 可以改的日历（工具只能碰这些日历的资料）
  */
 export type ChangeHooks = {
-  changed: (eventId: number) => void; deleted: (mappings: any[]) => void; canWhatsApp?: boolean;
+  changed: (eventId: number) => void; deleted: (mappings: any[]) => void;
   calendarId: number; readable: number[]; writable: number[];
 };
 
@@ -39,11 +39,7 @@ function buildTools(tz: string, hooks: ChangeHooks) {
     label: z.enum(labelIds).optional().describe(`颜色标签：${labelHelp}`),
     member_id: z.number().int().optional().describe("负责/参加的成员 id（见 list_members）"),
     remind: z.boolean().optional().describe("前一天 12:00 Google 日历通知，默认开"),
-    customer_phone: z.string().optional().describe("客户的 WhatsApp 电话号码，例如 012-345 6789"),
-    customer_note: z.string().optional().describe("给客户的讯息（可多行）。会在行程前一天下午 4 点自动用 WhatsApp 发给客户"),
-    customer_auto: z.boolean().optional().describe("是否自动发送给客户的讯息，默认开；用户说取消发送时设为 false"),
   };
-  if (!hooks.canWhatsApp) { delete (fields as any).customer_phone; delete (fields as any).customer_note; delete (fields as any).customer_auto; } // 没权限就不能设定 WhatsApp
   // 只能碰这个人加入的日历里的行程；要修改的话不能是「只能查看」
   const VIEW_ONLY = "你只能查看这个日历";
   const canWrite = (calendarId: number | null) => calendarId != null && hooks.writable.includes(calendarId);
