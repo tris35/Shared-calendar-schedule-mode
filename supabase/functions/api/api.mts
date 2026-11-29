@@ -633,7 +633,7 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "activity" && seg[1] === "seen" && method === "POST") { await db.setActivitySeen(me.id, Math.floor(Number((await body()).upTo) || 0)); return Response.json({ ok: true }); }
     if (r === "activity" && !seg[1] && method === "GET") {
       const before = Number(url.searchParams.get("before")) || null;
-      return Response.json(await db.listActivity(myCals.map((c) => c.id), before));
+      return Response.json(await withAvatar(await db.listActivity(myCals.map((c) => c.id), before), "user_id"));
     }
 
     // ---------- 成员 ----------

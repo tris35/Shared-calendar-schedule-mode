@@ -65,7 +65,7 @@ const T = {
   no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Post"], photos: ["照片", "Photos"],
   new_label: ["新增标签", "New label"], label_name: ["标签名称", "Label name"], colour: ["颜色", "Colour"], no_tpl: ["不用模板", "No template"],
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
-  admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], more: ["更多", "More"],
+  admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
   profile: ["个人资料", "Profile"], name: ["名字", "Name"], birthday: ["生日", "Birthday"], none: ["不填", "None"], language: ["语言", "Language"], timezone: ["时区", "Time zone"],
   logout: ["登出", "Log out"], apply_admin: ["申请成为管理员", "Apply to be admin"], applied: ["已申请，等待管理员批准", "Applied, waiting for approval"],
   requests: ["管理员申请", "Admin requests"], approve: ["批准", "Approve"], reject: ["拒绝", "Reject"], no_requests: ["没有申请", "No requests"], admins: ["管理员名单", "Admins"],
@@ -767,7 +767,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=251"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=252"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1386,8 +1386,13 @@ function drawLabels() {
 async function renderActivity() {
   $("#main").innerHTML = topBar(t("nav_activity")) + `<section class="page"><div class="card"><div class="list" id="acts">${skRows(6, 58)}</div><button class="btn ghost" id="act-more" hidden>${t("more")}</button></div></section>`;
   let items = [];
-  const row = (a, i) => `<div class="item rise" style="--i:${i}">${avatar(a.emoji, a.color, "sm")}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}</div><span class="act-when">${esc(ago(a.created_at))}</span></div>`;
+  // 有关联活动的那一行可以点：显示活动日期，点了打开完整资料
+  const row = (a, i) => {
+    const open = a.event_id && a.ev_exists;
+    const day = a.ev_start ? `<div class="sub act-day">📅 ${esc(fmtDay(ymdIn(a.ev_start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${a.ev_all_day ? "" : " · " + esc(fmtTime(a.ev_start))}${a.ev_deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div>` : "";
+    return `<div class="item rise${open ? " act-open" : ""}" style="--i:${i}" ${open ? `role="button" tabindex="0" data-ev="${a.event_id}" ${a.ev_deleted ? 'data-gone="1"' : ""}` : ""}>${avatar(a.emoji, a.color, "sm", a.avatar)}
+        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when">${esc(ago(a.created_at))}</span>${open && !a.ev_deleted ? `<span class="act-go" aria-hidden="true">›</span>` : ""}</div>`;
+  };
   const load = async (before) => {
     try {
       const more = await api(`/api/activity${before ? `?before=${before}` : ""}`);
@@ -1400,6 +1405,13 @@ async function renderActivity() {
     } catch (e) { fail(e); }
   };
   $("#act-more").onclick = () => load(items[items.length - 1]?.id);
+  const go = (e) => {
+    const r = e.target.closest("[data-ev]"); if (!r) return;
+    if (r.dataset.gone) return toast(t("act_trash_t"));
+    chime("ok"); openDetail(Number(r.dataset.ev));
+  };
+  $("#acts").addEventListener("click", go);
+  $("#acts").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
   load();
 }
 

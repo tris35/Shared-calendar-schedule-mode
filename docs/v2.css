@@ -758,3 +758,12 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 [data-theme="light"] #trash-btn:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
 [data-theme="light"] #bell:hover{background:#fef3c7;border-color:#fcd34d;color:#92400e}
 [data-theme="light"] #s-logout:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
+
+/* 最新动态：可以点的那一行（打开活动完整资料） */
+.act-open{cursor:pointer;transition:border-color .2s,background .2s}
+.act-open:hover{border-color:var(--cyan);background:var(--panel-2)}
+.act-open:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.act-day{margin-top:2px}
+.act-gone{color:#f87171;font-weight:600}
+.act-go{font-size:22px;line-height:1;color:var(--muted);margin-left:4px}
+[data-theme="light"] .act-open:hover{background:#eff6ff;border-color:#bfdbfe}

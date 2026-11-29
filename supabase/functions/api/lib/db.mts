@@ -957,9 +957,11 @@ export async function setActivitySeen(userId: number, upTo: number) {
   await sql`UPDATE users SET activity_seen = GREATEST(activity_seen, ${upTo}) WHERE id = ${userId}`;
 }
 export async function listActivity(calendarIds: number[], before: number | null, limit = 50) {
+  // 连同活动的日期，和这个活动现在还在不在（在回收站 / 已经删掉），App 点一下可以打开
   return (await q(`SELECT a.id, a.action, a.title, a.event_id, a.created_at, a.user_id,
-      COALESCE(u.name, $3) AS name, u.emoji, u.color
-    FROM activity a LEFT JOIN users u ON u.id = a.user_id
+      COALESCE(u.name, $3) AS name, u.emoji, u.color, u.avatar_v,
+      e.start AS ev_start, e.all_day AS ev_all_day, (e.id IS NOT NULL) AS ev_exists, (e.deleted_at IS NOT NULL) AS ev_deleted
+    FROM activity a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN events e ON e.id = a.event_id
     WHERE (a.calendar_id = ANY($1::int[]) OR a.calendar_id IS NULL) AND ($2::int IS NULL OR a.id < $2)
     ORDER BY a.id DESC LIMIT ${Math.min(100, Math.max(1, limit))}`, [calendarIds, before, UNKNOWN_USER])).map(outRow);
 }
