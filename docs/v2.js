@@ -776,7 +776,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=257"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=258"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -920,15 +920,43 @@ function drawGrid() {
   const grid = $("#grid"); if (!grid) return;
   const map = byDay(), today = ymdIn(Date.now()), days = gridDays();
   const dows = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }));
-  grid.innerHTML = dows.map((d) => `<div class="cal-dow">${esc(d)}</div>`).join("") + days.map((d) => {
-    const list = state.loadingMonth ? [] : map.get(d) || [];
+  // 全天 / 跨好几天的活动：在每一周的最上面画成一条长条（像 Google 日历）；有时间的活动照旧是小块
+  const isBar = (e) => e.all_day || eventDays(e).length > 1;
+  const MAXR = PHONE() ? 2 : 4, max = PHONE() ? 2 : 3;
+  const bars = [], used = new Map(), hiddenOn = new Map();
+  if (!state.loadingMonth) for (let w = 0; w < 6; w++) {
+    const wk = days.slice(w * 7, w * 7 + 7), ws = wk[0], we = wk[6];
+    const seen = new Set(), segs = [];
+    for (const d of wk) for (const e of map.get(d) || []) if (isBar(e) && !seen.has(e.id)) {
+      seen.add(e.id); const ds = eventDays(e);
+      segs.push({ e, from: ds[0] < ws ? ws : ds[0], to: ds[ds.length - 1] > we ? we : ds[ds.length - 1], len: ds.length, cl: ds[0] < ws, cr: ds[ds.length - 1] > we });
+    }
+    segs.sort((a, b) => b.len - a.len || a.from.localeCompare(b.from) || a.e.title.localeCompare(b.e.title)); // 长的在上面
+    const rows = [];
+    for (const g of segs) { let r = 0; while ((rows[r] || []).some((o) => !(g.to < o.from || g.from > o.to))) r++; (rows[r] ||= []).push(g); g.row = r; }
+    for (const g of segs) {
+      const i = wk.indexOf(g.from), j = wk.indexOf(g.to);
+      if (g.row >= MAXR) { for (let k = i; k <= j; k++) hiddenOn.set(wk[k], (hiddenOn.get(wk[k]) || 0) + 1); continue; }
+      for (let k = i; k <= j; k++) used.set(wk[k], Math.max(used.get(wk[k]) || 0, g.row + 1));
+      bars.push(`<button type="button" class="cal-bar ${g.cl ? "cl" : ""} ${g.cr ? "cr" : ""} ${untaggedEv(g.e) ? "untag" : ""}" data-ev="${g.e.id}" title="${esc(g.e.title)}"
+        style="grid-row:${w + 2};grid-column:${i + 1} / ${j + 2};--row:${g.row};--c:${esc(evColor(g.e))};--ink:${inkOf(evColor(g.e))}"><b class="raw">${esc(g.e.title)}</b></button>`);
+    }
+  }
+  // 同一周每一天都留一样高的位置给长条，下面的小块才会对齐
+  const weekUsed = (w) => Math.max(0, ...days.slice(w * 7, w * 7 + 7).map((d) => used.get(d) || 0));
+  grid.innerHTML = dows.map((d, i) => `<div class="cal-dow" style="grid-row:1;grid-column:${i + 1}">${esc(d)}</div>`).join("") + days.map((d, idx) => {
+    const list = state.loadingMonth ? [] : (map.get(d) || []).filter((e) => !isBar(e));
     const fake = state.loadingMonth ? Array.from({ length: (d.charCodeAt(9) + d.charCodeAt(8)) % 3 }, (_, k) => sk("sk-chip", `animation-delay:${(k * 0.1 + (Number(d.slice(8)) % 7) * 0.05).toFixed(2)}s`)).join("") : "";
-    const max = PHONE() ? 2 : 4; // 手机：每格只放 2 个小字
     const chips = fake + list.slice(0, max).map((e) => `<span class="chip ${untaggedEv(e) ? "untag" : ""}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}"><b class="raw">${esc(e.title)}</b></span>`).join("");
-    return `<button class="cal-cell ${d.slice(0, 7) !== state.cursor ? "out" : ""} ${d === today ? "today" : ""} ${d === state.sel ? "sel" : ""}" data-day="${d}" aria-label="${esc(fmtDay(d))}">
-      <span class="cal-num">${Number(d.slice(8))}</span>${chips}${list.length > max ? `<span class="chip-more">+${list.length - max}</span>` : ""}</button>`;
-  }).join("");
+    const extra = (hiddenOn.get(d) || 0) + Math.max(0, list.length - max), rowsH = weekUsed(Math.floor(idx / 7));
+    return `<button class="cal-cell ${d.slice(0, 7) !== state.cursor ? "out" : ""} ${d === today ? "today" : ""} ${d === state.sel ? "sel" : ""}" data-day="${d}" aria-label="${esc(fmtDay(d))}" style="grid-row:${Math.floor(idx / 7) + 2};grid-column:${(idx % 7) + 1}">
+      <span class="cal-num">${Number(d.slice(8))}</span>${rowsH ? `<span class="bar-pad" style="height:calc(var(--bar-h) * ${rowsH})"></span>` : ""}${chips}${extra ? `<span class="chip-more">+${extra}</span>` : ""}</button>`;
+  }).join("") + bars.join("");
+  // 长条的位置：日期数字的下面
+  const num = grid.querySelector(".cal-cell .cal-num");
+  if (num) grid.style.setProperty("--bar-top", `${Math.round(num.getBoundingClientRect().bottom - num.closest(".cal-cell").getBoundingClientRect().top + 3)}px`);
   grid.onclick = (e) => {
+    const bar = e.target.closest(".cal-bar"); if (bar) return openDetail(Number(bar.dataset.ev)); // 点长条 = 直接打开活动
     const c = e.target.closest("[data-day]"); if (!c) return;
     state.sel = c.dataset.day; drawGrid();
     openDay(state.sel);
