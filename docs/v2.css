@@ -791,3 +791,6 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 .g-linked b{color:var(--cyan)}
 [data-theme="light"] .g-linked{background:#eff6ff;border-color:#bfdbfe}
 [data-theme="light"] .g-linked b{color:#1d4ed8}
+
+.g-xfer{margin-top:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.g-xfer .row{width:100%}

@@ -92,7 +92,13 @@ const T = {
   a_event_restored: ["{who} 复原了「{t}」", "{who} restored “{t}”"], storage: ["照片空间", "Photo space"], photos_n: ["{n} 张照片", "{n} photos"], fixed: ["固定", "Fixed"], connected_as: ["已连接：{g}", "Connected: {g}"],
   g_linked: ["已同步：<b>{g}</b>（由 {n} 连接）", "Synced with <b>{g}</b> (connected by {n})"],
   g_linked_other: ["这个日历已经和 Google 日历同步，你不用再连接。", "This calendar is already synced with Google Calendar. You don't need to connect."],
-  g_not_linked: ["这个日历还没有连接 Google 日历，请管理员连接。", "This calendar isn't linked to Google Calendar yet. Ask an admin to connect it."],
+  g_not_linked: ["这个日历还没有连接 Google 日历，请日历的创建者连接。", "This calendar isn't linked to Google Calendar yet. Ask the calendar's creator to connect it."],
+  xfer_btn: ["交给别人", "Transfer to someone"], xfer_go: ["交出", "Transfer"],
+  xfer_help: ["对方会变成这个日历的创建者，并接手 Google 同步（同一个 Gmail 继续同步）。你会变成管理员。", "They become this calendar's creator and take over Google sync (the same Gmail keeps syncing). You become an admin."],
+  xfer_nobody: ["这个日历还没有其他人。先用邀请连结加人。", "There's nobody else in this calendar yet. Invite someone first."],
+  cf_xfer: ["交给 {n}？", "Transfer to {n}?"], cf_xfer_t: ["{n} 会变成创建者，Google 同步的设定也会交给 {n}。之后只有 {n} 可以改同步，或再交给别人。", "{n} becomes the creator and takes over the Google sync settings. After this, only {n} can change the sync or transfer it again."],
+  xfer_done: ["已经交给 {n}", "Transferred to {n}"],
+  a_calendar_transferred: ["{who} 把日历的创建者交给了 {t}", "{who} transferred the calendar to {t}"],
 };
 let lang = LANGS[store.get("lang")] ? store.get("lang") : (navigator.language || "").startsWith("zh") ? "zh" : "en";
 const t = (k, v = {}) => String((T[k] || [k, k])[lang === "zh" ? 0 : 1]).replace(/\{(\w+)\}/g, (_, x) => esc(v[x] ?? ""));
@@ -770,7 +776,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=255"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=256"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1650,18 +1656,23 @@ async function drawGoogle(d) {
   // 每个日历只有一个 Google 连结：大家都看得到连到哪个 Gmail、谁连的
   const cs = me.calendarSync;
   const linked = cs ? `<div class="g-linked">🔗 ${t("g_linked", { g: cs.gmail, n: cs.by })}</div>` : "";
-  if (cs && !cs.mine) { box.innerHTML = `${linked}<p class="sub">${t("g_linked_other")}</p>`; return; }
-  if (!me.google && !isAdmin()) { box.innerHTML = `<p class="sub">${t("g_not_linked")}</p>`; return; }
+  // 只有日历的创建者（owner）有同步的按钮，也可以把创建者交给别人
+  const owner = state.config?.calendarRole === "owner";
+  const xfer = owner ? `<div class="g-xfer"><button class="btn ghost sm" id="g-xfer">${t("xfer_btn")}</button><div id="g-xfer-box" hidden></div></div>` : "";
+  if (cs && !cs.mine) { box.innerHTML = `${linked}<p class="sub">${t("g_linked_other")}</p>${xfer}`; wireXfer(d, box); return; }
+  if (!me.google && !owner) { box.innerHTML = `<p class="sub">${t("g_not_linked")}</p>`; return; }
   if (!me.google) {
     box.innerHTML = `<div class="row"><div class="field"><label for="g-mail">${t("gmail_for_sync")}</label><input class="input" id="g-mail" type="email" value="${esc(me.email)}"></div>
-      <button class="btn" id="g-connect">${t("connect")}</button></div>`;
+      <button class="btn" id="g-connect">${t("connect")}</button></div>${xfer}`;
+    wireXfer(d, box);
     $("#g-connect", box).onclick = async () => {
       try { const r = await api("/api/google/connect", { method: "POST", body: { gmail: $("#g-mail", box).value.trim() } }); location.href = r.url; } catch (e) { fail(e); }
     };
     return;
   }
   box.innerHTML = `${linked || `<div class="sub">${t("connected_as", { g: me.google.gmail })}</div>`}<div class="list" id="g-cals"></div>
-    <div class="row"><button class="btn sm" id="g-sync">${t("sync_now")}</button><button class="btn danger sm" id="g-off">${t("disconnect")}</button></div>`;
+    <div class="row"><button class="btn sm" id="g-sync">${t("sync_now")}</button><button class="btn danger sm" id="g-off">${t("disconnect")}</button></div>${xfer}`;
+  wireXfer(d, box);
   try {
     const cals = await api("/api/google/calendars");
     $("#g-cals", box).innerHTML = cals.map((c) => `<label class="item check"><input type="checkbox" data-gcal="${esc(c.id)}" ${c.enabled ? "checked" : ""} ${c.primary ? "disabled" : ""}><span class="grow">${esc(c.name)}</span></label>`).join("");
@@ -1674,6 +1685,27 @@ async function drawGoogle(d) {
   $("#g-off", box).onclick = async () => {
     if (!(await confirmBox({ title: t("cf_google"), text: t("cf_google_t"), ok: t("cf_google_ok") }))) return;
     try { await api("/api/google/disconnect", { method: "POST", body: {} }); drawGoogle(d); } catch (er) { fail(er); }
+  };
+}
+// 把日历的创建者（和 Google 同步）交给另一个成员
+function wireXfer(d, box) {
+  const b = $("#g-xfer", box); if (!b) return;
+  b.onclick = async () => {
+    const wrap = $("#g-xfer-box", box);
+    if (!wrap.hidden) { wrap.hidden = true; return; }
+    let people = [];
+    try { people = (await api("/api/people")).filter((p) => p.id !== state.me.id); } catch (e) { return fail(e); }
+    wrap.innerHTML = people.length ? `<p class="sub">${t("xfer_help")}</p><div class="row"><select class="input" id="g-xfer-to" aria-label="${t("xfer_btn")}">${people.map((p) => `<option value="${p.id}">${esc((p.emoji || "") + " " + p.name)}</option>`).join("")}</select>
+      <button class="btn sm" id="g-xfer-go">${t("xfer_go")}</button></div>` : `<p class="sub">${t("xfer_nobody")}</p>`;
+    wrap.hidden = false;
+    $("#g-xfer-go", wrap)?.addEventListener("click", async () => {
+      const sel = $("#g-xfer-to", wrap), name = sel.options[sel.selectedIndex].textContent.trim();
+      if (!(await confirmBox({ title: t("cf_xfer", { n: name }), text: t("cf_xfer_t", { n: name }), ok: t("xfer_go") }))) return;
+      try {
+        await api(`/api/calendars/${state.config.calendarId}/transfer`, { method: "POST", body: { userId: Number(sel.value) } });
+        toast(t("xfer_done", { n: name })); chime("ok"); d.close(); boot();
+      } catch (e) { fail(e); }
+    });
   };
 }
 async function syncNow(box) {

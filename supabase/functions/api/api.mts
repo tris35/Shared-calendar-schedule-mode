@@ -449,6 +449,19 @@ export async function handleApi(req: Request): Promise<Response> {
       if (!role) notFound();
       const ownerOnly = () => { if (role !== "owner") throw new HttpError(403, "只有日历拥有者可以这样做"); };
       if (!seg[2] && method === "PATCH") { ownerOnly(); await db.renameCalendar(cid, String((await body()).name || "")); return Response.json({ ok: true }); }
+      // 把创建者（和 Google 同步）交给另一个成员；原本的人变成管理员
+      if (seg[2] === "transfer" && method === "POST") {
+        ownerOnly();
+        const to = Number((await body()).userId);
+        const target: any = (await db.listCalendarPeople(cid)).find((u: any) => u.id === to);
+        if (!target || to === me.id) throw new Error("请选择这个日历里的另一个人");
+        const moved = await db.transferCalendar(cid, me.id, to);
+        if (!isAdmin(me)) await saveSettings({ adminEmails: [...new Set([...((await getSettings()).adminEmails || []), String(me.email).toLowerCase()])] });
+        if (moved) later(ensureWatch(to, siteUrl));
+        await db.notify([to], "transfer", `${me.name} 把「${(myCals.find((c) => c.id === cid) || {}).name || ""}」的创建者${moved ? "和 Google 同步" : ""}交给了你`, `transfer:${cid}`);
+        await db.logActivity(cid, me.id, "calendar_transferred", target.name, null);
+        return Response.json({ ok: true, google: moved });
+      }
       if (seg[2] === "people" && method === "GET") return Response.json((await db.listCalendarPeople(cid)).map((u: any) => ({ ...u, admin: isAdmin(u) })));
       if (seg[2] === "people" && seg[3] && method === "PATCH") {
         ownerOnly();
@@ -603,6 +616,7 @@ export async function handleApi(req: Request): Promise<Response> {
         const gmail = String((await body()).gmail || me.email).trim().toLowerCase();
         const cs: any = await db.calendarSyncLink(calId);
         if (cs && cs.user_id !== me.id) throw new HttpError(409, `这个日历已经由 ${cs.name} 同步 ${cs.gmail}，你不用再连接`);
+        if (cur.role !== "owner") throw new HttpError(403, "只有日历的创建者可以连接 Google 日历");
         const taken: any = await db.gmailLinkedBy(gmail, me.id);
         if (taken) throw new HttpError(409, `${gmail} 已经由 ${taken.name} 连接，你不用再连接`);
         return Response.json({ url: await authUrl(siteUrl, me.id, gmail) });

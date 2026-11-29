@@ -727,6 +727,28 @@ export async function gmailLinkedBy(gmail: string, exceptUser: number) {
   return (await sql`SELECT gl.user_id, gl.app_calendar_id, COALESCE(u.name, ${UNKNOWN_USER}) AS name FROM google_links gl LEFT JOIN users u ON u.id = gl.user_id
     WHERE lower(gl.gmail) = lower(${gmail}) AND gl.user_id <> ${exceptUser} LIMIT 1`)[0] ?? null;
 }
+/**
+ * 把日历的「创建者」交给另一个成员：对方变成 owner，原本的人变成 editor（管理员身份另外保留）。
+ * 原本的人如果有这个日历的 Google 同步，也一起交给对方（同一个 Gmail 继续同步，不用重新连接、不会重复）。
+ */
+export async function transferCalendar(calendarId: number, fromId: number, toId: number) {
+  const link: any = (await sql`SELECT user_id FROM google_links WHERE user_id = ${fromId} AND app_calendar_id = ${calendarId}`)[0];
+  if (link && (await sql`SELECT 1 FROM google_links WHERE user_id = ${toId}`).length) throw new Error("对方已经连接了自己的 Google 日历，请对方先取消连接");
+  await sql`UPDATE calendar_members SET role = 'owner' WHERE calendar_id = ${calendarId} AND user_id = ${toId}`;
+  await sql`UPDATE calendar_members SET role = 'editor' WHERE calendar_id = ${calendarId} AND user_id = ${fromId}`;
+  await sql`UPDATE calendars SET owner_id = ${toId} WHERE id = ${calendarId}`;
+  if (link) {
+    // 对方以前留下的对应（没有连结，已经没用）先清掉，再把 Google 连结和所有对应搬过去；推送通知重新开通
+    await sql`DELETE FROM event_google WHERE user_id = ${toId}`;
+    await sql`DELETE FROM google_calendars WHERE user_id = ${toId}`;
+    await sql`DELETE FROM google_twins WHERE user_id = ${toId}`;
+    await sql`UPDATE google_links SET user_id = ${toId}, watch_id = NULL, watch_expires = NULL WHERE user_id = ${fromId}`;
+    await sql`UPDATE event_google SET user_id = ${toId} WHERE user_id = ${fromId}`;
+    await sql`UPDATE google_calendars SET user_id = ${toId}, watch_id = NULL, watch_expires = NULL WHERE user_id = ${fromId}`;
+    await sql`UPDATE google_twins SET user_id = ${toId} WHERE user_id = ${fromId}`;
+  }
+  return !!link;
+}
 // ---- 一次性清理（2026-11-29：两个帐号连了同一个 Gmail，App 在 Google 里多建的副本） ----
 export async function cleanupPending(limit: number) {
   return sql`SELECT calendar_id, google_event_id FROM cleanup_google_20261129 WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
