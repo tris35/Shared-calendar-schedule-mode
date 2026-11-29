@@ -23,7 +23,9 @@ const TABLES: [string, string][] = [
 ];
 
 const csvCell = (v: any) => {
-  const s = v == null ? "" : String(v);
+  let s = v == null ? "" : String(v);
+  // 活动标题 / 备注是大家自己打的：= + - @ 开头的在 Excel 会被当成公式执行 → 前面加 ' 让它只是文字
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

@@ -1258,8 +1258,6 @@ async function openDetail(id) {
 }
 function drawDetail() {
   const e = detail, tpl = tplOf(e.template_id), lab = labelOf(e);
-  const when = e.all_day ? `${fmtDay(ymdIn(e.start), { year: "numeric", month: "long", day: "numeric", weekday: "short" })} · ${t("all_day")}`
-    : `${fmtDay(ymdIn(e.start), { year: "numeric", month: "long", day: "numeric", weekday: "short" })} · ${fmtTime(e.start)}${e.end ? " – " + fmtTime(e.end) : ""}`;
   const tickTxt = tpl && tpl.kind !== "normal" ? [e.brand, tpl.kind === "photo" ? { non_all_soft: "Non-All Soft", all_soft: "All Soft" }[e.soft] : { visit: t("visit"), vc: t("vc") }[e.sales_type]].filter(Boolean).join(" · ") : "";
   const needTpl = untaggedEv(e) && canEdit();
   if (needTpl) form = { template_id: "", brand: "", soft: "", sales_type: "", label_id: e.label_id || "", person_id: e.person_id ? String(e.person_id) : "" };
@@ -1374,7 +1372,7 @@ async function renderPeople() {
     ${isAdmin() && p.id !== state.me.id ? `<button class="btn danger sm" data-rm="${p.id}">${t("remove")}</button>` : ""}</div>`).join("");
   $("#people").onclick = async (e) => {
     const b = e.target.closest("[data-rm]"); if (!b) return;
-    const who = b.closest(".person")?.querySelector("b")?.textContent || "";
+    const who = b.closest(".person")?.querySelector(".person-name")?.textContent || ""; // 名字在 .person-name（没有 <b>）
     if (!(await confirmBox({ title: t("cf_person", { n: who }), text: t("cf_person_t"), ok: t("remove") }))) return;
     try { await api(`/api/people/${b.dataset.rm}`, { method: "DELETE" }); toast(t("deleted")); renderPeople(); } catch (er) { fail(er); }
   };
