@@ -368,6 +368,36 @@ export async function auditGoogleCalendar(userId: number, index: number) {
   return { calendar: cal.calendar_id, events: n };
 }
 
+/**
+ * 删掉 Google 里同一天一模一样的副本（清单在 cleanup_google_dups）。每一笔先读 Google 再确认：
+ * 一定是 App 写进去的（编号 fc 开头），而且标题、开始、结束都还跟清单一样；不一样就跳过、不删。原本的那一笔不在清单里。
+ */
+export async function cleanupGoogleDups(userId: number, limit = 60) {
+  const l: any = (await db.listGoogleLinks()).find((x: any) => x.user_id === userId);
+  if (!l) throw new Error("找不到 Google 连结");
+  const tz = (await getSettings()).timezone;
+  const out: Record<string, number> = {};
+  const add = (k: string) => (out[k] = (out[k] || 0) + 1);
+  const iso = (v: any) => (v ? new Date(v).toISOString() : null);
+  for (const r of await db.dupPending(limit) as any[]) {
+    const path = `/calendars/${encodeURIComponent(r.calendar_id)}/events/${encodeURIComponent(r.google_event_id)}`;
+    try {
+      if (!String(r.google_event_id).startsWith("fc")) { await db.dupMark(r.calendar_id, r.google_event_id, "skipped", "not app id"); add("skipped"); continue; }
+      const res = await gfetch(l, path);
+      if (res.status === 404 || res.status === 410) { await db.dupMark(r.calendar_id, r.google_event_id, "gone", null); add("gone"); continue; }
+      if (!res.ok) { await db.dupMark(r.calendar_id, r.google_event_id, "error", await gerror(res)); add("error"); continue; }
+      const ev: any = await res.json();
+      if (ev.status === "cancelled") { await db.dupMark(r.calendar_id, r.google_event_id, "gone", "cancelled"); add("gone"); continue; }
+      const g = fromGoogle(ev, tz, false);
+      if (g.title !== r.title || iso(g.start) !== iso(r.start) || iso(g.end) !== iso(r.end)) { await db.dupMark(r.calendar_id, r.google_event_id, "skipped", `changed: ${g.title} ${g.start} ${g.end}`); add("skipped_changed"); continue; }
+      const del = await gfetch(l, path, { method: "DELETE" });
+      if (del.ok || del.status === 404 || del.status === 410) { await db.dupMark(r.calendar_id, r.google_event_id, "deleted", `${ev.summary} | ${g.start}`); add("deleted"); }
+      else { await db.dupMark(r.calendar_id, r.google_event_id, "error", await gerror(del)); add("error"); }
+    } catch (err) { await db.dupMark(r.calendar_id, r.google_event_id, "error", String((err as any)?.message || err)); add("error"); }
+  }
+  return out;
+}
+
 // ======================= 从 Google 日历读回来 =======================
 
 const LABEL_IDS = new Set(Object.keys(db.LABELS));

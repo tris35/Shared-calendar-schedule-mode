@@ -12,7 +12,7 @@ import { handleFeed } from "./calendar-feed.mts";
 import { handlePhotoLink } from "./photo-link.mts";
 import { handleAvatarLink } from "./avatar-link.mts";
 import { getSettings } from "./lib/settings.mts";
-import { pullAll, mainUrl, syncEvent, deletePhotoData, cleanupAppCopies, auditGoogleCalendar } from "./lib/gcal.mts";
+import { pullAll, mainUrl, syncEvent, deletePhotoData, cleanupAppCopies, auditGoogleCalendar, cleanupGoogleDups } from "./lib/gcal.mts";
 import * as db from "./lib/db.mts";
 import { calLabels } from "./lib/dashboard.mts";
 import { saveBackup } from "./lib/backup.mts";
@@ -69,6 +69,7 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "backup") res = Response.json(await saveBackup()); // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2] === "cleanup-20261129") res = Response.json(await cleanupAppCopies(1, "2026-11-29T00:00:00Z")); // 一次性：删 App 今天在 Google 多建的副本
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
+      else if (seg[2] === "cleanup-dups") res = Response.json(await cleanupGoogleDups(1)); // 删 Google 里同一天的副本（每笔先确认）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
       else res = new Response("not found", { status: 404 });
     } else if (seg[0] === "api") res = await handleApi(req);

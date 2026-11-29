@@ -755,6 +755,14 @@ export async function auditSave(rows: any[]) {
     (${r.cal}, ${r.gid}, ${r.title}, ${r.start}, ${r.end}, ${r.all_day}, ${r.app_event_id}, ${r.status}) ON CONFLICT (cal, gid) DO UPDATE SET
     title = EXCLUDED.title, start = EXCLUDED.start, "end" = EXCLUDED."end", all_day = EXCLUDED.all_day, app_event_id = EXCLUDED.app_event_id, status = EXCLUDED.status`;
 }
+// ---- 清理 Google 里的重复（同一天一模一样的副本；原本的那一笔保留） ----
+export async function dupPending(limit: number) {
+  return sql`SELECT calendar_id, google_event_id, title, start, "end", all_day FROM cleanup_google_dups WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
+}
+export async function dupMark(calendarId: string, gid: string, status: string, detail: string | null) {
+  await sql`UPDATE cleanup_google_dups SET status = ${status}, detail = ${detail} WHERE calendar_id = ${calendarId} AND google_event_id = ${gid}`;
+  if (status === "deleted") await sql`DELETE FROM google_twins WHERE calendar_id = ${calendarId} AND google_event_id = ${gid}`;
+}
 // ---- 一次性清理（2026-11-29：两个帐号连了同一个 Gmail，App 在 Google 里多建的副本） ----
 export async function cleanupPending(limit: number) {
   return sql`SELECT calendar_id, google_event_id FROM cleanup_google_20261129 WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
