@@ -382,7 +382,8 @@ export async function cleanupGoogleDups(userId: number, limit = 60) {
   for (const r of await db.dupPending(limit) as any[]) {
     const path = `/calendars/${encodeURIComponent(r.calendar_id)}/events/${encodeURIComponent(r.google_event_id)}`;
     try {
-      if (!String(r.google_event_id).startsWith("fc")) { await db.dupMark(r.calendar_id, r.google_event_id, "skipped", "not app id"); add("skipped"); continue; }
+      // force = 用户点名要删的（例如测试活动），人建的也删；其他只删 App 写进去的
+      if (!r.force && !String(r.google_event_id).startsWith("fc")) { await db.dupMark(r.calendar_id, r.google_event_id, "skipped", "not app id"); add("skipped"); continue; }
       const res = await gfetch(l, path);
       if (res.status === 404 || res.status === 410) { await db.dupMark(r.calendar_id, r.google_event_id, "gone", null); add("gone"); continue; }
       if (!res.ok) { await db.dupMark(r.calendar_id, r.google_event_id, "error", await gerror(res)); add("error"); continue; }

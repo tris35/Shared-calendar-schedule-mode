@@ -757,7 +757,7 @@ export async function auditSave(rows: any[]) {
 }
 // ---- 清理 Google 里的重复（同一天一模一样的副本；原本的那一笔保留） ----
 export async function dupPending(limit: number) {
-  return sql`SELECT calendar_id, google_event_id, title, start, "end", all_day FROM cleanup_google_dups WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
+  return sql`SELECT calendar_id, google_event_id, title, start, "end", all_day, COALESCE(force, FALSE) AS force FROM cleanup_google_dups WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
 }
 export async function dupMark(calendarId: string, gid: string, status: string, detail: string | null) {
   await sql`UPDATE cleanup_google_dups SET status = ${status}, detail = ${detail} WHERE calendar_id = ${calendarId} AND google_event_id = ${gid}`;
