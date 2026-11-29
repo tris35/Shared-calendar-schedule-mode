@@ -12,7 +12,7 @@ import { handleFeed } from "./calendar-feed.mts";
 import { handlePhotoLink } from "./photo-link.mts";
 import { handleAvatarLink } from "./avatar-link.mts";
 import { getSettings } from "./lib/settings.mts";
-import { pullAll, mainUrl, syncEvent, deletePhotoData } from "./lib/gcal.mts";
+import { pullAll, mainUrl, syncEvent, deletePhotoData, cleanupAppCopies } from "./lib/gcal.mts";
 import * as db from "./lib/db.mts";
 import { calLabels } from "./lib/dashboard.mts";
 import { saveBackup } from "./lib/backup.mts";
@@ -67,6 +67,7 @@ export async function handle(req: Request): Promise<Response> {
       if (!(await cronAllowed(req))) res = new Response("forbidden", { status: 403 });
       else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await purgeTrash(); res = Response.json({ ok: true }); }
       else if (seg[2] === "backup") res = Response.json(await saveBackup()); // 每个星期一早上 3 点（马来西亚时间）
+      else if (seg[2] === "cleanup-20261129") res = Response.json(await cleanupAppCopies(1, "2026-11-29T00:00:00Z")); // 一次性：删 App 今天在 Google 多建的副本
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
       else res = new Response("not found", { status: 404 });
     } else if (seg[0] === "api") res = await handleApi(req);

@@ -298,6 +298,33 @@ export async function deleteGoogleEvents(mappings: { user_id: number; google_eve
   }
 }
 
+/**
+ * 一次性清理：删掉 App 在 Google 里多建的副本。每一笔都先读 Google：
+ * 只删「App 自己建的（编号 fc 开头）」而且「Google 记录的建立时间在 since 之后」的；其他一律跳过、不删。
+ */
+export async function cleanupAppCopies(userId: number, since: string, limit = 60) {
+  const l: any = (await db.listGoogleLinks()).find((x: any) => x.user_id === userId);
+  if (!l) throw new Error("找不到 Google 连结");
+  const out: Record<string, number> = {};
+  const add = (k: string) => (out[k] = (out[k] || 0) + 1);
+  for (const r of await db.cleanupPending(limit) as any[]) {
+    const path = `/calendars/${encodeURIComponent(r.calendar_id)}/events/${encodeURIComponent(r.google_event_id)}`;
+    try {
+      if (!String(r.google_event_id).startsWith("fc")) { await db.cleanupMark(r.calendar_id, r.google_event_id, "skipped", "not app id"); add("skipped"); continue; }
+      const res = await gfetch(l, path);
+      if (res.status === 404 || res.status === 410) { await db.cleanupMark(r.calendar_id, r.google_event_id, "gone", null); add("gone"); continue; }
+      if (!res.ok) { await db.cleanupMark(r.calendar_id, r.google_event_id, "error", await gerror(res)); add("error"); continue; }
+      const ev: any = await res.json();
+      if (ev.status === "cancelled") { await db.cleanupMark(r.calendar_id, r.google_event_id, "gone", "cancelled"); add("gone"); continue; }
+      if (!ev.created || ev.created < since) { await db.cleanupMark(r.calendar_id, r.google_event_id, "skipped", `created ${ev.created}`); add("skipped_old"); continue; }
+      const del = await gfetch(l, path, { method: "DELETE" });
+      if (del.ok || del.status === 404 || del.status === 410) { await db.cleanupMark(r.calendar_id, r.google_event_id, "deleted", `${ev.summary} | created ${ev.created}`); add("deleted"); }
+      else { await db.cleanupMark(r.calendar_id, r.google_event_id, "error", await gerror(del)); add("error"); }
+    } catch (err) { await db.cleanupMark(r.calendar_id, r.google_event_id, "error", String((err as any)?.message || err)); add("error"); }
+  }
+  return out;
+}
+
 // ======================= 从 Google 日历读回来 =======================
 
 const LABEL_IDS = new Set(Object.keys(db.LABELS));

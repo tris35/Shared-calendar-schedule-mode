@@ -718,6 +718,13 @@ export async function addTourSeen(id: number, page: string) {
   await sql`UPDATE users SET tours_seen = array_append(tours_seen, ${page}) WHERE id = ${id} AND NOT (${page} = ANY(tours_seen))`;
   return getUser(id);
 }
+// ---- 一次性清理（2026-11-29：两个帐号连了同一个 Gmail，App 在 Google 里多建的副本） ----
+export async function cleanupPending(limit: number) {
+  return sql`SELECT calendar_id, google_event_id FROM cleanup_google_20261129 WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
+}
+export async function cleanupMark(calendarId: string, gid: string, status: string, detail: string | null) {
+  await sql`UPDATE cleanup_google_20261129 SET status = ${status}, detail = ${detail} WHERE calendar_id = ${calendarId} AND google_event_id = ${gid}`;
+}
 // ---- 头像照片 ----
 export async function setAvatar(userId: number, data: Uint8Array, mime: string) {
   await sql`INSERT INTO user_avatars (user_id, data, mime, updated_at) VALUES (${userId}, ${data}, ${mime}, NOW())
