@@ -767,3 +767,21 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 .act-gone{color:#f87171;font-weight:600}
 .act-go{font-size:22px;line-height:1;color:var(--muted);margin-left:4px}
 [data-theme="light"] .act-open:hover{background:#eff6ff;border-color:#bfdbfe}
+
+/* 活动详情：像 Google 日历，颜色方块 + 大标题，下面每行图标 + 大字 + 小字 */
+.evd-head{border-bottom:none;padding-bottom:0}
+.evd-hero{display:flex;gap:16px;align-items:flex-start;margin:-6px 0 4px}
+.evd-sq{width:20px;height:20px;border-radius:6px;background:var(--c);flex:none;margin-top:9px}
+.evd-title{text-transform:none;margin:0;font:700 clamp(24px,3.2vw,30px)/1.2 "Playfair Display","Noto Sans SC",serif;letter-spacing:0;word-break:break-word}
+.evd-when{margin-top:6px;font-size:16px;color:var(--fg);display:flex;flex-direction:column;gap:2px}
+.evd-when span{color:var(--muted);font-size:14.5px}
+.evd-rows{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:12px}
+.evd-row{display:flex;gap:16px;align-items:flex-start;padding:8px 0}
+.evd-ic{width:20px;flex:none;color:var(--muted);margin-top:2px;margin-left:0}
+.evd-ic svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.evd-main{font-size:16px;font-weight:600;line-height:1.4;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.evd-main .notes{font-weight:400}
+.evd-sub{font-size:12.5px;color:var(--muted);margin-top:1px}
+.evd-dot{width:12px;height:12px;border-radius:50%;background:var(--c);display:inline-block}
+.evd-row.bad .evd-main,.evd-row.bad .evd-ic{color:#f87171}
+[data-theme="light"] .evd-row.bad .evd-main,[data-theme="light"] .evd-row.bad .evd-ic{color:#dc2626}

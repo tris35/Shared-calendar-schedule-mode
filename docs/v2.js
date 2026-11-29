@@ -59,7 +59,7 @@ const T = {
   settings: ["设置", "Settings"], today: ["今天", "Today"], new_event: ["新增活动", "New event"], edit_event: ["编辑活动", "Edit event"],
   untagged: ["{n} 个活动未选模板", "{n} events without a template"], untagged_title: ["未选模板", "No template"],
   title: ["标题", "Title"], all_day: ["All Day", "All Day"], date: ["日期", "Date"], start: ["开始", "Start"], end: ["结束", "End"],
-  template: ["模板", "Template"], label: ["标签", "Label"], notes: ["备注", "Notes"], save: ["保存", "Save"], cancel: ["取消", "Cancel"],
+  template: ["模板", "Template"], label: ["标签", "Label"], ev_created: ["建立的人", "Created by"], notes: ["备注", "Notes"], save: ["保存", "Save"], cancel: ["取消", "Cancel"],
   delete: ["删除", "Delete"], confirm_delete: ["再按一次删除", "Tap again to delete"], edit: ["编辑", "Edit"], close: ["关闭", "Close"],
   brand: ["品牌", "Brand"], visit: ["上门了解", "Visit"], vc: ["VC了解", "VC"], saved: ["已保存", "Saved"], deleted: ["已删除", "Deleted"],
   no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Post"], photos: ["照片", "Photos"],
@@ -767,7 +767,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=252"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=253"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1270,18 +1270,24 @@ function drawDetail() {
     if (f.type === "comment") return `<div class="post"><span></span><div>${head}<div class="post-body">${esc(f.body)}</div></div>${del}</div>`;
     return `<div class="post"><span></span><div>${head}${f.caption ? `<div class="post-body">${esc(f.caption)}</div>` : ""}<a href="${f.url || photoUrl(f.id)}" target="_blank" rel="noopener"><img src="${f.url || photoUrl(f.id)}" alt="" loading="lazy"></a></div>${del}</div>`;
   }).join("");
+  // 像 Google 日历：颜色方块 + 大标题、日期时间，下面一行一行（图标 + 大字 + 小字说明）
+  const day = fmtDay(ymdIn(e.start), { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+  const time = e.all_day ? t("all_day") : `${fmtTime(e.start)}${e.end ? " – " + fmtTime(e.end) : ""}`;
+  const evRow = (icon, main, sub = "", bad = false) => `<div class="evd-row${bad ? " bad" : ""}"><span class="evd-ic" aria-hidden="true">${icon}</span><div><div class="evd-main">${main}</div>${sub ? `<div class="evd-sub">${sub}</div>` : ""}</div></div>`;
+  const PEN_I = '<svg viewBox="0 0 24 24"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z"/></svg>';
   showDlg("#dlg", `<div class="dlg">
-    <div class="dlg-head"><h2 class="raw">${esc(e.title)}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-head evd-head"><span></span><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
-      <div class="meta">
-        <span class="tag">${esc(when)}</span>
-        ${lab ? `<span class="tag" style="--c:${esc(labelHex(lab.color))}"><i></i>${esc(lab.name)}</span>` : ""}
-        ${tpl ? `<span class="tag ok">${esc(tplName(tpl))}${tickTxt ? " · " + esc(tickTxt) : ""}</span>` : e.birthday_user_id ? "" : `<span class="tag bad">${t("untagged_title")}</span>`}
-        ${e.person_name ? `<span class="tag ok">${t("person_ic")}: ${esc(e.person_emoji || "")} ${esc(e.person_name)}</span>` : tpl && tpl.kind !== "normal" ? `<span class="tag bad">${t("need_person")}</span>` : ""}
-        ${e.creator_name ? `<span class="tag">${esc(e.creator_emoji || "")} ${esc(e.creator_name)}</span>` : ""}
+      <div class="evd-hero"><span class="evd-sq" style="--c:${esc(lab ? labelHex(lab.color) : evColor(e))}"></span>
+        <div><h2 class="evd-title raw">${esc(e.title)}</h2><div class="evd-when">${esc(day)}<span>${esc(time)}</span></div></div></div>
+      <div class="evd-rows">
+        ${lab ? evRow(ICON.rates, `<span class="evd-dot" style="--c:${esc(labelHex(lab.color))}"></span>${esc(lab.name)}`, t("label")) : ""}
+        ${tpl ? evRow(tpl.kind === "photo" ? ICON.photo : tpl.kind === "sales" ? ICON.sales : ICON.calendar, esc(tplName(tpl)) + (tickTxt ? ` · ${esc(tickTxt)}` : ""), t("template")) : e.birthday_user_id ? "" : evRow(ICON.calendar, t("untagged_title"), t("template"), true)}
+        ${e.person_name ? evRow(ICON.people, `${esc(e.person_emoji || "")} ${esc(e.person_name)}`, t("person_ic")) : tpl && tpl.kind !== "normal" ? evRow(ICON.people, t("need_person"), t("person_ic"), true) : ""}
+        ${e.notes ? evRow(ICON.note, `<span class="notes">${esc(e.notes)}</span>`, t("notes")) : ""}
+        ${e.creator_name ? evRow(PEN_I, `${esc(e.creator_emoji || "")} ${esc(e.creator_name)}`, t("ev_created")) : ""}
       </div>
       ${needTpl ? `<div class="sec" id="fix-tpl"><h3>${t("template")}</h3><div id="tpl-box">${tplPicker(form)}</div><div class="row"><button class="btn sm" id="tpl-save">${t("save")}</button><p class="err" id="tpl-err"></p></div></div>` : ""}
-      ${e.notes ? `<p class="notes">${esc(e.notes)}</p>` : ""}
       <div class="feed">${posts}</div>
       ${canEdit() ? `<div class="composer"><textarea class="input" id="p-text" placeholder="${t("post_ph")}" style="min-height:64px"></textarea>
         <div class="thumbs" id="p-thumbs"></div>
