@@ -58,7 +58,7 @@ export async function buildBackup() {
   return { json, csv, stamp, counts: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length])) };
 }
 
-const KEEP = 8; // 保留最近 8 个星期
+const KEEP = 1; // 只留最新一份：每星期覆盖上星期的
 /** 每周备份：存在网站里（不寄信），只保留最近 8 份 */
 export async function saveBackup() {
   const b = await buildBackup();

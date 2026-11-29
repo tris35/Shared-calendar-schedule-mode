@@ -66,7 +66,7 @@ const T = {
   new_label: ["新增标签", "New label"], label_name: ["标签名称", "Label name"], colour: ["颜色", "Colour"], no_tpl: ["不用模板", "No template"],
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
   admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],
-  photo_backup: ["照片备份：{n} / {total} 张", "Photo backup: {n} / {total}"], photo_backup_tip: ["每张照片自动多存一份在 Supabase 的私人备份区。照片在 App 里删掉后，备份再留 30 天。", "Every photo is copied to a private backup area in Supabase automatically. After a photo is deleted in the app, its backup is kept for 30 more days."],
+  photo_backup: ["照片备份：{n} / {total} 张", "Photo backup: {n} / {total}"], photo_backup_tip: ["每张照片自动多存一份在 Supabase 的私人备份区。每星期一和活动资料一起更新，只留最新一份：App 里删掉的照片，备份也会在那时清掉。", "Every photo is copied to a private backup area in Supabase automatically. Every Monday the backup is refreshed together with the event data, keeping only the latest copy: photos deleted in the app are removed from the backup then."],
   my_cals: ["我的日历", "My Calendars"], new_cal: ["新建日历", "New Calendar"], create_cal: ["建立日历", "Create Calendar"], cal_name_def: ["{n} 私人", "{n} Personal"],
   cal_made: ["已建立「{n}」", "Created \u201c{n}\u201d"], g_per_cal: ["每个日历可以连自己的 Gmail。一个日历的活动只会同步到它自己连的 Gmail，不会和别的日历混在一起。", "Each calendar can link its own Gmail. A calendar's events only sync to that Gmail, so calendars never mix."],
   joined_on: ["{d} 加入", "Joined {d}"], role_owner: ["创建者", "Creator"], invite: ["邀请", "Invite"], inv_make: ["产生邀请连结", "Create Invite Link"],
@@ -801,7 +801,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=262"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=263"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);

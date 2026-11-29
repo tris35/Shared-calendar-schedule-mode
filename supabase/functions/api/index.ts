@@ -67,7 +67,7 @@ export async function handle(req: Request): Promise<Response> {
     else if (seg[1] === "cron" && req.method === "POST") {
       if (!(await cronAllowed(req))) res = new Response("forbidden", { status: 403 });
       else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await purgeTrash(); await backupPhotos().catch((e) => console.error("[照片备份]", e)); res = Response.json({ ok: true }); }
-      else if (seg[2] === "backup") res = Response.json(await saveBackup()); // 每个星期一早上 3 点（马来西亚时间）
+      else if (seg[2] === "backup") { await backupPhotos(true).catch((e) => console.error("[照片备份]", e)); res = Response.json(await saveBackup()); } // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
       else res = new Response("not found", { status: 404 });
@@ -84,12 +84,12 @@ export async function handle(req: Request): Promise<Response> {
 
 if (import.meta.main) Deno.serve(handle);
 
-/** 照片备份：新照片复制到「photo-backup」；App 里删掉超过 30 天的，从备份区清掉 */
-async function backupPhotos() {
+/** 照片备份：新照片复制到「photo-backup」；每星期备份时（weekly）把 App 里已经删掉的从备份区清掉 */
+async function backupPhotos(weekly = false) {
   const end = Date.now() + 15_000;
   for (const key of await db.photosToBackup()) {
     if (Date.now() > end) break;
     try { await backupPhoto(key); await db.markPhotoBackedUp(key); } catch (e) { console.error(`[照片备份] ${key}`, e); }
   }
-  for (const key of await db.expiredPhotoBackups()) { await dropPhotoBackup(key); await db.forgetPhotoBackup(key); }
+  if (weekly) for (const key of await db.expiredPhotoBackups()) { await dropPhotoBackup(key); await db.forgetPhotoBackup(key); }
 }

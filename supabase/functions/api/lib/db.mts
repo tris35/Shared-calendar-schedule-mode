@@ -945,11 +945,11 @@ export async function photosToBackup(n = 30) {
 export async function markPhotoBackedUp(key: string) {
   await sql`INSERT INTO photo_backups (blob_key) VALUES (${key}) ON CONFLICT (blob_key) DO UPDATE SET gone_at = NULL`;
 }
-/** App 里已经没有的照片 → 开始算 30 天；超过 30 天的回传（要从备份区删掉） */
+/** App 里已经没有的照片 → 回传（每星期备份时从备份区删掉，备份跟着 App 更新） */
 export async function expiredPhotoBackups() {
   await sql`UPDATE photo_backups b SET gone_at = NOW() WHERE gone_at IS NULL AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key)`;
   await sql`UPDATE photo_backups b SET gone_at = NULL WHERE gone_at IS NOT NULL AND EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key)`;
-  return (await sql`SELECT blob_key FROM photo_backups WHERE gone_at < NOW() - INTERVAL '30 days' LIMIT 50`).map((r: any) => String(r.blob_key));
+  return (await sql`SELECT blob_key FROM photo_backups WHERE gone_at IS NOT NULL LIMIT 200`).map((r: any) => String(r.blob_key));
 }
 export async function forgetPhotoBackup(key: string) {
   await sql`DELETE FROM photo_backups WHERE blob_key = ${key}`;
