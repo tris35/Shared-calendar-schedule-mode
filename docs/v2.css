@@ -737,3 +737,18 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 [data-theme="light"] .tl-hour span{background:#f8fafc}
 [data-theme="light"] .person{background:#f6f8fc}
 [data-theme="light"] dialog::backdrop{background:rgba(15,23,42,.35)}
+
+/* 浅色 · Soft Blue：侧栏淡蓝、选单图标是蓝色小方块，重要按钮有颜色（搜索蓝、回收站红、通知金、登出红） */
+[data-theme="light"] .side,[data-theme="light"] .side:hover,[data-theme="light"] .side.open{background:linear-gradient(180deg,#eaf2ff,#f4f8ff);border-color:#d6e3fb}
+[data-theme="light"] .nav-btn{color:#1e293b}
+[data-theme="light"] .nav-btn svg{box-sizing:content-box;padding:5px;border-radius:9px;background:#dbe8ff;stroke:#2563eb}
+[data-theme="light"] .nav-btn:hover{background:#dbe8ff}
+[data-theme="light"] .nav-btn[aria-current="page"]{background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.3)}
+[data-theme="light"] .nav-btn[aria-current="page"] svg{background:rgba(255,255,255,.22);stroke:#fff}
+[data-theme="light"] .gear{background:#dbe8ff;border-color:#bfdbfe;color:#2563eb}
+[data-theme="light"] .search-btn{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+[data-theme="light"] #trash-btn{background:#fef2f2;border-color:#fecaca;color:#dc2626}
+[data-theme="light"] #bell{background:#fffbeb;border-color:#fde68a;color:#b45309}
+[data-theme="light"] .sec h3{color:#2563eb}
+[data-theme="light"] #s-logout{background:#fef2f2;border-color:#fecaca;color:#dc2626}
+[data-theme="light"] .bell-item.unread{background:#eff6ff;border-color:#bfdbfe}

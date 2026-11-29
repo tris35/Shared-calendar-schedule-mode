@@ -1333,13 +1333,13 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   const L = (zh, en) => (EN ? en : zh);
   const ALL_TOUR = [
     { title: L('欢迎！', 'Welcome!'), text: L('花 30 秒，带你看一遍这一页怎么用。可以随时按「跳过」。', 'A 30-second tour of this page. You can skip at any time.') },
-    { page: 'photo', sel: '#month', title: L('选月份', 'Pick a month'), text: L('选一个月份就看那个月的数字；选「2026」看全年合计。打开时会自动是这个月。', 'Pick a month to see its numbers, or "2026" for the whole year. It opens on the current month.') },
+    { page: 'photo', sel: '#month', title: L('选年份 / 月份', 'Pick a year / a month'), text: L('选一个月份就看那个月的数字；选年份（例如「2026」）看全年合计。打开时会自动是这个月。', 'Pick a month to see its numbers, or a year (e.g. "2026") for the whole year. It opens on the current month.') },
     { page: 'photo', sel: '.seg', title: L('切换品牌', 'Switch brand'), text: L('合并 = The Legend Wedding + WM。也可以只看 Legends 或 WM。', 'All = The Legend Wedding + WM. You can also look at Legends or WM only.') },
     { page: 'photo', sel: '#photo .kpis', title: L('重点数字', 'Key numbers'), text: L('最大的卡片是 Total Amount，旁边是 Rate 和 Non-All Soft 场次。', 'The big card is the Total Amount; next to it are the rate and the number of Non-All Soft events.') },
     { page: 'photo', sel: '[data-evcard="photo"]', admin: true, title: L('分析里的活动', 'Events in this analysis'), text: L('点这里看算进来的每一个活动，可以搜索、打开、排除或加回。', 'Tap here to see every event that counts. You can search, open, exclude or include them.') },
-    { page: 'photo', sel: '#p-chart', up: '.card', title: L('每个人', 'Per person'), text: L('谁做了几场、各自的 Total Amount。负责人就是活动上选的 Person In Charge。', 'How many events each person did and their Total Amount, by the Person In Charge chosen on each event.') },
+    { page: 'photo', sel: '#p-chart', up: '.card', title: L('每个人', 'Per person'), text: L('谁做了几场、各自 Non-All Soft 的 Total Amount。负责人就是活动上选的 Person In Charge。', 'How many events each person did and their Total Amount of Non-All Soft, by the Person In Charge chosen on each event.') },
     { page: 'photo', sel: '#p-rows', up: '.card', title: L('算式', 'The sum'), text: L('每一行：场次 × Rate = Total Amount，只算 Non-All Soft。', 'Each row: count × rate = Total Amount, Non-All Soft only.') },
-    { page: 'sales', sel: '#month', title: L('选月份和品牌', 'Pick a month and brand'), text: L('跟 Photo Selection 一样，上面选月份和品牌。', 'Same as Photo Selection: pick the month and brand at the top.') },
+    { page: 'sales', sel: '#month', title: L('选年份 / 月份和品牌', 'Pick a year / a month and brand'), text: L('跟 Photo Selection 一样，上面选年份或月份，还有品牌。', 'Same as Photo Selection: pick a year or a month, and the brand, at the top.') },
     { page: 'sales', sel: '#sales .kpis', title: L('重点数字', 'Key numbers'), text: L('Grand Total 是这个月的销售合计，旁边是 Rate 和次数。', 'Grand Total is the sales total for the period, with the rate and the count beside it.') },
     { page: 'sales', sel: '[data-evcard="sales"]', admin: true, title: L('分析里的活动', 'Events in this analysis'), text: L('点这里看算进来的上门了解和 VC了解，可以排除或加回。', 'Tap here to see the Visit and VC events that count, and exclude or include them.') },
     { page: 'sales', sel: '#sales .tot-card', up: '.grid2', title: L('上门了解和 VC了解', 'Visit and VC'), text: L('两种了解各自的合计，下面写着 次数 × Rate。', 'The total for each kind, with count × rate underneath.') },
