@@ -837,3 +837,23 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
   .cal-bar{padding:0 3px;border-radius:4px;margin-left:1px;margin-right:1px}
   .cal-bar b{font-size:9px;line-height:1}
 }
+
+/* ⓘ 提示气泡 */
+.tip{position:relative;display:inline-flex;vertical-align:middle;margin-left:6px}
+.tip-btn{all:unset;cursor:pointer;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--cyan);color:var(--cyan);font:700 11px/1 var(--font,Inter),sans-serif;display:grid;place-items:center;text-transform:none}
+.tip-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.tip-bub{position:absolute;top:calc(100% + 8px);left:-10px;z-index:30;width:min(280px,72vw);background:var(--panel-solid);border:1px solid var(--cyan);border-radius:12px;padding:10px 12px;font-size:13px;font-weight:400;line-height:1.5;color:var(--fg);box-shadow:0 12px 30px rgba(0,0,0,.45);text-transform:none;letter-spacing:0;font-family:var(--font,Inter),sans-serif}
+.tip-bub[hidden]{display:none}
+/* 成员 / 邀请 */
+.muted-n{font-size:13px;color:var(--muted);font-weight:600;font-family:var(--font,Inter),sans-serif}
+.you{font-size:12px;color:var(--muted);font-weight:500}
+.person .tags,.item .tags{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.role-owner{background:rgba(245,196,81,.18);color:#fde68a;border-color:rgba(245,196,81,.45)}
+.role-admin{background:rgba(56,189,248,.15);color:#7dd3fc;border-color:rgba(56,189,248,.45)}
+.role-editor{background:rgba(51,182,121,.15);color:#86efac;border-color:rgba(51,182,121,.45)}
+.role-viewer{background:rgba(147,163,200,.15);color:#cbd5e1;border-color:rgba(147,163,200,.4)}
+[data-theme="light"] .role-owner{color:#92400e}[data-theme="light"] .role-admin{color:#0369a1}[data-theme="light"] .role-editor{color:#166534}[data-theme="light"] .role-viewer{color:#475569}
+.inv-h{margin:6px 0 0;font-size:15px}
+.inv-mail{word-break:break-all}
+.inv-ico{background:var(--panel-2)}
+#inv-card .field{margin:0}

@@ -649,7 +649,7 @@ export async function deleteDashRate(calendarId: number, brand: string, cat: str
 }
 
 export async function listCalendarPeople(id: number) {
-  return sql`SELECT u.id, u.name, u.email, u.emoji, u.color, u.avatar_v, u.birth_month, u.birth_day, cm.role FROM calendar_members cm JOIN users u ON u.id = cm.user_id
+  return sql`SELECT u.id, u.name, u.email, u.emoji, u.color, u.avatar_v, u.birth_month, u.birth_day, cm.role, cm.created_at AS joined_at FROM calendar_members cm JOIN users u ON u.id = cm.user_id
     WHERE cm.calendar_id = ${id} ORDER BY (cm.role = 'owner') DESC, u.name`;
 }
 export async function setCalendarRole(id: number, userId: number, role: string) {
@@ -658,13 +658,29 @@ export async function setCalendarRole(id: number, userId: number, role: string) 
 export async function removeCalendarMember(id: number, userId: number) {
   return (await sql`DELETE FROM calendar_members WHERE calendar_id = ${id} AND user_id = ${userId} AND role <> 'owner' RETURNING user_id`).length > 0;
 }
-export async function createInvite(calendarId: number, role: string, by: number, token: string) {
-  // 3 天有效
-  await sql`INSERT INTO calendar_invites (token, calendar_id, role, created_by, expires_at) VALUES (${token}, ${calendarId}, ${role}, ${by}, NOW() + interval '3 days')`;
+export async function createInvite(calendarId: number, role: string, by: number, token: string, email: string) {
+  // 3 天有效；只给这个 Gmail 用（同一个 Gmail 之前还没用的邀请先作废）
+  await sql`UPDATE calendar_invites SET revoked = TRUE WHERE calendar_id = ${calendarId} AND lower(email) = lower(${email}) AND used_at IS NULL`;
+  await sql`INSERT INTO calendar_invites (token, calendar_id, role, created_by, expires_at, email) VALUES (${token}, ${calendarId}, ${role}, ${by}, NOW() + interval '3 days', ${email})`;
 }
 export async function getInvite(token: string) {
   return (await sql`SELECT i.*, c.name AS calendar_name FROM calendar_invites i JOIN calendars c ON c.id = i.calendar_id
-    WHERE i.token = ${token} AND NOT i.revoked AND i.expires_at > NOW()`)[0] ?? null;
+    WHERE i.token = ${token} AND NOT i.revoked AND i.used_at IS NULL AND i.expires_at > NOW()`)[0] ?? null;
+}
+/** 等待加入：还没用、没过期、没取消的邀请 */
+export async function listInvites(calendarId: number) {
+  return (await sql`SELECT i.token, i.email, i.role, i.created_by, i.expires_at, COALESCE(u.name, ${UNKNOWN_USER}) AS by_name FROM calendar_invites i
+    LEFT JOIN users u ON u.id = i.created_by
+    WHERE i.calendar_id = ${calendarId} AND NOT i.revoked AND i.used_at IS NULL AND i.expires_at > NOW() AND i.email IS NOT NULL ORDER BY i.created_at DESC`).map(outRow);
+}
+export async function getInviteRow(calendarId: number, token: string) {
+  return (await sql`SELECT * FROM calendar_invites WHERE calendar_id = ${calendarId} AND token = ${token}`)[0] ?? null;
+}
+export async function cancelInvite(calendarId: number, token: string) {
+  return (await sql`UPDATE calendar_invites SET revoked = TRUE WHERE calendar_id = ${calendarId} AND token = ${token} AND used_at IS NULL RETURNING token`).length > 0;
+}
+export async function markInviteUsed(token: string, userId: number) {
+  await sql`UPDATE calendar_invites SET used_by = ${userId}, used_at = NOW() WHERE token = ${token}`;
 }
 export async function revokeInvites(calendarId: number) {
   await sql`UPDATE calendar_invites SET revoked = TRUE WHERE calendar_id = ${calendarId}`;

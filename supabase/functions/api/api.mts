@@ -474,12 +474,29 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json({ ok: await db.removeCalendarMember(cid, uid) });
       }
       // 邀请连结（可以编辑 / 只能查看）：只有管理员可以产生，3 天有效；管理员可以让旧连结全部失效
+      // 邀请：可以编辑的人都可以（只能查看的不行）；只给一个 Gmail 用
+      const canManage = role === "owner" || isAdmin(me); // 创建者和管理员一样
       if (seg[2] === "invite" && method === "POST") {
-        mustAdmin();
-        const ir = (await body()).role === "viewer" ? "viewer" : "editor";
+        if (role === "viewer") throw new HttpError(403, "你只能查看这个日历");
+        const b = await body();
+        const email = String(b.email || "").trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("请输入正确的 Gmail 地址");
+        if ((await db.listCalendarPeople(cid)).some((u: any) => String(u.email).toLowerCase() === email)) throw new Error("这个人已经在日历里了");
+        const ir = b.role === "viewer" ? "viewer" : "editor";
         const token = crypto.randomUUID().replace(/-/g, "");
-        await db.createInvite(cid, ir, me.id, token);
-        return Response.json({ token, role: ir, url: `${mainUrl(siteUrl)}/?join=${token}`, expires_at: new Date(Date.now() + 3 * 86400_000).toISOString() });
+        await db.createInvite(cid, ir, me.id, token, email);
+        return Response.json({ token, role: ir, email, url: `${mainUrl(siteUrl)}/?join=${token}`, expires_at: new Date(Date.now() + 3 * 86400_000).toISOString() });
+      }
+      // 等待加入：创建者 / 管理员看全部，其他人看自己邀请的
+      if (seg[2] === "invites" && !seg[3] && method === "GET") {
+        if (role === "viewer") return Response.json([]);
+        const list = (await db.listInvites(cid)).filter((x: any) => canManage || x.created_by === me.id);
+        return Response.json(list.map((x: any) => ({ ...x, url: `${mainUrl(siteUrl)}/?join=${x.token}`, mine: x.created_by === me.id })));
+      }
+      if (seg[2] === "invites" && seg[3] && method === "DELETE") {
+        const row: any = await db.getInviteRow(cid, seg[3]);
+        if (!row || !(canManage || row.created_by === me.id)) notFound();
+        return Response.json({ ok: await db.cancelInvite(cid, seg[3]) });
       }
       if (seg[2] === "invite" && method === "DELETE") { mustAdmin(); await db.revokeInvites(cid); return Response.json({ ok: true }); }
     }
@@ -488,8 +505,11 @@ export async function handleApi(req: Request): Promise<Response> {
       const token = String(seg[1] || (method === "POST" ? (await body()).token : "") || "");
       const inv: any = token ? await db.getInvite(token) : null;
       if (!inv) throw new HttpError(404, "邀请连结无效或已经失效");
+      // 邀请只给一个 Gmail：别的帐号不能用
+      if (inv.email && String(inv.email).toLowerCase() !== String(me.email).toLowerCase()) throw new HttpError(403, "这个邀请不是给你的");
       if (method === "GET") return Response.json({ calendar: inv.calendar_name, role: inv.role });
       if (method === "POST") {
+        await db.markInviteUsed(token, me.id);
         const already = roleIn(inv.calendar_id);
         await db.joinCalendar(inv.calendar_id, me.id, inv.role);
         await db.ensureMember(me.name, inv.calendar_id);
@@ -556,7 +576,7 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "people") {
       if (!seg[1] && method === "GET") return Response.json(await withAvatar((await db.listCalendarPeople(calId)).map((u: any) => ({ ...u, admin: isAdmin(u) }))));
       if (seg[1] && method === "DELETE") {
-        mustAdmin();
+        if (!(isAdmin(me) || cur.role === "owner")) throw new HttpError(403, "只有创建者和管理员可以移除");
         const uid = Number(seg[1]);
         if (uid === me.id) throw new Error("不能移除自己");
         const u: any = await db.getUser(uid);

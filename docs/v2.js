@@ -65,7 +65,12 @@ const T = {
   no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Post"], photos: ["照片", "Photos"],
   new_label: ["新增标签", "New label"], label_name: ["标签名称", "Label name"], colour: ["颜色", "Colour"], no_tpl: ["不用模板", "No template"],
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
-  admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], cv_year: ["年", "Year"], cv_month: ["月", "Month"], same_time: ["同一时间有 {n} 个活动", "{n} events at the same time"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
+  admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],
+  joined_on: ["{d} 加入", "Joined {d}"], role_owner: ["创建者", "Creator"], invite: ["邀请", "Invite"], inv_make: ["产生邀请连结", "Create Invite Link"],
+  inv_tip: ["连结只给你填的 Gmail 用，别的 Gmail 打不开。用过一次或 3 天后失效。", "The link only works for the Gmail you enter. It stops working after it's used once or after 3 days."],
+  inv_waiting: ["等待加入", "Waiting To Join"], not_joined: ["还没加入", "Not joined yet"], copy_link: ["复制连结", "Copy Link"], inv_cancel: ["取消邀请", "Cancel Invite"],
+  inv_none: ["没有等待加入的人", "Nobody is waiting to join"], inv_days: ["{n} 天后失效", "Expires in {n} days"], inv_hours: ["{n} 小时后失效", "Expires in {n} hours"],
+  note_transfer: ["日历交接", "Calendar handed over"], cf_inv_cancel: ["取消这个邀请？", "Cancel this invite?"], cv_year: ["年", "Year"], cv_month: ["月", "Month"], same_time: ["同一时间有 {n} 个活动", "{n} events at the same time"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
   profile: ["个人资料", "Profile"], name: ["名字", "Name"], birthday: ["生日", "Birthday"], none: ["不填", "None"], language: ["语言", "Language"], timezone: ["时区", "Time zone"],
   logout: ["登出", "Log out"], apply_admin: ["申请成为管理员", "Apply to be admin"], applied: ["已申请，等待管理员批准", "Applied, waiting for approval"],
   requests: ["管理员申请", "Admin requests"], approve: ["批准", "Approve"], reject: ["拒绝", "Reject"], no_requests: ["没有申请", "No requests"], admins: ["管理员名单", "Admins"],
@@ -460,6 +465,13 @@ const labelOf = (e) => (state.config?.labelList || []).find((l) => l.id === e.la
 const evColor = (e) => (e.label && state.config?.labels?.[e.label] ? labelHex(e.label) : e.color || "#3b82f6");
 const tplOf = (id) => (state.config?.templates || []).find((x) => x.id === id);
 // 头像：有上传照片就用照片，不然用 emoji + 颜色
+// ⓘ 提示气泡：默认不显示，点 ⓘ 才打开
+const tip = (text) => `<span class="tip"><button type="button" class="tip-btn" aria-label="ⓘ" aria-expanded="false">i</button><span class="tip-bub" hidden>${text}</span></span>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".tip-btn");
+  document.querySelectorAll(".tip-bub").forEach((x) => { if (!b || x !== b.nextElementSibling) { x.hidden = true; x.previousElementSibling?.setAttribute("aria-expanded", "false"); } });
+  if (b) { const x = b.nextElementSibling; x.hidden = !x.hidden; b.setAttribute("aria-expanded", String(!x.hidden)); }
+});
 const avatar = (emoji, color, cls = "", img = "") => img
   ? `<span class="avatar pic ${cls}" style="--c:${esc(color || "#2563eb")}"><img src="${esc(img)}" alt="" decoding="async"></span>`
   : `<span class="avatar ${cls}" style="--c:${esc(color || "#2563eb")}">${esc(emoji || "🙂")}</span>`;
@@ -776,7 +788,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=258"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=259"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1463,24 +1475,69 @@ function refreshCalendar() { if (state.page === "calendar") { (state.calView ===
 // ================= Label & People =================
 async function renderPeople() {
   $("#main").innerHTML = topBar(t("nav_people")) + `<section class="page">
-    <div class="card"><div class="card-head"><h2>${t("people")}</h2></div><div class="people" id="people"></div></div>
+    <div class="card"><div class="card-head"><h2>${t("members")} <span class="muted-n" id="mem-n"></span></h2></div><div class="people mem-list" id="people"></div></div>
+    ${state.config.calendarRole === "viewer" ? "" : `<div class="card" id="inv-card"><div class="card-head"><h2>${t("invite")}${tip(t("inv_tip"))}</h2></div>
+      <div class="field"><label for="inv-mail">Gmail</label><input class="input" id="inv-mail" type="email" placeholder="name@gmail.com" autocomplete="off"></div>
+      <div class="row"><div class="seg" role="group" id="inv-role">${["editor", "viewer"].map((k, n) => `<button type="button" data-ir="${k}" aria-pressed="${!n}">${t(k)}</button>`).join("")}</div>
+        <button class="btn" id="inv-make">${t("inv_make")}</button></div>
+      <div id="inv-new"></div>
+      <h3 class="inv-h">${t("inv_waiting")}</h3><div class="list" id="inv-list"></div></div>`}
     <div class="card"><div class="card-head"><h2>${t("labels")}</h2>${canEdit() ? `<button class="btn sm" id="lab-add">${ICON.plus}${t("new_label")}</button>` : ""}</div><div class="labels" id="lab-list"></div></div>
   </section>`;
   $("#lab-add")?.addEventListener("click", () => openLabelDlg(() => drawLabels()));
   drawLabels();
   $("#people").innerHTML = Array.from({ length: 4 }, (_, i) => sk("sk-person", `animation-delay:${i * 0.08}s`)).join("");
+  const cal = store.get("cal") || state.config.calendarId;
+  const manage = state.config.calendarRole === "owner" || isAdmin(); // 创建者和管理员一样
+  const roleTag = (k) => `<span class="tag role-${k}">${t({ owner: "role_owner", admin: "admin", editor: "editor", viewer: "viewer" }[k])}</span>`;
+  const day = (iso) => new Date(iso).toLocaleDateString(loc(), { timeZone: tz(), day: "numeric", month: "short", year: "numeric" });
   let people = [];
   try { people = await api("/api/people"); } catch (e) { return fail(e); }
-  const bd = (p) => (p.birth_month ? new Date(Date.UTC(2024, p.birth_month - 1, p.birth_day)).toLocaleDateString(loc(), { month: "long", day: "numeric", timeZone: "UTC" }) : "");
+  $("#mem-n").textContent = t("n_people", { n: people.length });
   $("#people").innerHTML = people.map((p, i) => `<div class="person rise" style="--i:${i}">${avatar(p.emoji, p.color, "", p.avatar)}
-    <div class="grow"><div class="person-name">${esc(p.name)}</div><div class="person-sub">${[p.admin ? t("admin") : "", p.role === "viewer" ? t("viewer") : "", bd(p) ? "🎂 " + esc(bd(p)) : ""].filter(Boolean).join(" · ")}</div></div>
-    ${isAdmin() && p.id !== state.me.id ? `<button class="btn danger sm" data-rm="${p.id}">${t("remove")}</button>` : ""}</div>`).join("");
+    <div class="grow"><div class="person-name">${esc(p.name)}${p.id === state.me.id ? ` <span class="you">${t("you")}</span>` : ""}</div>${p.joined_at ? `<div class="person-sub">${t("joined_on", { d: day(p.joined_at) })}</div>` : ""}</div>
+    <div class="row tags">${roleTag(p.role === "owner" ? "owner" : p.role === "viewer" ? "viewer" : "editor")}${p.admin && p.role !== "owner" ? roleTag("admin") : ""}
+    ${manage && p.id !== state.me.id && p.role !== "owner" ? `<button class="btn danger sm" data-rm="${p.id}">${t("remove")}</button>` : ""}</div></div>`).join("");
   $("#people").onclick = async (e) => {
     const b = e.target.closest("[data-rm]"); if (!b) return;
-    const who = b.closest(".person")?.querySelector(".person-name")?.textContent || ""; // 名字在 .person-name（没有 <b>）
+    const who = b.closest(".person")?.querySelector(".person-name")?.firstChild?.textContent || "";
     if (!(await confirmBox({ title: t("cf_person", { n: who }), text: t("cf_person_t"), ok: t("remove") }))) return;
     try { await api(`/api/people/${b.dataset.rm}`, { method: "DELETE" }); toast(t("deleted")); renderPeople(); } catch (er) { fail(er); }
   };
+  // 邀请：只给一个 Gmail（只能查看的人没有这一块）
+  if (!$("#inv-card")) return;
+  let invRole = "editor";
+  $("#inv-role")?.addEventListener("click", (e) => { const b = e.target.closest("[data-ir]"); if (!b) return; invRole = b.dataset.ir; $$("[data-ir]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });
+  const copyBtn = (url) => `<button class="btn ghost sm" data-copy="${esc(url)}">${t("copy_link")}</button>`;
+  const drawInvites = async () => {
+    let list = [];
+    try { list = await api(`/api/calendars/${cal}/invites`); } catch { list = []; }
+    const left = (iso) => { const h = Math.max(1, Math.ceil((Date.parse(iso) - Date.now()) / 3600000)); return h >= 48 ? t("inv_days", { n: Math.ceil(h / 24) }) : t("inv_hours", { n: h }); };
+    $("#inv-list").innerHTML = list.length ? list.map((x) => `<div class="item"><span class="avatar sm inv-ico">✉️</span>
+      <div class="grow"><b class="raw inv-mail">${esc(x.email)}</b><div class="sub">${t("not_joined")} · ${left(x.expires_at)}</div></div>
+      <div class="row tags">${roleTag(x.role === "viewer" ? "viewer" : "editor")}${copyBtn(new URL(x.url, location.href).href)}<button class="btn danger sm" data-cancel="${esc(x.token)}">${t("inv_cancel")}</button></div></div>`).join("")
+      : `<p class="empty">${t("inv_none")}</p>`;
+  };
+  $("#inv-make").onclick = async () => {
+    const email = $("#inv-mail").value.trim();
+    if (!EMAIL_RE.test(email)) return toast(t("bad_email"), true);
+    try {
+      const r = await api(`/api/calendars/${cal}/invite`, { method: "POST", body: { email, role: invRole } });
+      const url = new URL(r.url, location.href).href;
+      $("#inv-new").innerHTML = `<div class="link-box"><input class="input" readonly value="${esc(url)}">${copyBtn(url)}</div>`;
+      $("#inv-mail").value = ""; chime("ok"); drawInvites();
+    } catch (e) { fail(e); }
+  };
+  $("#inv-card").addEventListener("click", async (e) => {
+    const c = e.target.closest("[data-copy]");
+    if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast(t("copied")); } catch { toast(c.dataset.copy); } return; }
+    const x = e.target.closest("[data-cancel]");
+    if (x) {
+      if (!(await confirmBox({ title: t("cf_inv_cancel"), ok: t("inv_cancel") }))) return;
+      try { await api(`/api/calendars/${cal}/invites/${encodeURIComponent(x.dataset.cancel)}`, { method: "DELETE" }); toast(t("saved")); drawInvites(); } catch (er) { fail(er); }
+    }
+  });
+  drawInvites();
 }
 function drawLabels() {
   const box = $("#lab-list"); if (!box) return;
@@ -1565,10 +1622,7 @@ async function openSettings() {
       <div class="sec"><h3>${t("templates")}</h3>
         <div class="tpl-row">${(state.config.templates || []).map((x) => `<input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}">`).join("")}</div>
         <div class="row"><button class="btn sm" id="tpl-rename">${t("save")}</button></div></div>
-      <div class="sec"><h3>${t("invites")}</h3>
-        <div class="row"><button class="btn sm" data-inv="editor">${t("make_edit_link")}</button><button class="btn ghost sm" data-inv="viewer">${t("make_view_link")}</button></div>
-        <div id="inv-out" class="list"></div>
-        <div class="row"><button class="btn danger sm" id="inv-revoke">${t("revoke_all")}</button></div></div>`
+`
       : `<div class="sec"><div id="apply-box"></div></div>`}
       <div class="sec"><div class="row"><button class="btn ghost" id="s-logout">${t("logout")}</button></div></div>
     </div></div>`;
@@ -1678,23 +1732,6 @@ function wireAdmin(d) {
       const r = await api("/api/event-templates", { method: "PUT", body: { templates: $$("[data-tn]", d).map((i) => ({ id: i.dataset.tn, name: i.value })) } });
       state.config.templates = r.templates; toast(t("saved")); chime("ok");
     } catch (e) { fail(e); }
-  };
-  d.querySelectorAll("[data-inv]").forEach((b) => b.addEventListener("click", async () => {
-    try {
-      const r = await api(`/api/calendars/${store.get("cal")}/invite`, { method: "POST", body: { role: b.dataset.inv } });
-      const until = new Date(r.expires_at).toLocaleString(loc(), { timeZone: tz(), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-      const url = new URL(r.url, location.href).href;
-      const row = document.createElement("div");
-      row.className = "item";
-      row.innerHTML = `<div class="grow"><b>${r.role === "viewer" ? t("viewer") : t("editor")}</b><div class="sub">${t("valid_until", { d: until })}</div>
-        <div class="link-box" style="margin-top:8px"><input class="input" readonly value="${esc(url)}"><button class="btn sm" data-copy>${t("copy")}</button></div></div>`;
-      $("#inv-out", d).prepend(row);
-      $("[data-copy]", row).onclick = async () => { try { await navigator.clipboard.writeText(url); toast(t("copied")); } catch { $("input", row).select(); } };
-    } catch (e) { fail(e); }
-  }));
-  $("#inv-revoke", d).onclick = async (e) => {
-    if (!(await confirmBox({ title: t("cf_invite"), text: t("cf_invite_t"), ok: t("cf_invite_ok") }))) return;
-    try { await api(`/api/calendars/${store.get("cal")}/invite`, { method: "DELETE" }); $("#inv-out", d).innerHTML = ""; toast(t("saved")); } catch (er) { fail(er); }
   };
 }
 async function drawStorage(d) {
@@ -1830,7 +1867,7 @@ async function pollNotes() {
     }
   } catch {}
 }
-const NOTE_ICON = { sync_error: "⚠️", admin_request: "🙋", storage: "📦", backup: "💾" };
+const NOTE_ICON = { sync_error: "⚠️", admin_request: "🙋", storage: "📦", backup: "💾", transfer: "🔑" };
 function popNote(n) {
   const el = document.createElement("div");
   const rid = reqIdOf(n);
@@ -1838,7 +1875,7 @@ function popNote(n) {
   // 管理员申请：只有「批准」和「拒绝」，按了才会消失
   const acts = rid ? `<button class="btn sm" data-ok>${t("approve")}</button><button class="btn danger sm" data-no>${t("reject")}</button>`
     : `<button class="btn sm" data-open>${t("view")}</button><button class="btn ghost sm" data-x>${t("close")}</button>`;
-  el.innerHTML = `<span style="font-size:22px">${NOTE_ICON[n.kind] || "🔔"}</span><div class="grow"><b>${n.kind === "sync_error" ? t("google") : n.kind === "storage" ? t("storage") : n.kind === "backup" ? t("backup") : t("requests")}</b>${esc(n.body)}
+  el.innerHTML = `<span style="font-size:22px">${NOTE_ICON[n.kind] || "🔔"}</span><div class="grow"><b>${n.kind === "sync_error" ? t("google") : n.kind === "storage" ? t("storage") : n.kind === "backup" ? t("backup") : n.kind === "transfer" ? t("note_transfer") : t("requests")}</b>${esc(n.body)}
     <div class="pop-acts">${acts}</div></div>`;
   el.onclick = async (e) => {
     const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]");
