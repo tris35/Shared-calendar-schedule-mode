@@ -308,33 +308,6 @@ export async function deleteGoogleEvents(mappings: { user_id: number; google_eve
   }
 }
 
-/**
- * 一次性清理：删掉 App 在 Google 里多建的副本。每一笔都先读 Google：
- * 只删「App 自己建的（编号 fc 开头）」而且「Google 记录的建立时间在 since 之后」的；其他一律跳过、不删。
- */
-export async function cleanupAppCopies(userId: number, since: string, limit = 60) {
-  const l: any = (await db.listGoogleLinks()).find((x: any) => x.user_id === userId);
-  if (!l) throw new Error("找不到 Google 连结");
-  const out: Record<string, number> = {};
-  const add = (k: string) => (out[k] = (out[k] || 0) + 1);
-  for (const r of await db.cleanupPending(limit) as any[]) {
-    const path = `/calendars/${encodeURIComponent(r.calendar_id)}/events/${encodeURIComponent(r.google_event_id)}`;
-    try {
-      if (!String(r.google_event_id).startsWith("fc")) { await db.cleanupMark(r.calendar_id, r.google_event_id, "skipped", "not app id"); add("skipped"); continue; }
-      const res = await gfetch(l, path);
-      if (res.status === 404 || res.status === 410) { await db.cleanupMark(r.calendar_id, r.google_event_id, "gone", null); add("gone"); continue; }
-      if (!res.ok) { await db.cleanupMark(r.calendar_id, r.google_event_id, "error", await gerror(res)); add("error"); continue; }
-      const ev: any = await res.json();
-      if (ev.status === "cancelled") { await db.cleanupMark(r.calendar_id, r.google_event_id, "gone", "cancelled"); add("gone"); continue; }
-      if (!ev.created || ev.created < since) { await db.cleanupMark(r.calendar_id, r.google_event_id, "skipped", `created ${ev.created}`); add("skipped_old"); continue; }
-      const del = await gfetch(l, path, { method: "DELETE" });
-      if (del.ok || del.status === 404 || del.status === 410) { await db.cleanupMark(r.calendar_id, r.google_event_id, "deleted", `${ev.summary} | created ${ev.created}`); add("deleted"); }
-      else { await db.cleanupMark(r.calendar_id, r.google_event_id, "error", await gerror(del)); add("error"); }
-    } catch (err) { await db.cleanupMark(r.calendar_id, r.google_event_id, "error", String((err as any)?.message || err)); add("error"); }
-  }
-  return out;
-}
-
 /** 只读检查一个 Google 日历：每一笔活动在 App 里是对应到活动 / 双胞胎 / 已删除的活动 / 没有对应。只读 Google，结果存进 sync_audit */
 export async function auditGoogleCalendar(userId: number, index: number) {
   const l: any = (await db.listGoogleLinks()).find((x: any) => x.user_id === userId);
@@ -366,37 +339,6 @@ export async function auditGoogleCalendar(userId: number, index: number) {
     pageToken = data.nextPageToken || null;
   } while (pageToken);
   return { calendar: cal.calendar_id, events: n };
-}
-
-/**
- * 删掉 Google 里同一天一模一样的副本（清单在 cleanup_google_dups）。每一笔先读 Google 再确认：
- * 一定是 App 写进去的（编号 fc 开头），而且标题、开始、结束都还跟清单一样；不一样就跳过、不删。原本的那一笔不在清单里。
- */
-export async function cleanupGoogleDups(userId: number, limit = 60) {
-  const l: any = (await db.listGoogleLinks()).find((x: any) => x.user_id === userId);
-  if (!l) throw new Error("找不到 Google 连结");
-  const tz = (await getSettings()).timezone;
-  const out: Record<string, number> = {};
-  const add = (k: string) => (out[k] = (out[k] || 0) + 1);
-  const iso = (v: any) => (v ? new Date(v).toISOString() : null);
-  for (const r of await db.dupPending(limit) as any[]) {
-    const path = `/calendars/${encodeURIComponent(r.calendar_id)}/events/${encodeURIComponent(r.google_event_id)}`;
-    try {
-      // force = 用户点名要删的（例如测试活动），人建的也删；其他只删 App 写进去的
-      if (!r.force && !String(r.google_event_id).startsWith("fc")) { await db.dupMark(r.calendar_id, r.google_event_id, "skipped", "not app id"); add("skipped"); continue; }
-      const res = await gfetch(l, path);
-      if (res.status === 404 || res.status === 410) { await db.dupMark(r.calendar_id, r.google_event_id, "gone", null); add("gone"); continue; }
-      if (!res.ok) { await db.dupMark(r.calendar_id, r.google_event_id, "error", await gerror(res)); add("error"); continue; }
-      const ev: any = await res.json();
-      if (ev.status === "cancelled") { await db.dupMark(r.calendar_id, r.google_event_id, "gone", "cancelled"); add("gone"); continue; }
-      const g = fromGoogle(ev, tz, false);
-      if (g.title !== r.title || iso(g.start) !== iso(r.start) || iso(g.end) !== iso(r.end)) { await db.dupMark(r.calendar_id, r.google_event_id, "skipped", `changed: ${g.title} ${g.start} ${g.end}`); add("skipped_changed"); continue; }
-      const del = await gfetch(l, path, { method: "DELETE" });
-      if (del.ok || del.status === 404 || del.status === 410) { await db.dupMark(r.calendar_id, r.google_event_id, "deleted", `${ev.summary} | ${g.start}`); add("deleted"); }
-      else { await db.dupMark(r.calendar_id, r.google_event_id, "error", await gerror(del)); add("error"); }
-    } catch (err) { await db.dupMark(r.calendar_id, r.google_event_id, "error", String((err as any)?.message || err)); add("error"); }
-  }
-  return out;
 }
 
 // ======================= 从 Google 日历读回来 =======================
