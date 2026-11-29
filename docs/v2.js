@@ -70,7 +70,7 @@ const T = {
   inv_tip: ["连结只给你填的 Gmail 用，别的 Gmail 打不开。用过一次或 3 天后失效。", "The link only works for the Gmail you enter. It stops working after it's used once or after 3 days."],
   inv_waiting: ["等待加入", "Waiting To Join"], not_joined: ["还没加入", "Not joined yet"], copy_link: ["复制连结", "Copy Link"], inv_cancel: ["取消邀请", "Cancel Invite"],
   inv_none: ["没有等待加入的人", "Nobody is waiting to join"], inv_days: ["{n} 天后失效", "Expires in {n} days"], inv_hours: ["{n} 小时后失效", "Expires in {n} hours"],
-  note_transfer: ["日历交接", "Calendar handed over"], cf_inv_cancel: ["取消这个邀请？", "Cancel this invite?"], cv_year: ["年", "Year"], cv_month: ["月", "Month"], same_time: ["同一时间有 {n} 个活动", "{n} events at the same time"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
+  note_transfer: ["日历交接", "Calendar handed over"], cf_inv_cancel: ["取消这个邀请？", "Cancel this invite?"], clear_search: ["清除搜索", "Clear Search"], cv_year: ["年", "Year"], cv_month: ["月", "Month"], same_time: ["同一时间有 {n} 个活动", "{n} events at the same time"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
   profile: ["个人资料", "Profile"], name: ["名字", "Name"], birthday: ["生日", "Birthday"], none: ["不填", "None"], language: ["语言", "Language"], timezone: ["时区", "Time zone"],
   logout: ["登出", "Log out"], apply_admin: ["申请成为管理员", "Apply to be admin"], applied: ["已申请，等待管理员批准", "Applied, waiting for approval"],
   requests: ["管理员申请", "Admin requests"], approve: ["批准", "Approve"], reject: ["拒绝", "Reject"], no_requests: ["没有申请", "No requests"], admins: ["管理员名单", "Admins"],
@@ -97,10 +97,10 @@ const T = {
   a_event_restored: ["{who} 复原了「{t}」", "{who} restored “{t}”"], storage: ["照片空间", "Photo space"], photos_n: ["{n} 张照片", "{n} photos"], fixed: ["固定", "Fixed"], connected_as: ["已连接：{g}", "Connected: {g}"],
   g_linked: ["已同步：<b>{g}</b>（由 {n} 连接）", "Synced with <b>{g}</b> (connected by {n})"],
   g_linked_other: ["这个日历已经和 Google 日历同步，你不用再连接。", "This calendar is already synced with Google Calendar. You don't need to connect."],
-  g_not_linked: ["这个日历还没有连接 Google 日历，请日历的创建者连接。", "This calendar isn't linked to Google Calendar yet. Ask the calendar's creator to connect it."],
+  g_not_linked: ["还没有连接 Google 日历", "Not linked to Google Calendar yet"],
   xfer_btn: ["交给别人", "Transfer to someone"], xfer_go: ["交出", "Transfer"],
   xfer_help: ["对方会变成这个日历的创建者，并接手 Google 同步（同一个 Gmail 继续同步）。你会变成管理员。", "They become this calendar's creator and take over Google sync (the same Gmail keeps syncing). You become an admin."],
-  xfer_nobody: ["这个日历还没有其他人。先用邀请连结加人。", "There's nobody else in this calendar yet. Invite someone first."],
+  xfer_nobody: ["还没有其他成员", "No other members yet"],
   cf_xfer: ["交给 {n}？", "Transfer to {n}?"], cf_xfer_t: ["{n} 会变成创建者，Google 同步的设定也会交给 {n}。之后只有 {n} 可以改同步，或再交给别人。", "{n} becomes the creator and takes over the Google sync settings. After this, only {n} can change the sync or transfer it again."],
   xfer_done: ["已经交给 {n}", "Transferred to {n}"],
   a_calendar_transferred: ["{who} 把日历的创建者交给了 {t}", "{who} transferred the calendar to {t}"],
@@ -626,15 +626,15 @@ function renderOnboarding() {
   }
   const steps = [0, 1, 2, 3].map((i) => `<i class="${i <= ob.step ? "on" : ""}"></i>`).join("");
   const body = [
-    () => `<h2 style="margin:0;text-align:center">${t("ob_look")}</h2><p class="notice" style="text-align:center;margin:0">${t("ob_look_t")}</p>
+    () => `<h2 style="margin:0;text-align:center">${t("ob_look")}</h2>
       <div class="preview">${avEdit(ob.emoji, ob.color, ob.photo)}</div>
       <div class="emojis">${EMOJIS.map((e) => `<button type="button" class="emo" data-emo="${e}" aria-pressed="${e === ob.emoji}">${e}</button>`).join("")}</div>
       <div class="swatches" style="grid-template-columns:repeat(6,1fr)">${PROFILE_COLORS.map((c) => `<button type="button" class="sw" style="--c:${c}" data-col="${c}" aria-pressed="${c === ob.color}" aria-label="${c}"></button>`).join("")}</div>`,
     () => `<h2 style="margin:0;text-align:center">${t("ob_name")}</h2><div class="preview">${avatar(ob.emoji, ob.color, "lg", ob.photo)}</div>
       <input class="input" id="ob-name" maxlength="40" value="${esc(ob.name)}" autocomplete="name">`,
-    () => `<h2 style="margin:0;text-align:center">${t("ob_bd")}</h2>
+    () => `<h2 style="margin:0;text-align:center">${t("ob_bd")}${tip(t("ob_bd_note"))}</h2>
       <div class="bd-row">${bdSelects(ob.bm, ob.bd)}</div>
-      <p class="notice">${t("ob_bd_note")}</p>`,
+      `,
     () => `<h2 style="margin:0;text-align:center">${t("ob_cal")}</h2>
       ${ob.calMode === "have" ? "" : `<div class="choice"><button type="button" class="tpl-btn" data-cm="create" aria-pressed="${ob.calMode === "create"}">${t("create")}</button><button type="button" class="tpl-btn" data-cm="join" aria-pressed="${ob.calMode === "join"}">${t("join")}</button></div>
       ${ob.calMode === "create" ? `<div class="field"><label for="ob-cal">${t("cal_name")}</label><input class="input" id="ob-cal" maxlength="60" value="${esc(ob.calName || "The Legend Wedding")}"></div>`
@@ -767,6 +767,7 @@ function renderApp() {
   renderPage();
   if (helloNext) { helloNext = false; welcome({ ...state.me, photo: state.me.avatar }, false); }
 }
+window.appGo = (page) => go(page);
 function go(page) {
   chime(page);
   state.page = page;
@@ -788,7 +789,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=259"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=260"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1078,8 +1079,8 @@ function drawDay(map) {
   const list = (map || byDay()).get(state.sel) || [];
   if (state.loadingMonth) { $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" }); $("#day-list").innerHTML = skRows(2, 62); return; }
   $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" });
-  $("#day-list").innerHTML = list.length ? list.map((e) => evRow(e)).join("") : `<p class="empty">${t("no_events")}</p>`;
-  $("#day-list").onclick = (e) => { const r = e.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); };
+  $("#day-list").innerHTML = list.length ? list.map((e) => evRow(e)).join("") : `<div class="empty">${t("no_events")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
+  $("#day-list").onclick = (e) => { if (e.target.closest("[data-empty-new]")) return openForm(null, state.sel); const r = e.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); };
 }
 async function loadUntagged() {
   try {
@@ -1132,7 +1133,8 @@ function openSearch() {
         const list = await api(`/api/events?q=${encodeURIComponent(q)}`);
         if (my !== seq) return;
         const shown = list.filter((e) => !e.birthday_user_id).reverse().slice(0, 100);
-        box.innerHTML = shown.length ? shown.map((e) => evRow(e, true)).join("") : `<p class="empty">${t("no_results")}</p>`;
+        box.innerHTML = shown.length ? shown.map((e) => evRow(e, true)).join("") : `<div class="empty">${t("no_results")}<button class="btn ghost sm" data-clear-q>${t("clear_search")}</button></div>`;
+        $("[data-clear-q]", box)?.addEventListener("click", () => { $("#s-q", d).value = ""; box.innerHTML = ""; $("#s-q", d).focus(); });
       } catch (er) { fail(er); }
     };
     $("#s-q", d).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 300); });
@@ -1563,7 +1565,7 @@ async function renderActivity() {
     try {
       const more = await api(`/api/activity${before ? `?before=${before}` : ""}`);
       // 第一次：整个清单错峰进来；按「更多」：只有新的那几笔错峰进来
-      if (!before) $("#acts").innerHTML = more.length ? more.map(row).join("") : `<p class="empty">${t("no_activity")}</p>`;
+      if (!before) $("#acts").innerHTML = more.length ? more.map(row).join("") : `<div class="empty">${t("no_activity")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
       else $("#acts").insertAdjacentHTML("beforeend", more.map(row).join(""));
       items = [...items, ...more];
       $("#act-more").hidden = more.length < 50;
@@ -1576,7 +1578,7 @@ async function renderActivity() {
     if (r.dataset.gone) return toast(t("act_trash_t"));
     chime("ok"); openDetail(Number(r.dataset.ev));
   };
-  $("#acts").addEventListener("click", go);
+  $("#acts").addEventListener("click", (e) => { if (e.target.closest("[data-empty-new]")) return openForm(null, ymdIn(Date.now())); go(e); });
   $("#acts").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
   load();
 }
@@ -1600,8 +1602,7 @@ async function openSettings() {
           <span class="lbl">${t("bg_colour")}</span>
           <div class="swatches" style="grid-template-columns:repeat(12,minmax(0,1fr))">${PROFILE_COLORS.map((c) => `<button type="button" class="sw" style="--c:${c}" data-col="${c}" aria-pressed="${c === p.color}" aria-label="${c}"></button>`).join("")}</div>
         </div>
-        <div class="field"><span class="lbl">${t("birthday")}</span><div class="bd-row">${bdSelects(me.birth_month || "", me.birth_day || "", "s")}</div></div>
-        <p class="notice">${t("ob_bd_note")}</p>
+        <div class="field"><span class="lbl">${t("birthday")}${tip(t("ob_bd_note"))}</span><div class="bd-row">${bdSelects(me.birth_month || "", me.birth_day || "", "s")}</div></div>
         <div class="row"><button class="btn" id="s-save">${t("save")}</button></div>
       </div>
       <div class="sec"><div class="row">
@@ -1789,8 +1790,8 @@ async function drawGoogle(d) {
   const linked = cs ? `<div class="g-linked">🔗 ${t("g_linked", { g: cs.gmail, n: cs.by })}</div>` : "";
   // 只有日历的创建者（owner）有同步的按钮，也可以把创建者交给别人
   const owner = state.config?.calendarRole === "owner";
-  const xfer = owner ? `<div class="g-xfer"><button class="btn ghost sm" id="g-xfer">${t("xfer_btn")}</button><div id="g-xfer-box" hidden></div></div>` : "";
-  if (cs && !cs.mine) { box.innerHTML = `${linked}<p class="sub">${t("g_linked_other")}</p>${xfer}`; wireXfer(d, box); return; }
+  const xfer = owner ? `<div class="g-xfer"><div class="row"><button class="btn ghost sm" id="g-xfer">${t("xfer_btn")}</button>${tip(t("xfer_help"))}</div><div id="g-xfer-box" hidden></div></div>` : "";
+  if (cs && !cs.mine) { box.innerHTML = `${linked}${xfer}`; wireXfer(d, box); return; }
   if (!me.google && !owner) { box.innerHTML = `<p class="sub">${t("g_not_linked")}</p>`; return; }
   if (!me.google) {
     box.innerHTML = `<div class="row"><div class="field"><label for="g-mail">${t("gmail_for_sync")}</label><input class="input" id="g-mail" type="email" value="${esc(me.email)}"></div>
@@ -1826,8 +1827,9 @@ function wireXfer(d, box) {
     if (!wrap.hidden) { wrap.hidden = true; return; }
     let people = [];
     try { people = (await api("/api/people")).filter((p) => p.id !== state.me.id); } catch (e) { return fail(e); }
-    wrap.innerHTML = people.length ? `<p class="sub">${t("xfer_help")}</p><div class="row"><select class="input" id="g-xfer-to" aria-label="${t("xfer_btn")}">${people.map((p) => `<option value="${p.id}">${esc((p.emoji || "") + " " + p.name)}</option>`).join("")}</select>
-      <button class="btn sm" id="g-xfer-go">${t("xfer_go")}</button></div>` : `<p class="sub">${t("xfer_nobody")}</p>`;
+    wrap.innerHTML = people.length ? `<div class="row"><select class="input" id="g-xfer-to" aria-label="${t("xfer_btn")}">${people.map((p) => `<option value="${p.id}">${esc((p.emoji || "") + " " + p.name)}</option>`).join("")}</select>
+      <button class="btn sm" id="g-xfer-go">${t("xfer_go")}</button></div>` : `<div class="empty">${t("xfer_nobody")}<button class="btn sm" data-goinvite>${t("inv_make")}</button></div>`;
+    $("[data-goinvite]", wrap)?.addEventListener("click", () => { d.close(); go("people"); setTimeout(() => $("#inv-mail")?.focus(), 600); });
     wrap.hidden = false;
     $("#g-xfer-go", wrap)?.addEventListener("click", async () => {
       const sel = $("#g-xfer-to", wrap), name = sel.options[sel.selectedIndex].textContent.trim();

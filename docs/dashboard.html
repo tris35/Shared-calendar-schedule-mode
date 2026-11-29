@@ -8,7 +8,7 @@
 <script src="theme.js?v=251"></script>
 <title>Dashboard</title>
 <script src="config.js"></script>
-<script src="dash-head.js?v=251"></script>
+<script src="dash-head.js?v=260"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap">
@@ -421,6 +421,19 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
 [data-theme="light"] .sel,[data-theme="light"] .seg{background:#fff;color:var(--fg)}
 [data-theme="light"] .app .top,[data-theme="light"] .top{background:var(--bg);border-color:var(--line)}
 [data-theme="light"] .tour-tip{background:#fff;color:#0f172a}
+
+/* ⓘ 提示气泡（默认不显示）、页脚、缺 Rate 的提示 */
+.card-t{display:flex;align-items:center;gap:6px}
+.tip{position:relative;display:inline-flex}
+.tip-btn{all:unset;cursor:pointer;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--cyan);color:var(--cyan);font:700 11px/1 Inter,sans-serif;display:grid;place-items:center}
+.tip-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.tip-bub{position:absolute;top:calc(100% + 8px);left:-10px;z-index:40;width:min(280px,72vw);background:var(--panel-solid,#0b1633);border:1px solid var(--cyan);border-radius:12px;padding:10px 12px;font:400 13px/1.5 Inter,"Noto Sans SC",sans-serif;color:var(--ink,#eef3ff);box-shadow:0 12px 30px rgba(0,0,0,.45);text-transform:none;letter-spacing:0}
+.tip-bub[hidden]{display:none}
+[data-theme="light"] .tip-bub{background:#fff;color:#0f172a}
+.dash-foot{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;text-align:center}
+.norate{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.norate[hidden]{display:none}
+.nbtn{all:unset;cursor:pointer;padding:7px 14px;border-radius:10px;font-weight:700;font-size:13px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff}
 </style>
 
 </head>
@@ -439,7 +452,6 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
       <button class="nav-btn" id="nav-rates" data-page="rates" hidden>
         <svg viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Rates 设置</button>
     </nav>
-    <div class="side-foot">金额单位：RM<br>Rate 按生效日期计算</div>
   </aside>
 
   <div class="main">
@@ -471,10 +483,10 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
         <div class="kpi total"><span class="kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.3"/></svg></span><div class="kpi-label">Total Amount</div><div class="kpi-val" id="p-amt">—</div><div class="kpi-sub" id="p-amt-sub">—</div></div>
       </div>
       <button type="button" class="ev-card" data-evcard="photo" hidden></button>
-      <p class="note warn" id="p-norate" hidden>所选期间有日期还没设定 Photo Selection Rate，那些活动没有计入 Total Amount。请到 Rates 设置。</p>
+      <div class="note warn norate" id="p-norate" hidden><span>有些日期还没设定 Rate</span><button type="button" class="nbtn" data-go-rates>去设置 Rate</button></div>
       <div class="grid2">
         <div class="card" id="p-donut-card"><div><h2>Total Events</h2><p class="sub" id="p-donut-sub">—</p></div><div class="chart" id="p-donut"></div></div>
-        <div class="card"><div><h2 id="p-chart-title">Events By Person</h2><p class="sub">Bars = Number Of Events  ·  RM = Total Amount (Non-All Soft Only)</p></div>
+        <div class="card"><div class="card-t"><h2 id="p-chart-title">Events By Person</h2><span class="tip"><button type="button" class="tip-btn" aria-label="ⓘ" aria-expanded="false">i</button><span class="tip-bub" hidden>柱 = 场次。RM = Total Amount（只算 Non-All Soft）。</span></span></div>
           <div class="legend"><span><i style="background:var(--gold)"></i>Non-All Soft</span><span><i style="background:var(--lilac)"></i>All Soft</span></div>
           <div class="chart" id="p-chart"></div></div>
       </div>
@@ -492,7 +504,7 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
         <div class="kpi total"><span class="kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.3"/></svg></span><div class="kpi-label">Grand Total</div><div class="kpi-val" id="s-amt">—</div><div class="kpi-sub" id="s-amt-sub">—</div></div>
       </div>
       <button type="button" class="ev-card" data-evcard="sales" hidden></button>
-      <p class="note warn" id="s-norate" hidden>所选期间有日期还没设定 Sales Rate，那些活动没有计入 Total Amount。请到 Rates 设置。</p>
+      <div class="note warn norate" id="s-norate" hidden><span>有些日期还没设定 Rate</span><button type="button" class="nbtn" data-go-rates>去设置 Rate</button></div>
       <div class="grid2">
         <div class="tot-card" style="--tc:var(--gold);--tc-ink:var(--t-head0)"><div class="tot-head">TOTAL 上门了解</div><div class="tot-val" id="s-visit-total">—</div><div class="tot-sub" id="s-visit-total-sub">—</div></div>
         <div class="tot-card" style="--tc:var(--cyan);--tc-ink:var(--t-head1)"><div class="tot-head">TOTAL VC了解</div><div class="tot-val" id="s-vc-total">—</div><div class="tot-sub" id="s-vc-total-sub">—</div></div>
@@ -510,12 +522,12 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
 
     <!-- RATES -->
     <section class="page" id="rates" hidden>
-      <div><div class="eyebrow">Settings</div><h2 class="title">Rates 设置</h2></div>
-      <p class="note">每个活动都用它<b>当天</b>的 Rate 计算。改 Rate 时选"从哪天开始"：那天之前的活动还是用旧的 Rate。</p>
+      <div><div class="eyebrow">Settings</div><div class="card-t"><h2 class="title">Rates 设置</h2><span class="tip"><button type="button" class="tip-btn" aria-label="ⓘ" aria-expanded="false">i</button><span class="tip-bub" hidden>每个活动都用它当天的 Rate 计算。改 Rate 时选「从哪天开始」：那天之前的活动还是用旧的 Rate。</span></span></div></div>
       <div class="rate-groups" id="rates-grid"></div>
       <datalist id="dl-photo"></datalist><datalist id="dl-sales"></datalist>
     </section>
 
+    <footer class="dash-foot">金额单位：RM · Rate 按生效日期计算</footer>
   </div>
 </div>
 
@@ -531,6 +543,6 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
   </div>
 </div>
 
-<script src="dashboard.js?v=251"></script>
+<script src="dashboard.js?v=260"></script>
 </body>
 </html>

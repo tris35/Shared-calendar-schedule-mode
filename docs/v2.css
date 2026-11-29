@@ -857,3 +857,6 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 .inv-mail{word-break:break-all}
 .inv-ico{background:var(--panel-2)}
 #inv-card .field{margin:0}
+
+.empty{display:flex;flex-direction:column;align-items:center;gap:10px}
+.empty .btn{align-self:center}

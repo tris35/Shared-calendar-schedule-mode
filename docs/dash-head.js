@@ -6,6 +6,9 @@ if (new URLSearchParams(location.search).has('embed')) document.documentElement.
   if (lang !== 'en') return;
   document.documentElement.lang = 'en';
   const FULL = {
+    '金额单位：RM · Rate 按生效日期计算': 'Amounts in RM · Rates apply from their start date', '有些日期还没设定 Rate': 'Some days have no rate set', '去设置 Rate': 'Set Rate',
+    '柱 = 场次。RM = Total Amount（只算 Non-All Soft）。': 'Bars = number of events. RM = Total Amount (Non-All Soft only).',
+    '每个活动都用它当天的 Rate 计算。改 Rate 时选「从哪天开始」：那天之前的活动还是用旧的 Rate。': 'Each event uses the rate on its day. When you change a rate, pick the start date: events before it keep the old rate.',
     '回到顶部': 'Back to top', 'Rates 设置': 'Rates', '金额单位：RM': 'Amounts in RM', 'Rate 按生效日期计算': 'Rates apply from their start date',
     '月份': 'Month', '品牌': 'Brand', '合并': 'All', '导览': 'Tour', '导览：介绍每个地方怎么用': 'Tour', '声音开关': 'Sound on/off',
     '所选期间有日期还没设定 Photo Selection Rate，那些活动没有计入 Total Amount。请到 Rates 设置。': 'Some days in this period have no Photo Selection rate, so those events are not in the Total Amount. Set it in Rates.',

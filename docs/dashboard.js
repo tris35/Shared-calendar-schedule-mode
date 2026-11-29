@@ -596,6 +596,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     $('p-non-sub').textContent = `${c.a + c.b ? Math.round((c.a / (c.a + c.b)) * 100) : 0}% Of ${int(c.a + c.b)} Total Events · ${int(c.b)} All Soft`;
     $('p-amt').innerHTML = rm(c.amount); $('p-amt-sub').textContent = formula(c) + fixedNote(c);
     $('p-norate').hidden = !c.missing;
+    document.querySelectorAll('[data-go-rates]').forEach((b) => { b.hidden = !isAdmin; });
     hbars($('p-chart'), c.rows, ['var(--gold)', 'var(--lilac)']);
     tableRows($('p-rows'), $('p-foot'), c.rows, { label: '合计', a: c.a, b: c.b, amount: c.amount, per: c.per }, 'photo');
     donut($('p-donut'), [{ label: 'Non-All Soft', value: c.a, color: 'var(--gold)', cls: 'in' }, { label: 'All Soft', value: c.b, color: 'var(--lilac)', cls: 'in in2' }]);
@@ -737,6 +738,14 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   ];
   // 网站里：只留这一页的步骤；单独打开 Dashboard：全部
   const EMBED = document.documentElement.classList.contains('embed');
+  // ⓘ：点一下打开，再点或点别的地方关闭
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.tip-btn');
+    document.querySelectorAll('.tip-bub').forEach((x) => { if (!b || x !== b.nextElementSibling) { x.hidden = true; x.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
+    if (b) { const x = b.nextElementSibling; x.hidden = !x.hidden; b.setAttribute('aria-expanded', String(!x.hidden)); }
+    // 缺 Rate：去 Rates 页（网站里叫外面的 App 换页）
+    if (e.target.closest('[data-go-rates]')) { if (EMBED) { try { window.parent.appGo?.('rates'); } catch {} } else go('rates'); }
+  });
   const START_PAGE = new URLSearchParams(location.search).get('page') || 'photo';
   const TOUR = ALL_TOUR.filter((s) => !s.page || !EMBED || s.page === START_PAGE);
   const tour = { i: -1, spot: null, tip: null, block: null, raf: 0 };
