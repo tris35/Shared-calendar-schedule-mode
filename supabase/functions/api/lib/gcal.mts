@@ -335,6 +335,39 @@ export async function cleanupAppCopies(userId: number, since: string, limit = 60
   return out;
 }
 
+/** 只读检查一个 Google 日历：每一笔活动在 App 里是对应到活动 / 双胞胎 / 已删除的活动 / 没有对应。只读 Google，结果存进 sync_audit */
+export async function auditGoogleCalendar(userId: number, index: number) {
+  const l: any = (await db.listGoogleLinks()).find((x: any) => x.user_id === userId);
+  if (!l) throw new Error("找不到 Google 连结");
+  const cal: any = (await db.listGoogleCals(userId)).filter((c: any) => c.enabled)[index];
+  if (!cal) return { done: true };
+  const tz = (await getSettings()).timezone;
+  const known = new Map<string, any>((await db.listCalMappings(userId, cal.calendar_id)).map((m: any) => [m.google_event_id, m]));
+  const twins = new Map<string, any>((await db.listTwins(userId, cal.calendar_id)).map((t: any) => [t.google_event_id, t]));
+  const timeMin = new Date(Math.max(SYNC_FROM, Date.now() - WINDOW_PAST_DAYS * 86400_000)).toISOString();
+  const timeMax = new Date(Date.now() + WINDOW_AHEAD_DAYS * 86400_000).toISOString();
+  let pageToken: string | null = null, n = 0;
+  do {
+    const q = new URLSearchParams({ maxResults: "2500", singleEvents: "true", timeMin, timeMax });
+    if (pageToken) q.set("pageToken", pageToken);
+    const res = await gfetch(l, `/calendars/${encodeURIComponent(cal.calendar_id)}/events?${q}`);
+    if (!res.ok) throw new Error(await gerror(res));
+    const data: any = await res.json();
+    const rows: any[] = [];
+    for (const ev of data.items || []) {
+      if (ev.status === "cancelled") continue;
+      const g = fromGoogle(ev, tz, false), m = known.get(ev.id), tw = twins.get(ev.id);
+      const eid = m?.event_id ?? tw?.event_id ?? null;
+      const e: any = eid ? await db.getEvent(eid) : null;
+      const status = m ? (e && !e.deleted_at ? "mapped" : "mapped_deleted") : tw ? "twin" : "unmapped";
+      rows.push({ cal: cal.calendar_id, gid: ev.id, title: g.title, start: g.start, end: g.end, all_day: g.all_day, app_event_id: eid, status });
+    }
+    await db.auditSave(rows); n += rows.length;
+    pageToken = data.nextPageToken || null;
+  } while (pageToken);
+  return { calendar: cal.calendar_id, events: n };
+}
+
 // ======================= 从 Google 日历读回来 =======================
 
 const LABEL_IDS = new Set(Object.keys(db.LABELS));

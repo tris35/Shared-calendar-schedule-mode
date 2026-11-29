@@ -749,6 +749,12 @@ export async function transferCalendar(calendarId: number, fromId: number, toId:
   }
   return !!link;
 }
+// ---- 只读检查：Google 上每一笔活动 vs App（结果写进 sync_audit 表，不改 Google、不改活动） ----
+export async function auditSave(rows: any[]) {
+  for (const r of rows) await sql`INSERT INTO sync_audit (cal, gid, title, start, "end", all_day, app_event_id, status) VALUES
+    (${r.cal}, ${r.gid}, ${r.title}, ${r.start}, ${r.end}, ${r.all_day}, ${r.app_event_id}, ${r.status}) ON CONFLICT (cal, gid) DO UPDATE SET
+    title = EXCLUDED.title, start = EXCLUDED.start, "end" = EXCLUDED."end", all_day = EXCLUDED.all_day, app_event_id = EXCLUDED.app_event_id, status = EXCLUDED.status`;
+}
 // ---- 一次性清理（2026-11-29：两个帐号连了同一个 Gmail，App 在 Google 里多建的副本） ----
 export async function cleanupPending(limit: number) {
   return sql`SELECT calendar_id, google_event_id FROM cleanup_google_20261129 WHERE status IS NULL ORDER BY google_event_id LIMIT ${limit}`;
