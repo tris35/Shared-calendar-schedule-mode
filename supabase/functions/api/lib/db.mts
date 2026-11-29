@@ -920,7 +920,7 @@ export async function logActivity(calendarId: number | null, userId: number | nu
 /** 最新动态：别人做的、我还没看的有几笔（加入之前的不算） */
 export async function activityUnread(userId: number, calendarIds: number[]) {
   const [r] = await q(`SELECT COUNT(*)::int AS n FROM activity a JOIN users me ON me.id = $1
-    WHERE (a.calendar_id = ANY($2::int[]) OR a.calendar_id IS NULL) AND a.id > me.activity_seen
+    WHERE a.calendar_id = ANY($2::int[]) AND a.id > me.activity_seen
       AND a.user_id IS DISTINCT FROM $1 AND a.created_at > me.created_at`, [userId, calendarIds]);
   return r?.n ?? 0;
 }
@@ -933,6 +933,6 @@ export async function listActivity(calendarIds: number[], before: number | null,
       COALESCE(u.name, $3) AS name, u.emoji, u.color, u.avatar_v,
       e.start AS ev_start, e.all_day AS ev_all_day, (e.id IS NOT NULL) AS ev_exists, (e.deleted_at IS NOT NULL) AS ev_deleted
     FROM activity a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN events e ON e.id = a.event_id
-    WHERE (a.calendar_id = ANY($1::int[]) OR a.calendar_id IS NULL) AND ($2::int IS NULL OR a.id < $2)
+    WHERE a.calendar_id = ANY($1::int[]) AND ($2::int IS NULL OR a.id < $2)
     ORDER BY a.id DESC LIMIT ${Math.min(100, Math.max(1, limit))}`, [calendarIds, before, UNKNOWN_USER])).map(outRow);
 }
