@@ -33,13 +33,13 @@ export const redirectUri = (_siteUrl?: string) => `${apiBase()}/api/google/callb
 const b64 = (s: string) => Buffer.from(s).toString("base64url");
 
 // ---------- 连接自己的 Gmail ----------
-export async function authUrl(siteUrl: string, userId: number, gmail: string) {
+export async function authUrl(siteUrl: string, userId: number, gmail: string, appCal: number) {
   const c = clientCredentials();
   if (!c) throw new Error("App 还没设定 Google 登录（Supabase 函数密钥 GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET）");
   const g = gmail.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g)) throw new Error("请输入正确的 Gmail 地址");
   const ts = String(Date.now());
-  const state = `${ts}.${userId}.${b64(g)}.${await sign(`oauth:${ts}:${userId}:${g}`)}`;
+  const state = `${ts}.${userId}.${b64(g)}.${appCal}.${await sign(`oauth:${ts}:${userId}:${g}:${appCal}`)}`;
   const u = new URL(AUTH_URL);
   u.search = new URLSearchParams({
     client_id: c.id, redirect_uri: redirectUri(siteUrl), response_type: "code", scope: SCOPES.join(" "),
@@ -62,10 +62,10 @@ async function tokenRequest(params: Record<string, string>) {
 export async function handleCallback(url: URL) {
   const err = url.searchParams.get("error");
   if (err) throw new Error(err === "access_denied" ? "你取消了 Google 授权" : `Google 授权失败：${err}`);
-  const [ts, uid, g64, sig] = (url.searchParams.get("state") || "").split(".");
-  const userId = Number(uid);
+  const [ts, uid, g64, cal, sig] = (url.searchParams.get("state") || "").split(".");
+  const userId = Number(uid), appCal = Number(cal);
   const gmail = g64 ? Buffer.from(g64, "base64url").toString() : "";
-  if (!ts || !userId || !(await verify(`oauth:${ts}:${userId}:${gmail}`, sig || "")) || Date.now() - Number(ts) > 15 * 60_000)
+  if (!ts || !userId || !appCal || !(await verify(`oauth:${ts}:${userId}:${gmail}:${appCal}`, sig || "")) || Date.now() - Number(ts) > 15 * 60_000)
     throw new Error("连接已过期，请重新按「连接 Google 日历」");
   const c = clientCredentials();
   if (!c) throw new Error("App 还没设定 Google 登录");
@@ -84,8 +84,7 @@ export async function handleCallback(url: URL) {
 
   // 一个 Gmail 只能由一个人连接；一个 App 日历也只能有一个 Google 连结（两个人连同一个会互相复制、产生重复活动）
   const taken: any = await db.gmailLinkedBy(gmail, userId);
-  const mine: any[] = await db.listMyCalendars(userId);
-  const target = (await db.getGoogleLink(userId))?.app_calendar_id ?? (mine.find((c) => c.role === "owner") || mine[0])?.id;
+  const target = appCal; // 要同步的 App 日历（连接时选的那一个）
   const calTaken: any = target ? await db.calendarSyncLink(target) : null;
   if (taken || (calTaken && calTaken.user_id !== userId)) {
     if (tok.access_token) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tok.access_token)}`, { method: "POST" }).catch(() => {});
@@ -102,12 +101,7 @@ export async function handleCallback(url: URL) {
   if (old?.gmail !== gmail || old?.calendar_id !== link.calendar_id) await db.clearEventGoogle(userId); // 新日历 → 全部重新同步
   await db.saveGoogleLink(link);
   // 新连接：默认和自己的 App 日历同步
-  const saved: any = await db.getGoogleLink(userId);
-  if (saved && saved.app_calendar_id == null) {
-    const mine: any[] = await db.listMyCalendars(userId);
-    const own = mine.find((c) => c.role === "owner") || mine[0];
-    if (own) await db.setGoogleAppCalendar(userId, own.id);
-  }
+  await db.setGoogleAppCalendar(userId, target);
   if (!old || old.calendar_id !== link.calendar_id) await db.switchGoogleCalendar(userId, link.calendar_id, link.calendar_id === gmail ? gmail : desc(lang, "calendar"));
   return link;
 }
@@ -505,7 +499,8 @@ export async function setCalendarEnabled(userId: number, calendarId: string, ena
 async function pullOnce(userId: number, siteUrl: string, deadline: number) {
   const l: any = await db.getGoogleLink(userId);
   if (!l?.calendar_id || !l.app_calendar_id) return { ok: false, skipped: true }; // 还没选 App 日历：不读入
-  const user = await db.getUser(userId);
+  let user: any = await db.getUser(userId);
+  if (user?.link_owner) user = await db.getUser(user.link_owner); // 同步帐号 → 用主人的名字
   const ctx = {
     l, userId, siteUrl, deadline,
     who: `${user?.name || l.gmail} · Google`,

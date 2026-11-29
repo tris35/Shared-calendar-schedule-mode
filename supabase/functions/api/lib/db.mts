@@ -230,7 +230,7 @@ export async function createUser(u: { email: string; name: string; password_hash
   return (await sql`INSERT INTO users (email, name, password_hash, lang) VALUES (${u.email}, ${u.name}, ${u.password_hash}, ${u.lang}) RETURNING *`)[0];
 }
 export async function setUserLang(id: number, lang: string) {
-  await sql`UPDATE users SET lang = ${lang} WHERE id = ${id}`;
+  await sql`UPDATE users SET lang = ${lang} WHERE id = ${id} OR link_owner = ${id}`;
 }
 export async function setUserName(id: number, name: string) {
   await sql`UPDATE users SET name = ${name} WHERE id = ${id}`;
@@ -561,7 +561,7 @@ export async function setKv(key: string, value: any) {
 
 // ---------- 日历（每个帐号自己的 + 一起编辑的） ----------
 export async function listMyCalendars(userId: number) {
-  return sql`SELECT c.id, c.name, c.owner_id, c.label_names, c.event_templates, c.labels, cm.role,
+  return sql`SELECT c.id, c.name, c.color, c.owner_id, c.label_names, c.event_templates, c.labels, cm.role,
       (SELECT COUNT(*) FROM calendar_members x WHERE x.calendar_id = c.id)::int AS member_count
     FROM calendar_members cm JOIN calendars c ON c.id = cm.calendar_id
     WHERE cm.user_id = ${userId} ORDER BY (cm.role = 'owner') DESC, c.id`;
@@ -593,8 +593,9 @@ export async function getCalendar(id: number) {
 export async function listAllCalendars() {
   return sql`SELECT id, name, labels, label_names FROM calendars ORDER BY id`;
 }
-export async function createCalendar(name: string, ownerId: number) {
-  const [c] = await sql`INSERT INTO calendars (name, owner_id) VALUES (${clean(name, 60) || "My calendar"}, ${ownerId}) RETURNING id`;
+export async function createCalendar(name: string, ownerId: number, color: string | null = null) {
+  const col = color && /^#[0-9a-f]{6}$/i.test(color) ? color : null;
+  const [c] = await sql`INSERT INTO calendars (name, owner_id, color) VALUES (${clean(name, 60) || "My calendar"}, ${ownerId}, ${col}) RETURNING id`;
   await sql`INSERT INTO calendar_members (calendar_id, user_id, role) VALUES (${c.id}, ${ownerId}, 'owner') ON CONFLICT DO NOTHING`;
   return c.id as number;
 }
@@ -735,25 +736,59 @@ export async function addTourSeen(id: number, page: string) {
   return getUser(id);
 }
 // ---- 每个日历只有一个 Google 连结：谁连了、哪个 Gmail ----
+// owner_id = 真正连接的人（同步帐号 → 它的主人）
 export async function calendarSyncLink(calendarId: number) {
-  return (await sql`SELECT gl.user_id, gl.gmail, COALESCE(u.name, ${UNKNOWN_USER}) AS name FROM google_links gl LEFT JOIN users u ON u.id = gl.user_id
+  return (await sql`SELECT gl.user_id, gl.gmail, COALESCE(o.id, u.id) AS owner_id, COALESCE(o.name, u.name, ${UNKNOWN_USER}) AS name FROM google_links gl
+    LEFT JOIN users u ON u.id = gl.user_id LEFT JOIN users o ON o.id = u.link_owner
     WHERE gl.app_calendar_id = ${calendarId} ORDER BY gl.user_id LIMIT 1`)[0] ?? null;
 }
 export async function gmailLinkedBy(gmail: string, exceptUser: number) {
-  return (await sql`SELECT gl.user_id, gl.app_calendar_id, COALESCE(u.name, ${UNKNOWN_USER}) AS name FROM google_links gl LEFT JOIN users u ON u.id = gl.user_id
+  return (await sql`SELECT gl.user_id, gl.app_calendar_id, COALESCE(o.name, u.name, ${UNKNOWN_USER}) AS name FROM google_links gl
+    LEFT JOIN users u ON u.id = gl.user_id LEFT JOIN users o ON o.id = u.link_owner
     WHERE lower(gl.gmail) = lower(${gmail}) AND gl.user_id <> ${exceptUser} LIMIT 1`)[0] ?? null;
+}
+// ---- 每个日历自己的 Google 连接 ----
+/** 这个人在这个日历的连接放在哪个 user_id（自己，或自己的同步帐号）；没有 → null */
+export async function linkUserFor(userId: number, calendarId: number) {
+  const [r] = await sql`SELECT gl.user_id FROM google_links gl JOIN users u ON u.id = gl.user_id
+    WHERE gl.app_calendar_id = ${calendarId} AND (gl.user_id = ${userId} OR u.link_owner = ${userId}) LIMIT 1`;
+  return r ? Number(r.user_id) : null;
+}
+/** 要连接新日历时用哪个 user_id：自己还没连 → 自己；自己已经连了别的日历 → 这个日历专用的同步帐号 */
+export async function linkUserForNew(userId: number, calendarId: number) {
+  const have = await linkUserFor(userId, calendarId);
+  if (have) return have;
+  const own: any = (await sql`SELECT app_calendar_id FROM google_links WHERE user_id = ${userId}`)[0];
+  if (!own || own.app_calendar_id == null || own.app_calendar_id === calendarId) return userId;
+  return ensureLinkUser(userId, calendarId);
+}
+async function ensureLinkUser(ownerId: number, calendarId: number) {
+  const email = `link-${ownerId}-${calendarId}@sync.invalid`;
+  const [u] = await sql`INSERT INTO users (email, name, password_hash, lang, onboarded, link_owner)
+    SELECT ${email}, o.name, '!', o.lang, TRUE, o.id FROM users o WHERE o.id = ${ownerId}
+    ON CONFLICT (email) DO UPDATE SET link_owner = EXCLUDED.link_owner RETURNING id`;
+  return Number(u.id);
+}
+/** 这个人的同步帐号（取消连接 / 移除人员时一起停） */
+export async function linkUsersOf(ownerId: number) {
+  return (await sql`SELECT id FROM users WHERE link_owner = ${ownerId}`).map((r: any) => Number(r.id));
 }
 /**
  * 把日历的「创建者」交给另一个成员：对方变成 owner，原本的人变成 editor（管理员身份另外保留）。
  * 原本的人如果有这个日历的 Google 同步，也一起交给对方（同一个 Gmail 继续同步，不用重新连接、不会重复）。
  */
-export async function transferCalendar(calendarId: number, fromId: number, toId: number) {
-  const link: any = (await sql`SELECT user_id FROM google_links WHERE user_id = ${fromId} AND app_calendar_id = ${calendarId}`)[0];
-  if (link && (await sql`SELECT 1 FROM google_links WHERE user_id = ${toId}`).length) throw new Error("对方已经连接了自己的 Google 日历，请对方先取消连接");
+export async function transferCalendar(calendarId: number, fromId: number, toId: number): Promise<number | null> {
+  const src = await linkUserFor(fromId, calendarId);
   await sql`UPDATE calendar_members SET role = 'owner' WHERE calendar_id = ${calendarId} AND user_id = ${toId}`;
   await sql`UPDATE calendar_members SET role = 'editor' WHERE calendar_id = ${calendarId} AND user_id = ${fromId}`;
   await sql`UPDATE calendars SET owner_id = ${toId} WHERE id = ${calendarId}`;
-  if (link) {
+  if (!src) return null;
+  if (src !== fromId) { await sql`UPDATE users SET link_owner = ${toId} WHERE id = ${src}`; return src; } // 同步帐号：换主人就好
+  // 对方自己已经连了别的日历 → 搬到对方这个日历专用的同步帐号
+  const own: any = (await sql`SELECT app_calendar_id FROM google_links WHERE user_id = ${toId}`)[0];
+  const dest = own && own.app_calendar_id !== calendarId ? await ensureLinkUser(toId, calendarId) : toId;
+  {
+    const toId = dest;
     // 对方以前留下的对应（没有连结，已经没用）先清掉，再把 Google 连结和所有对应搬过去；推送通知重新开通
     await sql`DELETE FROM event_google WHERE user_id = ${toId}`;
     await sql`DELETE FROM google_calendars WHERE user_id = ${toId}`;
@@ -763,7 +798,7 @@ export async function transferCalendar(calendarId: number, fromId: number, toId:
     await sql`UPDATE google_calendars SET user_id = ${toId}, watch_id = NULL, watch_expires = NULL WHERE user_id = ${fromId}`;
     await sql`UPDATE google_twins SET user_id = ${toId} WHERE user_id = ${fromId}`;
   }
-  return !!link;
+  return dest;
 }
 // ---- 只读检查：Google 上每一笔活动 vs App（结果写进 sync_audit 表，不改 Google、不改活动） ----
 export async function auditSave(rows: any[]) {
@@ -787,7 +822,7 @@ export async function getAvatar(userId: number) {
   return (await sql`SELECT a.data, a.mime FROM user_avatars a JOIN users u ON u.id = a.user_id WHERE a.user_id = ${userId} AND u.removed_at IS NULL`)[0] ?? null;
 }
 export async function activeUsers() {
-  return sql`SELECT * FROM users WHERE removed_at IS NULL ORDER BY id`;
+  return sql`SELECT * FROM users WHERE removed_at IS NULL AND link_owner IS NULL ORDER BY id`;
 }
 
 /** 离职：名字变成「未知用户」，他建立的资料都保留；Gmail 空出来（以后可以重新注册）；不能再登录 */

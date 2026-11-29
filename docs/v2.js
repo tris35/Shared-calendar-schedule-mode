@@ -66,6 +66,8 @@ const T = {
   new_label: ["新增标签", "New label"], label_name: ["标签名称", "Label name"], colour: ["颜色", "Colour"], no_tpl: ["不用模板", "No template"],
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
   admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],
+  my_cals: ["我的日历", "My Calendars"], new_cal: ["新建日历", "New Calendar"], create_cal: ["建立日历", "Create Calendar"], cal_name_def: ["{n} 私人", "{n} Personal"],
+  cal_made: ["已建立「{n}」", "Created \u201c{n}\u201d"], g_per_cal: ["每个日历可以连自己的 Gmail。一个日历的活动只会同步到它自己连的 Gmail，不会和别的日历混在一起。", "Each calendar can link its own Gmail. A calendar's events only sync to that Gmail, so calendars never mix."],
   joined_on: ["{d} 加入", "Joined {d}"], role_owner: ["创建者", "Creator"], invite: ["邀请", "Invite"], inv_make: ["产生邀请连结", "Create Invite Link"],
   inv_tip: ["连结只给你填的 Gmail 用，别的 Gmail 打不开。用过一次或 3 天后失效。", "The link only works for the Gmail you enter. It stops working after it's used once or after 3 days."],
   inv_waiting: ["等待加入", "Waiting To Join"], not_joined: ["还没加入", "Not joined yet"], copy_link: ["复制连结", "Copy Link"], inv_cancel: ["取消邀请", "Cancel Invite"],
@@ -470,7 +472,11 @@ const tip = (text) => `<span class="tip"><button type="button" class="tip-btn" a
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".tip-btn");
   document.querySelectorAll(".tip-bub").forEach((x) => { if (!b || x !== b.nextElementSibling) { x.hidden = true; x.previousElementSibling?.setAttribute("aria-expanded", "false"); } });
-  if (b) { const x = b.nextElementSibling; x.hidden = !x.hidden; b.setAttribute("aria-expanded", String(!x.hidden)); }
+  if (b) {
+    const x = b.nextElementSibling; x.hidden = !x.hidden; b.setAttribute("aria-expanded", String(!x.hidden));
+    // 不超出画面（或视窗）右边
+    if (!x.hidden) { x.style.left = ""; const box = (b.closest("dialog") || document.documentElement).getBoundingClientRect(), r = x.getBoundingClientRect(), over = r.right - Math.min(box.right, innerWidth) + 12; if (over > 0) x.style.left = `${-10 - over}px`; }
+  }
 });
 const avatar = (emoji, color, cls = "", img = "") => img
   ? `<span class="avatar pic ${cls}" style="--c:${esc(color || "#2563eb")}"><img src="${esc(img)}" alt="" decoding="async"></span>`
@@ -508,6 +514,7 @@ async function boot() {
   }
   const qs = new URLSearchParams(location.search);
   if (qs.get("join")) store.set("join", qs.get("join"));
+  if (qs.get("cal")) store.set("cal", qs.get("cal")); // Google 连接完成 → 回到刚连接的那个日历
   if (qs.get("google_error")) setTimeout(() => toast(qs.get("google_error"), true), 600);
   const googleOk = qs.get("google") === "ok";
   if ([...qs.keys()].length) history.replaceState(null, "", location.pathname + location.hash);
@@ -776,8 +783,12 @@ function go(page) {
   renderPage();
   window.scrollTo({ top: 0 });
 }
+const CAL_COLORS = ["#2563eb", "#33b679", "#e67c73", "#8e24aa", "#f6bf26", "#039be5", "#f97316", "#ec4899"];
+const calColor = (c) => c?.color || CAL_COLORS[0];
 function topBar(title, controls = "") {
-  return `<header class="top"><h1>${esc(title)}</h1><div class="controls">${controls}
+  const cur = state.cals.find((c) => String(c.id) === store.get("cal"));
+  const sw = cur ? `<button class="cal-sw" id="cal-sw" aria-haspopup="dialog"><span class="cal-dot" style="--c:${esc(calColor(cur))}"></span><span class="cal-sw-n">${esc(cur.name)}</span><span aria-hidden="true">▾</span></button>` : "";
+  return `<header class="top"><div class="top-title"><h1>${esc(title)}</h1>${sw}</div><div class="controls">${controls}
     <button class="icon-btn" id="bell" aria-label="${t("notifications")}" title="${t("notifications")}">${ICON.bell}<span class="dot" id="bell-dot" ${state.notes.unread ? "" : "hidden"}>${state.notes.unread}</span></button></div></header>`;
 }
 function renderPage() {
@@ -789,7 +800,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=260"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=261"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -800,7 +811,47 @@ function renderPage() {
   if (p === "people") return renderPeople();
   if (p === "activity") return renderActivity();
 }
-document.addEventListener("click", (e) => { if (e.target.closest("#bell")) openBell(); });
+document.addEventListener("click", (e) => { if (e.target.closest("#bell")) openBell(); if (e.target.closest("#cal-sw")) openCalSwitch(); });
+// ---------------- 我的日历：切换 / 新建 ----------------
+async function useCalendar(id) {
+  store.set("cal", String(id));
+  await loadConfig();
+  state.me = await api("/api/auth/me").catch(() => state.me);
+  state.cursor = null; renderApp();
+}
+function openCalSwitch() {
+  const roleOf = (c) => t({ owner: "role_owner", editor: "editor", viewer: "viewer" }[c.role] || "editor");
+  let color = CAL_COLORS[1];
+  const list = () => showDlg("#dlg2", `<div class="dlg cal-dlg">
+    <div class="dlg-head"><h2>${t("my_cals")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body"><div class="list" id="cal-list">${state.cals.map((c) => `<button type="button" class="cal-opt" data-cal="${c.id}" ${String(c.id) === store.get("cal") ? 'aria-current="true"' : ""}>
+      <span class="cal-dot" style="--c:${esc(calColor(c))}"></span><b class="grow">${esc(c.name)}</b><span class="tag role-${c.role === "owner" ? "owner" : c.role === "viewer" ? "viewer" : "editor"}">${roleOf(c)}</span></button>`).join("")}</div>
+      <button type="button" class="btn ghost" id="cal-new">${ICON.plus}${t("new_cal")}</button></div></div>`, (d) => {
+    $("#cal-list", d).onclick = async (e) => { const b = e.target.closest("[data-cal]"); if (!b) return; d.close(); if (b.dataset.cal !== store.get("cal")) await useCalendar(b.dataset.cal); };
+    $("#cal-new", d).onclick = () => form();
+  });
+  const form = () => showDlg("#dlg2", `<form class="dlg cal-dlg" id="cal-form" novalidate>
+    <div class="dlg-head"><h2>${t("new_cal")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body">
+      <div class="field"><label for="cal-name">${t("name")}</label><input class="input" id="cal-name" maxlength="60" value="${t("cal_name_def", { n: state.me.name })}"></div>
+      <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches" id="cal-sws">${CAL_COLORS.map((c) => `<button type="button" class="sw" style="--c:${c}" data-c="${c}" aria-pressed="${c === color}" aria-label="${c}"></button>`).join("")}</div></div>
+      <p class="err" id="cal-err"></p></div>
+    <div class="dlg-foot"><button type="button" class="btn ghost" id="cal-back">${t("cancel")}</button><button type="submit" class="btn">${t("create_cal")}</button></div></form>`, (d) => {
+    $("#cal-sws", d).onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; color = b.dataset.c; $$("#cal-sws .sw", d).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
+    $("#cal-back", d).onclick = () => list();
+    $("#cal-form", d).onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $("#cal-name", d).value.trim();
+      if (!name) { $("#cal-err", d).textContent = t("name"); return; }
+      try {
+        const r = await api("/api/calendars", { method: "POST", body: { name, color } });
+        state.cals = (await api("/api/calendars")).calendars || state.cals;
+        d.close(); chime("ok"); await useCalendar(r.id); toast(t("cal_made", { n: name }));
+      } catch (er) { fail(er); }
+    };
+  });
+  list();
+}
 window.addEventListener("message", async (e) => {
   if (e.origin !== location.origin || e.data?.type !== "open-event") return;
   await openDetail(Number(e.data.id));
@@ -848,7 +899,7 @@ async function renderCalendar() {
   // 手机：上面那排图示（搜索、回收站、新增、通知）搬进月份那一排，少一排；点月份 = 回到今天
   if (PHONE()) {
     const head = $(".cal-head"), ctr = $(".top .controls");
-    if (head && ctr) { ctr.classList.add("cal-tools"); head.append(ctr); $(".top")?.remove(); }
+    if (head && ctr) { ctr.classList.add("cal-tools"); head.append(ctr); const sw = $("#cal-sw"); if (sw) head.append(sw); $(".top")?.remove(); } // 日历切换放在「年 / 月」那一排
     $("#cal-month").onclick = () => $("#today").click();
   }
   if (yearView) { await loadYear(); loadUntagged(); return; }
@@ -1611,7 +1662,7 @@ async function openSettings() {
         <div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === (me.timezone || tz()) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div></div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
-      <div class="sec" id="s-google"><h3>${t("google")}</h3><div id="g-box"></div></div>
+      <div class="sec" id="s-google"><h3>${t("google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
       <div class="sec" id="s-req"><h3>${t("requests")}</h3><div class="list" id="req-list"></div></div>
       <div class="sec"><h3>${t("admins")}</h3><div class="list" id="adm-list"></div></div>
@@ -1690,7 +1741,7 @@ async function openSettings() {
     $("#s-tz", d).onchange = async (e) => {
       try { state.me = { ...state.me, ...(await api("/api/auth/me", { method: "PATCH", body: { timezone: e.target.value } })) }; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
     };
-    $("#s-cal", d)?.addEventListener("change", async (e) => { store.set("cal", e.target.value); d.close(); await loadConfig(); state.cursor = null; renderApp(); });
+    $("#s-cal", d)?.addEventListener("change", async (e) => { d.close(); await useCalendar(e.target.value); });
     $("#s-logout", d).onclick = async () => { if (!(await confirmBox({ title: t("cf_logout"), text: oqCount ? t("cf_logout_pending", { n: oqCount }) : t("cf_logout_t"), ok: t("logout"), danger: !!oqCount }))) return; await clearDataCache(); store.set("token", null); store.set("cal", null); d.close(); Object.assign(ob, { step: 0, emoji: null }); boot(); };
     drawGoogle(d);
     if (isAdmin()) wireAdmin(d); else drawApply(d);

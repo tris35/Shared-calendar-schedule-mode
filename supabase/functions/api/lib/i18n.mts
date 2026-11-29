@@ -43,6 +43,8 @@ const T: [RegExp, Record<Exclude<Lang, "zh">, string>][] = [
   [/^无效时间: (.*)$/, { en: "Invalid time: $1", "zh-TW": "無效時間：$1", ms: "Masa tidak sah: $1" }],
   [/^无效的时区$/, { en: "Invalid time zone", "zh-TW": "無效的時區", ms: "Zon waktu tidak sah" }],
   [/^这个日历没有修改权限，不能双向同步$/, { en: "You can't edit this calendar, so it can't be synced both ways", "zh-TW": "這個日曆沒有修改權限，不能雙向同步", ms: "Anda tidak boleh mengedit kalendar ini, jadi ia tidak boleh disegerakkan dua hala" }],
+  [/^(\S+) 已经由 (.+) 连接到另一个日历$/, { en: "$1 is already linked to another calendar by $2.", "zh-TW": "$1 已經由 $2 連接到另一個日曆", ms: "$1 sudah disambung ke kalendar lain oleh $2." }],
+  [/^这个日历还没连接 Google 日历$/, { en: "This calendar isn't linked to Google Calendar yet", "zh-TW": "這個日曆還沒連接 Google 日曆", ms: "Kalendar ini belum disambung ke Kalendar Google" }],
   [/^你还没连接 Google 日历$/, { en: "You haven't connected Google Calendar yet", "zh-TW": "你還沒連接 Google 日曆", ms: "Anda belum menyambung Kalendar Google" }],
   [/^App 还没设定 Google 登录.*$/, { en: "The app owner hasn't finished the one-time Google setup yet (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in Supabase)", "zh-TW": "App 管理員還沒完成 Google 設定（Supabase 函數密鑰 GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET）", ms: "Pemilik aplikasi belum selesai persediaan Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET dalam Supabase)" }],
   [/^Google 授权已失效.*$/, { en: "Google access has expired. Reconnect Google Calendar in Settings.", "zh-TW": "Google 授權已失效，請到「設定」重新連接 Google 日曆", ms: "Akses Google telah tamat. Sambung semula Kalendar Google dalam Tetapan." }],

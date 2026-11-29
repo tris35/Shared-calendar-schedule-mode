@@ -100,7 +100,7 @@ export async function handleApi(req: Request): Promise<Response> {
           const l2: any = await db.getGoogleLink(link.user_id);
           for (const e of await db.listEvents({ from: new Date(Date.now() - 60 * 86400000).toISOString(), calendarId: l2?.app_calendar_id ?? -1 })) await syncEvent(e.id, siteUrl, link.user_id);
         })());
-        return Response.redirect(`${mainUrl(siteUrl)}/?google=ok&email=${encodeURIComponent(link.gmail)}#settings`, 302);
+        return Response.redirect(`${mainUrl(siteUrl)}/?google=ok&email=${encodeURIComponent(link.gmail)}&cal=${(await db.getGoogleLink(link.user_id))?.app_calendar_id ?? ""}#settings`, 302);
       } catch (err: any) {
         // 用连接者自己的语言显示错误
         const uid = Number((url.searchParams.get("state") || "").split(".")[1]);
@@ -181,10 +181,11 @@ export async function handleApi(req: Request): Promise<Response> {
 
     if (r === "auth") {
       if (seg[1] === "me" && method === "GET") {
-        const link = await db.getGoogleLink(me.id);
+        const gu = calId ? await db.linkUserFor(me.id, calId) : null;
+        const link = gu ? await db.getGoogleLink(gu) : null; // 我在这个日历的 Google 连接
         // 这个日历和哪个 Gmail 同步、谁连的（每个人都看得到）
         const cs: any = calId ? await db.calendarSyncLink(calId) : null;
-        return Response.json({ ...publicUser(me), avatar: await avatarUrl(me), calendarSync: cs ? { gmail: cs.gmail, by: cs.name, mine: cs.user_id === me.id } : null, google: link ? { gmail: link.gmail, appCalendarId: link.app_calendar_id ?? null, calendarName: link.calendar_name || desc(normLang(me.lang), "calendar") } : null });
+        return Response.json({ ...publicUser(me), avatar: await avatarUrl(me), calendarSync: cs ? { gmail: cs.gmail, by: cs.name, mine: cs.owner_id === me.id } : null, google: link ? { gmail: link.gmail, appCalendarId: link.app_calendar_id ?? null, calendarName: link.calendar_name || desc(normLang(me.lang), "calendar") } : null });
       }
       // 头像照片：上传（App 已经裁成正方形、缩小）/ 移除
       // 注册到一半按「返回登录」→ 这个帐号不算注册（只限还没完成设定的帐号）
@@ -436,9 +437,10 @@ export async function handleApi(req: Request): Promise<Response> {
 
     // ---------- 日历：我的日历清单、改名、成员、邀请连结 ----------
     if (r === "calendars") {
-      if (!seg[1] && method === "GET") return Response.json({ current: calId, calendars: myCals.map((c) => ({ id: c.id, name: c.name, role: c.role, members: c.member_count })) });
+      if (!seg[1] && method === "GET") return Response.json({ current: calId, calendars: myCals.map((c) => ({ id: c.id, name: c.name, color: c.color || null, role: c.role, members: c.member_count })) });
       if (!seg[1] && method === "POST") { // 另外建立一个新日历
-        const nid = await db.createCalendar(String((await body()).name || ""), me.id);
+        const nb = await body();
+        const nid = await db.createCalendar(String(nb.name || ""), me.id, nb.color ? String(nb.color) : null);
         await db.ensureMember(me.name, nid);
         await db.logActivity(nid, me.id, "calendar_created", null, null);
         for (const eid of await db.ensureBirthdays(await tzOf(), birthdayLabel(await db.listMyCalendars(me.id)), me.id)) sync(eid);
@@ -457,10 +459,10 @@ export async function handleApi(req: Request): Promise<Response> {
         if (!target || to === me.id) throw new Error("请选择这个日历里的另一个人");
         const moved = await db.transferCalendar(cid, me.id, to);
         if (!isAdmin(me)) await saveSettings({ adminEmails: [...new Set([...((await getSettings()).adminEmails || []), String(me.email).toLowerCase()])] });
-        if (moved) later(ensureWatch(to, siteUrl));
+        if (moved) later(ensureWatch(moved, siteUrl));
         await db.notify([to], "transfer", `${me.name} 把「${(myCals.find((c) => c.id === cid) || {}).name || ""}」的创建者${moved ? "和 Google 同步" : ""}交给了你`, `transfer:${cid}`);
         await db.logActivity(cid, me.id, "calendar_transferred", target.name, null);
-        return Response.json({ ok: true, google: moved });
+        return Response.json({ ok: true, google: !!moved });
       }
       if (seg[2] === "people" && method === "GET") return Response.json((await db.listCalendarPeople(cid)).map((u: any) => ({ ...u, admin: isAdmin(u) })));
       if (seg[2] === "people" && seg[3] && method === "PATCH") {
@@ -520,15 +522,6 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json({ id: inv.calendar_id, name: inv.calendar_name, role: inv.role });
       }
     }
-    // Google 日历要和哪一个 App 日历同步
-    if (r === "google" && seg[1] === "app-calendar" && method === "PUT") {
-      const cid = Number((await body()).calendarId);
-      if (!roleIn(cid)) notFound();
-      const cs: any = await db.calendarSyncLink(cid);
-      if (cs && cs.user_id !== me.id) throw new HttpError(409, `这个日历已经由 ${cs.name} 同步 ${cs.gmail}`);
-      await db.setGoogleAppCalendar(me.id, cid);
-      return Response.json({ ok: true });
-    }
 
     // ---------- 回收站：删除的活动留 5 天，可以复原 ----------
     if (r === "trash") {
@@ -584,7 +577,7 @@ export async function handleApi(req: Request): Promise<Response> {
         if (fixedAdmins().includes(String(u.email).toLowerCase())) throw new Error("不能移除第一批管理员");
         await dropTop([String(u.email).toLowerCase()]);
         // 停止他的 Google 同步（Google 日历上的内容不动）；以后的生日行程删掉
-        await disconnect(uid).catch((e) => console.error(e));
+        for (const x of [uid, ...(await db.linkUsersOf(uid))]) await disconnect(x).catch((e) => console.error(e));
         later(deleteGoogleEvents((await db.deleteFutureBirthdays(uid)) as any));
         const extra = ((await getSettings()).adminEmails || []).filter((x) => x !== String(u.email).toLowerCase());
         await saveSettings({ adminEmails: extra });
@@ -631,52 +624,54 @@ export async function handleApi(req: Request): Promise<Response> {
 
     // ---------- 我的 Google 日历 ----------
     if (r === "google") {
+      // 这个日历的 Google 连接（每个日历可以连不同的 Gmail）
+      const gu = await db.linkUserFor(me.id, calId);
       if (seg[1] === "connect" && method === "POST") {
         // 这个日历已经有人同步 / 这个 Gmail 已经有人连了 → 不用（也不能）再连接
         const gmail = String((await body()).gmail || me.email).trim().toLowerCase();
         const cs: any = await db.calendarSyncLink(calId);
-        if (cs && cs.user_id !== me.id) throw new HttpError(409, `这个日历已经由 ${cs.name} 同步 ${cs.gmail}，你不用再连接`);
+        if (cs && cs.owner_id !== me.id) throw new HttpError(409, `这个日历已经由 ${cs.name} 同步 ${cs.gmail}，你不用再连接`);
         if (cur.role !== "owner") throw new HttpError(403, "只有日历的创建者可以连接 Google 日历");
-        const taken: any = await db.gmailLinkedBy(gmail, me.id);
-        if (taken) throw new HttpError(409, `${gmail} 已经由 ${taken.name} 连接，你不用再连接`);
-        return Response.json({ url: await authUrl(siteUrl, me.id, gmail) });
+        const uid = await db.linkUserForNew(me.id, calId);
+        const taken: any = await db.gmailLinkedBy(gmail, uid);
+        if (taken) throw new HttpError(409, `${gmail} 已经由 ${taken.name} 连接到另一个日历`);
+        return Response.json({ url: await authUrl(siteUrl, uid, gmail, calId) });
       }
-      if (seg[1] === "disconnect" && method === "POST") { await disconnect(me.id); return Response.json({ ok: true }); }
+      if (seg[1] === "disconnect" && method === "POST") { if (gu) await disconnect(gu); return Response.json({ ok: true }); }
+      if (!gu) { if (seg[1] === "calendars" && method === "GET") return Response.json([]); if (seg[1] === "pull") return Response.json({ skipped: true }); throw new Error("这个日历还没连接 Google 日历"); }
       // 我的 Google「我的日历」清单，和每个日历是否同步（勾选）
-      if (seg[1] === "calendars" && !seg[2] && method === "GET") return Response.json(await listSyncCalendars(me.id));
+      if (seg[1] === "calendars" && !seg[2] && method === "GET") return Response.json(await listSyncCalendars(gu));
       if (seg[1] === "calendars" && seg[2] && method === "PUT") {
-        const r = await setCalendarEnabled(me.id, decodeURIComponent(seg[2]), !!(await body()).enabled);
-        later(ensureWatch(me.id, siteUrl));
+        const r = await setCalendarEnabled(gu, decodeURIComponent(seg[2]), !!(await body()).enabled);
+        later(ensureWatch(gu, siteUrl));
         return Response.json(r);
       }
       // 改成和另一个 Google 日历双向同步（例如「拍摄」）
       if (seg[1] === "sync-calendar" && method === "POST") {
-        const r = await switchSyncCalendar(me.id, String((await body()).calendarId || ""));
-        later(ensureWatch(me.id, siteUrl));
+        const r = await switchSyncCalendar(gu, String((await body()).calendarId || ""));
+        later(ensureWatch(gu, siteUrl));
         return Response.json(r);
       }
       // 从我的 Google「共享日历」读回变更（打开 App 时会呼叫；1 分钟内只读一次）
       if (seg[1] === "pull" && method === "POST") {
-        if (!(await db.getGoogleLink(me.id))) return Response.json({ skipped: true });
         const force = !!(await body()).force; // 切换日历后的第一次完整读取：网页会连续呼叫直到 done
-        later(ensureWatch(me.id, siteUrl)); // 确保 Google 有变更会马上通知（已开通就不做事）
-        later(retryFailedSyncs(siteUrl, me.id)); // 之前同步失败的行程自动再试
-        return Response.json(await pullFromGoogle(me.id, siteUrl, { minSeconds: force ? 0 : 15 }));
+        later(ensureWatch(gu, siteUrl)); // 确保 Google 有变更会马上通知（已开通就不做事）
+        later(retryFailedSyncs(siteUrl, gu)); // 之前同步失败的行程自动再试
+        return Response.json(await pullFromGoogle(gu, siteUrl, { minSeconds: force ? 0 : 15 }));
       }
       if (seg[1] === "sync-all" && method === "POST") {
-        if (!(await db.getGoogleLink(me.id))) throw new Error("你还没连接 Google 日历");
         // 同步最近 60 天到未来 1 年的行程（每次最多约 45 秒，没做完可再按一次）
         const from = new Date(Date.now() - 60 * 86400000).toISOString(), to = new Date(Date.now() + 365 * 86400000).toISOString();
-        const gl2: any = await db.getGoogleLink(me.id);
+        const gl2: any = await db.getGoogleLink(gu);
         const events = await db.listEvents({ from, to, calendarId: gl2?.app_calendar_id ?? -1 });
         const deadline = Date.now() + 45_000;
         let ok = 0, failed = 0, lastError = "";
         for (const e of events) {
           if (Date.now() > deadline) break;
           // 只补上 Google 还没有的（已经同步好的不重写，避免改掉 Google 上的资料）
-          const m: any = await db.getEventGoogle(e.id, me.id);
+          const m: any = await db.getEventGoogle(e.id, gu);
           if (m && !m.error) { ok++; continue; }
-          const res: any = await syncEvent(e.id, siteUrl, me.id);
+          const res: any = await syncEvent(e.id, siteUrl, gu);
           if (res.ok) ok++; else if (!res.skipped) { failed++; lastError = res.error; }
         }
         return Response.json({ total: events.length, ok, failed, lastError, done: ok + failed >= events.length });
