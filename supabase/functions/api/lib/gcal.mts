@@ -263,7 +263,6 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
     if (saved.status === "cancelled") {
       // 这个人已经在 Google 删掉了 → App 也删掉（和其他人 Google 里的副本）
       const others = (await db.listEventGoogle(e.id)).filter((m: any) => m.user_id !== l.user_id);
-      const photos = await db.listPhotos(e.id);
       if (await db.deleteEvent(e.id)) {
         await deleteGoogleEvents(others as any);
       }
@@ -449,7 +448,6 @@ async function refreshCalendars(l: any) {
     await stopCalWatch(l, known.get(id));
     for (const { event_id } of await db.eventsFromCalendar(l.user_id, id)) {
       const others = (await db.listEventGoogle(event_id)).filter((m: any) => m.user_id !== l.user_id);
-      const photos = await db.listPhotos(event_id);
       if (await db.deleteEvent(event_id)) {
         await deleteGoogleEvents(others as any);
       }
@@ -472,7 +470,6 @@ export async function setCalendarEnabled(userId: number, calendarId: string, ena
     for (const { event_id } of await db.eventsFromCalendar(userId, calendarId)) {
       // 只删 App 里的（和其他人 Google 里的副本）；这个人自己的 Google 日历不动
       const others = (await db.listEventGoogle(event_id)).filter((m: any) => m.user_id !== userId);
-      const photos = await db.listPhotos(event_id);
       if (await db.deleteEvent(event_id)) {
         await deleteGoogleEvents(others as any);
       }
@@ -610,7 +607,6 @@ async function pullCalendar(ctx: any, cal: any) {
     for (const { event_id } of await db.unseenGoogleEvents(userId, calId, new Date(passStart), timeMin, timeMax)) {
       // 在 Google 删除了 → App 也删除，并删掉其他人 Google 日历里的那一笔（和原本一样）
       const others = (await db.listEventGoogle(event_id)).filter((m: any) => m.user_id !== userId);
-      const photos = await db.listPhotos(event_id);
       if (await db.deleteEvent(event_id)) {
         await deleteGoogleEvents(others as any);
         ctx.touched.delete(event_id); ctx.createdIds.delete(event_id);

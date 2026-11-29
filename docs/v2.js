@@ -1374,7 +1374,7 @@ async function renderPeople() {
     ${isAdmin() && p.id !== state.me.id ? `<button class="btn danger sm" data-rm="${p.id}">${t("remove")}</button>` : ""}</div>`).join("");
   $("#people").onclick = async (e) => {
     const b = e.target.closest("[data-rm]"); if (!b) return;
-    const who = b.closest(".person")?.querySelector("b")?.textContent || "";
+    const who = b.closest(".person")?.querySelector(".person-name")?.textContent || ""; // 名字在 .person-name（没有 <b>）
     if (!(await confirmBox({ title: t("cf_person", { n: who }), text: t("cf_person_t"), ok: t("remove") }))) return;
     try { await api(`/api/people/${b.dataset.rm}`, { method: "DELETE" }); toast(t("deleted")); renderPeople(); } catch (er) { fail(er); }
   };

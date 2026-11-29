@@ -356,8 +356,9 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "photos") {
       const p = await db.getPhoto(id);
       if (!p) notFound();
-      // 照片一定要属于你能看到的日历；没有关联活动的照片只有管理员能动
-      if (p.event_id) await needEvent(p.event_id, method !== "GET"); else if (!isAdmin(me)) notFound();
+      // 照片要属于你能看到的日历；还没放进活动的照片（例如 AI 助手对话上传的）：只有上传的人和管理员能碰
+      if (p.event_id) await needEvent(p.event_id, method !== "GET");
+      else if (p.author !== who && !isAdmin(me)) notFound();
       if (seg[2] === "file" && method === "GET") {
         const data = await getPhotoData(p.blob_key);
         if (!data) notFound();
@@ -378,10 +379,11 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "comments" && method === "DELETE") {
       const c: any = await db.getComment(id);
       if (!c) notFound();
-      // 留言（活动的或照片的）都要在你能编辑的日历里，才能删
-      if (c.event_id) await needEvent(c.event_id, true);
-      else if (c.photo_id) { const ph: any = await db.getPhoto(c.photo_id); if (ph?.event_id) await needEvent(ph.event_id, true); else if (!isAdmin(me)) notFound(); }
-      else if (!isAdmin(me)) notFound();
+      // 活动的留言、照片的留言：要在你能编辑的日历里才能删；不属于任何活动的：只有写的人和管理员
+      const ph: any = !c.event_id && c.photo_id ? await db.getPhoto(c.photo_id) : null;
+      const evId = c.event_id || ph?.event_id;
+      if (evId) await needEvent(evId, true);
+      else if (c.author !== who && !isAdmin(me)) notFound();
       const ok = await db.deleteComment(id);
       if (c) sync(c.event_id);
       return Response.json({ ok });
@@ -724,6 +726,7 @@ export async function handleApi(req: Request): Promise<Response> {
       // 测试发送：现在的讯息发到这个电话
       if (seg[1] === "test" && method === "POST") {
         mustEdit();
+        if (!canWhatsApp(me)) throw new HttpError(403, "只有管理员允许的帐号可以发送 WhatsApp"); // 跟「立即发送」一样要有 WhatsApp 权限
         return Response.json(await sendTest(String((await body()).phone || ""), sc.text || DEFAULT_TEXT));
       }
       // 立即检查通讯录（不用等排程）
@@ -847,7 +850,8 @@ export async function handleApi(req: Request): Promise<Response> {
       const { timezone } = await getSettings();
       const reply = await chat(history, String(form.get("message") || ""),
         saved.map((p: any) => ({ id: p.id, mime: p.mime, data: Buffer.from(p._buf).toString("base64") })), timezone, who, lang,
-        { changed: (eid) => sync(eid), deleted: (m) => later(deleteGoogleEvents(m)), canWhatsApp: canWhatsApp(me) });
+        { changed: (eid) => sync(eid), deleted: (m) => later(deleteGoogleEvents(m)), canWhatsApp: canWhatsApp(me),
+          calendarId: calId, readable: myCals.map((c) => c.id), writable: myCals.filter((c) => c.role !== "viewer").map((c) => c.id) });
       return Response.json({ reply, photos: strip(saved) });
     }
 

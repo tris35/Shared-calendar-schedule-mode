@@ -18,8 +18,14 @@ const json = (v: unknown) => JSON.stringify(v ?? null);
 const fmt = (iso: string | Date, tz: string) =>
   new Date(iso).toLocaleString("zh-CN", { timeZone: tz, dateStyle: "full", timeStyle: "short" });
 
-/** hooks：资料改动后通知（用来同步 Google 日历） */
-export type ChangeHooks = { changed: (eventId: number) => void; deleted: (mappings: any[]) => void; canWhatsApp?: boolean };
+/**
+ * hooks：资料改动后通知（用来同步 Google 日历）
+ * calendarId = 现在用的日历；readable / writable = 这个人可以看 / 可以改的日历（工具只能碰这些日历的资料）
+ */
+export type ChangeHooks = {
+  changed: (eventId: number) => void; deleted: (mappings: any[]) => void; canWhatsApp?: boolean;
+  calendarId: number; readable: number[]; writable: number[];
+};
 
 const labelIds = Object.keys(db.LABELS) as [string, ...string[]];
 const labelHelp = Object.entries(db.LABELS).map(([id, l]) => `${id}=${l.name}`).join("，");
@@ -38,24 +44,40 @@ function buildTools(tz: string, hooks: ChangeHooks) {
     customer_auto: z.boolean().optional().describe("是否自动发送给客户的讯息，默认开；用户说取消发送时设为 false"),
   };
   if (!hooks.canWhatsApp) { delete (fields as any).customer_phone; delete (fields as any).customer_note; delete (fields as any).customer_auto; } // 没权限就不能设定 WhatsApp
+  // 只能碰这个人加入的日历里的行程；要修改的话不能是「只能查看」
+  const VIEW_ONLY = "你只能查看这个日历";
+  const canWrite = (calendarId: number | null) => calendarId != null && hooks.writable.includes(calendarId);
+  const ownEvent = async (id: number, write: boolean): Promise<{ e?: any; error?: string }> => {
+    const e: any = await db.getEvent(id);
+    if (!e || e.deleted_at || !hooks.readable.includes(e.calendar_id)) return { error: `找不到行程 ${id}` };
+    if (write && !canWrite(e.calendar_id)) return { error: VIEW_ONLY };
+    return { e };
+  };
   return [
     betaZodTool({
       name: "list_events",
       description: "查询日历中的行程。可按时间范围或关键字筛选。",
       inputSchema: z.object({ from: isoTime.optional(), to: isoTime.optional(), q: z.string().optional().describe("标题或备注中的关键字") }),
-      run: async (i) => json(await db.listEvents(i)),
+      run: async (i) => json(await db.listEvents({ ...i, calendarId: hooks.calendarId })),
     }),
     betaZodTool({
       name: "create_event",
       description: "新增行程。",
       inputSchema: z.object({ title: z.string(), start: isoTime, ...fields }),
-      run: async (i) => { const e = await db.createEvent(i, AUTHOR); hooks.changed(e.id); return json(e); },
+      run: async (i) => {
+        if (!canWrite(hooks.calendarId)) return VIEW_ONLY;
+        const e = await db.createEvent({ ...i, calendar_id: hooks.calendarId }, AUTHOR);
+        hooks.changed(e.id);
+        return json(e);
+      },
     }),
     betaZodTool({
       name: "update_event",
       description: "修改已有行程（只传要改的字段）。",
       inputSchema: z.object({ id: z.number().int(), title: z.string().optional(), start: isoTime.optional(), ...fields }),
       run: async ({ id, ...rest }) => {
+        const own = await ownEvent(id, true);
+        if (own.error) return own.error;
         const e = await db.updateEvent(id, rest, AUTHOR);
         if (!e) return `找不到行程 ${id}`;
         hooks.changed(id);
@@ -67,6 +89,8 @@ function buildTools(tz: string, hooks: ChangeHooks) {
       description: "删除行程。只有用户明确要求删除时才使用。",
       inputSchema: z.object({ id: z.number().int() }),
       run: async ({ id }) => {
+        const own = await ownEvent(id, true);
+        if (own.error) return own.error;
         const mappings = await db.listEventGoogle(id);
         if (!(await db.deleteEvent(id))) return `找不到行程 ${id}`;
         hooks.deleted(mappings);
@@ -77,22 +101,22 @@ function buildTools(tz: string, hooks: ChangeHooks) {
       name: "list_members",
       description: "列出成员。",
       inputSchema: z.object({}),
-      run: async () => json(await db.listMembers()),
+      run: async () => json(await db.listMembers(hooks.calendarId)),
     }),
     betaZodTool({
       name: "create_member",
       description: "新增成员。",
       inputSchema: z.object({ name: z.string() }),
-      run: async (i) => json(await db.createMember(i)),
+      run: async (i) => (canWrite(hooks.calendarId) ? json(await db.createMember(i, hooks.calendarId)) : VIEW_ONLY),
     }),
     betaZodTool({
       name: "get_event_details",
       description: "读取单个行程的完整内容和时间线（留言、照片、修改纪录，含是谁发的）。",
       inputSchema: z.object({ id: z.number().int() }),
       run: async ({ id }) => {
-        const e = await db.getEvent(id);
-        if (!e) return `找不到行程 ${id}`;
-        return json({ ...e, timeline: await db.eventFeed(id) });
+        const own = await ownEvent(id, false);
+        if (own.error) return own.error;
+        return json({ ...own.e, timeline: await db.eventFeed(id) });
       },
     }),
     betaZodTool({
@@ -100,8 +124,12 @@ function buildTools(tz: string, hooks: ChangeHooks) {
       description: "把用户在对话中上传的照片（photo_id）附加到某个行程。",
       inputSchema: z.object({ photo_id: z.number().int(), event_id: z.number().int(), caption: z.string().optional() }),
       run: async ({ photo_id, event_id, caption }) => {
-        if (!(await db.getPhoto(photo_id))) return `找不到照片 ${photo_id}`;
-        if (!(await db.getEvent(event_id))) return `找不到行程 ${event_id}`;
+        const p: any = await db.getPhoto(photo_id);
+        if (!p) return `找不到照片 ${photo_id}`;
+        // 只能附加还没放进行程的照片（对话里上传的），或自己可以修改的行程里的照片
+        if (p.event_id) { const from = await ownEvent(p.event_id, true); if (from.error) return `找不到照片 ${photo_id}`; }
+        const own = await ownEvent(event_id, true);
+        if (own.error) return own.error;
         await db.attachPhoto(photo_id, event_id, caption);
         hooks.changed(event_id);
         return "已附加";
@@ -113,7 +141,14 @@ function buildTools(tz: string, hooks: ChangeHooks) {
       inputSchema: z.object({ event_id: z.number().int().optional(), photo_id: z.number().int().optional(), body: z.string() }),
       run: async ({ event_id, photo_id, body }) => {
         if (!event_id && !photo_id) return "需要 event_id 或 photo_id";
-        if (!photo_id && !(await db.getEvent(event_id!))) return `找不到行程 ${event_id}`;
+        let target = event_id;
+        if (photo_id) {
+          const p: any = await db.getPhoto(photo_id);
+          if (!p?.event_id) return `找不到照片 ${photo_id}`;
+          target = p.event_id;
+        }
+        const own = await ownEvent(target!, true);
+        if (own.error) return own.error;
         const c = await db.addComment({ event_id, photo_id, author: AUTHOR, body });
         if (c.event_id) hooks.changed(c.event_id);
         return json(c);
