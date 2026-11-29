@@ -936,3 +936,26 @@ export async function listActivity(calendarIds: number[], before: number | null,
     WHERE a.calendar_id = ANY($1::int[]) AND ($2::int IS NULL OR a.id < $2)
     ORDER BY a.id DESC LIMIT ${Math.min(100, Math.max(1, limit))}`, [calendarIds, before, UNKNOWN_USER])).map(outRow);
 }
+// ---- 照片备份 ----
+/** 还没备份的照片（最多 n 张） */
+export async function photosToBackup(n = 30) {
+  return (await sql`SELECT p.blob_key FROM photos p WHERE p.blob_key IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM photo_backups b WHERE b.blob_key = p.blob_key) ORDER BY p.id LIMIT ${n}`).map((r: any) => String(r.blob_key));
+}
+export async function markPhotoBackedUp(key: string) {
+  await sql`INSERT INTO photo_backups (blob_key) VALUES (${key}) ON CONFLICT (blob_key) DO UPDATE SET gone_at = NULL`;
+}
+/** App 里已经没有的照片 → 开始算 30 天；超过 30 天的回传（要从备份区删掉） */
+export async function expiredPhotoBackups() {
+  await sql`UPDATE photo_backups b SET gone_at = NOW() WHERE gone_at IS NULL AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key)`;
+  await sql`UPDATE photo_backups b SET gone_at = NULL WHERE gone_at IS NOT NULL AND EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key)`;
+  return (await sql`SELECT blob_key FROM photo_backups WHERE gone_at < NOW() - INTERVAL '30 days' LIMIT 50`).map((r: any) => String(r.blob_key));
+}
+export async function forgetPhotoBackup(key: string) {
+  await sql`DELETE FROM photo_backups WHERE blob_key = ${key}`;
+}
+export async function photoBackupStats() {
+  const [r] = await sql`SELECT (SELECT COUNT(*) FROM photos WHERE blob_key IS NOT NULL)::int AS photos,
+    (SELECT COUNT(*) FROM photo_backups WHERE gone_at IS NULL)::int AS backed, (SELECT MAX(copied_at) FROM photo_backups) AS last`;
+  return r;
+}

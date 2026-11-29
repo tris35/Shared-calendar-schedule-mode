@@ -66,6 +66,7 @@ const T = {
   new_label: ["新增标签", "New label"], label_name: ["标签名称", "Label name"], colour: ["颜色", "Colour"], no_tpl: ["不用模板", "No template"],
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
   admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],
+  photo_backup: ["照片备份：{n} / {total} 张", "Photo backup: {n} / {total}"], photo_backup_tip: ["每张照片自动多存一份在 Supabase 的私人备份区。照片在 App 里删掉后，备份再留 30 天。", "Every photo is copied to a private backup area in Supabase automatically. After a photo is deleted in the app, its backup is kept for 30 more days."],
   my_cals: ["我的日历", "My Calendars"], new_cal: ["新建日历", "New Calendar"], create_cal: ["建立日历", "Create Calendar"], cal_name_def: ["{n} 私人", "{n} Personal"],
   cal_made: ["已建立「{n}」", "Created \u201c{n}\u201d"], g_per_cal: ["每个日历可以连自己的 Gmail。一个日历的活动只会同步到它自己连的 Gmail，不会和别的日历混在一起。", "Each calendar can link its own Gmail. A calendar's events only sync to that Gmail, so calendars never mix."],
   joined_on: ["{d} 加入", "Joined {d}"], role_owner: ["创建者", "Creator"], invite: ["邀请", "Invite"], inv_make: ["产生邀请连结", "Create Invite Link"],
@@ -800,7 +801,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=261"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=262"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -1670,7 +1671,7 @@ async function openSettings() {
       <div class="sec"><h3>${t("backup")}</h3><div class="sub" id="bk-info">${t("no_backup")}</div>
         <div class="lbl" style="margin-top:6px">${t("now_data")}</div>
         <div class="row"><button class="btn sm" data-dl="csv">${t("dl_csv")}</button><button class="btn ghost sm" data-dl="json">${t("dl_json")}</button></div>
-        <div id="bk-saved"></div></div>
+        <div id="bk-saved"></div><div class="sub" id="bk-photos"></div></div>
       <div class="sec"><h3>${t("templates")}</h3>
         <div class="tpl-row">${(state.config.templates || []).map((x) => `<input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}">`).join("")}</div>
         <div class="row"><button class="btn sm" id="tpl-rename">${t("save")}</button></div></div>
@@ -1763,6 +1764,8 @@ function wireAdmin(d) {
   drawRequests(d); drawAdmins(d); drawStorage(d);
   api("/api/admin/backup/info").then((r) => {
     // 每周存下来的备份：每一份都可以下载（Excel / 完整）
+    const pb = r.photoBackup, pbox = $("#bk-photos", d);
+    if (pb && pbox) pbox.innerHTML = `${t("photo_backup", { n: pb.backed, total: pb.photos })}${pb.last ? ` · ${new Date(pb.last).toLocaleString(loc(), { timeZone: tz(), day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}${tip(t("photo_backup_tip"))}`;
     const box = $("#bk-saved", d);
     if (box && r.saved?.length) box.innerHTML = `<div class="lbl" style="margin-top:12px">${t("saved_backups")}</div><div class="list">${r.saved.map((x) => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.stamp)}${x.events != null ? ` · ${x.events}` : ""}</span><span class="row" style="gap:6px"><button class="btn sm" data-dl="csv" data-bk="${x.id}">Excel</button><button class="btn ghost sm" data-dl="json" data-bk="${x.id}">JSON</button></span></div>`).join("")}</div>`;
     box?.querySelectorAll("[data-dl]").forEach(wireDl);

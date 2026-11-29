@@ -16,6 +16,7 @@ import { pullAll, mainUrl, syncEvent, deletePhotoData, auditGoogleCalendar } fro
 import * as db from "./lib/db.mts";
 import { calLabels } from "./lib/dashboard.mts";
 import { saveBackup } from "./lib/backup.mts";
+import { backupPhoto, dropPhotoBackup } from "./lib/photos.mts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*", // 登录用 Authorization 标头（不用 cookie），所以可以开放
@@ -65,7 +66,7 @@ export async function handle(req: Request): Promise<Response> {
     else if (seg[1] === "cal" && seg[2]) res = await handleFeed(req, seg[2]);
     else if (seg[1] === "cron" && req.method === "POST") {
       if (!(await cronAllowed(req))) res = new Response("forbidden", { status: 403 });
-      else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await purgeTrash(); res = Response.json({ ok: true }); }
+      else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await purgeTrash(); await backupPhotos().catch((e) => console.error("[照片备份]", e)); res = Response.json({ ok: true }); }
       else if (seg[2] === "backup") res = Response.json(await saveBackup()); // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
@@ -82,3 +83,13 @@ export async function handle(req: Request): Promise<Response> {
 }
 
 if (import.meta.main) Deno.serve(handle);
+
+/** 照片备份：新照片复制到「photo-backup」；App 里删掉超过 30 天的，从备份区清掉 */
+async function backupPhotos() {
+  const end = Date.now() + 15_000;
+  for (const key of await db.photosToBackup()) {
+    if (Date.now() > end) break;
+    try { await backupPhoto(key); await db.markPhotoBackedUp(key); } catch (e) { console.error(`[照片备份] ${key}`, e); }
+  }
+  for (const key of await db.expiredPhotoBackups()) { await dropPhotoBackup(key); await db.forgetPhotoBackup(key); }
+}

@@ -32,3 +32,33 @@ export async function deletePhotoData(key: string) {
   if (!s) { await Deno.remove(localPath(key)).catch(() => {}); return; }
   await fetch(`${s.base}/${encodeURIComponent(key)}`, { method: "DELETE", headers: s.headers }).catch(() => {});
 }
+
+// ---------- 照片备份：复制到私人 bucket「photo-backup」（伺服器内复制，不用下载） ----------
+const BACKUP = "photo-backup";
+let bucketReady = false;
+async function ensureBackupBucket(s: { headers: Record<string, string> }) {
+  if (bucketReady) return;
+  const res = await fetch(`${env("SUPABASE_URL")}/storage/v1/bucket`, { method: "POST", headers: { ...s.headers, "Content-Type": "application/json" }, body: JSON.stringify({ id: BACKUP, name: BACKUP, public: false }) });
+  if (!res.ok && res.status !== 409 && !/already exists|Duplicate/i.test(await res.text().catch(() => ""))) throw new Error(`无法建立备份区（${res.status}）`);
+  bucketReady = true;
+}
+export async function backupPhoto(key: string) {
+  const s = storage();
+  if (!s) { // 本地测试：复制到 LOCAL_PHOTO_DIR/backup
+    await Deno.mkdir(`${env("LOCAL_PHOTO_DIR")}/backup`, { recursive: true });
+    await Deno.copyFile(localPath(key), `${env("LOCAL_PHOTO_DIR")}/backup/${key.replace(/[^\w.-]/g, "_")}`);
+    return;
+  }
+  await ensureBackupBucket(s);
+  const res = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/copy`, { method: "POST", headers: { ...s.headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ bucketId: BUCKET, sourceKey: key, destinationBucket: BACKUP, destinationKey: key }) });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    if (!/already exists|Duplicate/i.test(t)) throw new Error(`照片备份失败（${res.status} ${t.slice(0, 120)}）`);
+  }
+}
+export async function dropPhotoBackup(key: string) {
+  const s = storage();
+  if (!s) { await Deno.remove(`${env("LOCAL_PHOTO_DIR")}/backup/${key.replace(/[^\w.-]/g, "_")}`).catch(() => {}); return; }
+  await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${BACKUP}/${encodeURIComponent(key)}`, { method: "DELETE", headers: s.headers }).catch(() => {});
+}
