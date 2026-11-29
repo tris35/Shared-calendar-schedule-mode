@@ -235,6 +235,7 @@ export async function handleApi(req: Request): Promise<Response> {
           prof.timezone = tz || null;
         }
         if (b.onboarded !== undefined) prof.onboarded = !!b.onboarded;
+        if (["photo", "sales", "rates"].includes(b.tour_seen)) Object.assign(out, { tours_seen: ((await db.addTourSeen(me.id, b.tour_seen)) as any).tours_seen });
         if (Object.keys(prof).length) {
           const u2: any = await db.setProfile(me.id, prof);
           Object.assign(out, publicUser({ ...u2, lang: me.lang }));

@@ -1409,6 +1409,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     if (tour.i < 0) return;
     tour.i = -1; [tour.block, tour.spot, tour.tip].forEach((n) => n && n.remove());
     try { localStorage.setItem(TOUR_KEY, '1'); } catch {}
+    if (EMBED) { try { window.parent.markTourSeen?.(START_PAGE); } catch {} }
     if (!EMBED && state.page !== 'photo') go('photo');
     $('tour-btn').focus({ preventScroll: true });
   }
@@ -1429,7 +1430,9 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   window.addEventListener('resize', tourRe); window.addEventListener('scroll', tourRe, { passive: true });
   const TOUR_KEY = 'tlw-tour-done' + (EMBED ? '-' + START_PAGE : '');
   let tourSeen = false; try { tourSeen = localStorage.getItem(TOUR_KEY) === '1'; } catch {}
-  if (!tourSeen) setTimeout(tourStart, 1600); // 第一次打开这一页：自动开始导览
+  // 网站里：只有新注册、这一页还没看过导览的人才会自动开始（帐号上记着）；单独打开 Dashboard：这台装置第一次
+  const autoTour = EMBED ? new URLSearchParams(location.search).get('tour') === '1' : !tourSeen;
+  if (autoTour) setTimeout(tourStart, 1600);
   const toTop = $('to-top');
   const showTop = () => toTop.classList.toggle('show', window.scrollY > 360);
   window.addEventListener('scroll', showTop, { passive: true }); showTop();

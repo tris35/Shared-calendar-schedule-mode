@@ -830,6 +830,11 @@ export async function dropUnfinishedSignups() {
   return (await sql`DELETE FROM users u WHERE NOT u.onboarded AND u.removed_at IS NULL AND u.created_at < NOW() - INTERVAL '1 hour'
     AND NOT EXISTS (SELECT 1 FROM calendar_members WHERE user_id = u.id) RETURNING id`).length;
 }
+// ---- 导览：看过哪一页的（photo / sales / rates） ----
+export async function addTourSeen(id: number, page: string) {
+  await sql`UPDATE users SET tours_seen = array_append(tours_seen, ${page}) WHERE id = ${id} AND NOT (${page} = ANY(tours_seen))`;
+  return getUser(id);
+}
 // ---- 头像照片 ----
 export async function setAvatar(userId: number, data: Uint8Array, mime: string) {
   await sql`INSERT INTO user_avatars (user_id, data, mime, updated_at) VALUES (${userId}, ${data}, ${mime}, NOW())

@@ -434,7 +434,9 @@ function confirmBox({ title, text = "", ok, danger = true }) {
     d.querySelector('[value="no"]').focus();
   });
 }
-window.confirmBox = confirmBox; // Dashboard（iframe）也用同一个
+window.confirmBox = confirmBox;
+// Dashboard 的导览看完 / 跳过 → 记在帐号上（换手机也不会再自动弹出）
+window.markTourSeen = (page) => api("/api/auth/me", { method: "PATCH", body: { tour_seen: page } }).then((u) => { state.me = { ...state.me, tours_seen: u.tours_seen || state.me.tours_seen }; }).catch(() => {}); // Dashboard（iframe）也用同一个
 async function decide(id, approve) {
   if (!approve && !(await confirmBox({ title: t("cf_reject"), text: t("cf_reject_t"), ok: t("reject") }))) return false;
   try { await api(`/api/admin/requests/${id}`, { method: "POST", body: { approve } }); toast(t(approve ? "approved" : "rejected")); chime("ok"); pollNotes(); return true; }
@@ -765,7 +767,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&v=248"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=250"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
