@@ -65,7 +65,7 @@ const T = {
   no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Post"], photos: ["照片", "Photos"],
   new_label: ["新增标签", "New label"], label_name: ["标签名称", "Label name"], colour: ["颜色", "Colour"], no_tpl: ["不用模板", "No template"],
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
-  admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
+  admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], cv_year: ["年", "Year"], cv_month: ["月", "Month"], same_time: ["同一时间有 {n} 个活动", "{n} events at the same time"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
   profile: ["个人资料", "Profile"], name: ["名字", "Name"], birthday: ["生日", "Birthday"], none: ["不填", "None"], language: ["语言", "Language"], timezone: ["时区", "Time zone"],
   logout: ["登出", "Log out"], apply_admin: ["申请成为管理员", "Apply to be admin"], applied: ["已申请，等待管理员批准", "Applied, waiting for approval"],
   requests: ["管理员申请", "Admin requests"], approve: ["批准", "Approve"], reject: ["拒绝", "Reject"], no_requests: ["没有申请", "No requests"], admins: ["管理员名单", "Admins"],
@@ -776,7 +776,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=256"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=257"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -798,8 +798,11 @@ window.addEventListener("message", async (e) => {
 async function renderCalendar() {
   state.cursor ||= ymdIn(Date.now()).slice(0, 7);
   state.sel ||= ymdIn(Date.now());
+  state.calView ||= "month"; // 每次打开都是「月」
   const [y, m] = state.cursor.split("-").map(Number);
-  const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(loc(), { year: "numeric", month: PHONE() ? "short" : "long", timeZone: "UTC" }); // 手机：Nov 2026
+  const yearView = state.calView === "year";
+  const monthName = yearView ? new Date(Date.UTC(y, 0, 1)).toLocaleDateString(loc(), { year: "numeric", timeZone: "UTC" })
+    : new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(loc(), { year: "numeric", month: PHONE() ? "short" : "long", timeZone: "UTC" }); // 手机：Nov 2026
   $("#main").innerHTML = topBar(t("nav_calendar"), `<button class="btn ghost search-btn" id="search-btn" aria-label="${t("search")}">${ICON.search}<span class="t">${t("search")}</span></button>` + (canEdit() ? `<button class="icon-btn" id="trash-btn" aria-label="${t("trash")}" title="${t("trash")}">${ICON.trash}</button><button class="btn" id="new-ev" aria-label="${t("new_event")}">${ICON.plus}<span class="t">${t("new_event")}</span></button>` : "")) + `
     <section class="page wide">
       <button class="warn-bar" id="untag-bar" hidden></button>
@@ -808,13 +811,23 @@ async function renderCalendar() {
         <div class="cal-month" id="cal-month" title="${t("today")}">${esc(monthName)}</div>
         <button class="icon-btn" id="next" aria-label="›">${ICON.right}</button>
         <button class="btn ghost sm" id="today">${t("today")}</button>
+        <div class="seg view-seg" role="group" aria-label="${t("view")}">${["year", "month"].map((k) => `<button type="button" data-cv="${k}" aria-pressed="${state.calView === k}">${t("cv_" + k)}</button>`).join("")}</div>
       </div>
-      <div class="cal-grid" id="grid"></div>
-      <div class="card"><div class="card-head"><h2 id="day-title"></h2></div><div class="day-list" id="day-list"></div></div>
+      ${yearView ? `<div class="year-grid" id="year"></div>` : `<div class="cal-grid" id="grid"></div>
+      <div class="card"><div class="card-head"><h2 id="day-title"></h2></div><div class="day-list" id="day-list"></div></div>`}
     </section>`;
-  $("#prev").onclick = () => moveMonth(-1);
-  $("#next").onclick = () => moveMonth(1);
+  $("#prev").onclick = () => (yearView ? moveYear(-1) : moveMonth(-1));
+  $("#next").onclick = () => (yearView ? moveYear(1) : moveMonth(1));
   $("#today").onclick = () => { state.cursor = ymdIn(Date.now()).slice(0, 7); state.sel = ymdIn(Date.now()); renderCalendar(); };
+  $(".view-seg").onclick = (e) => { const b = e.target.closest("[data-cv]"); if (!b || b.dataset.cv === state.calView) return; chime("ok"); state.calView = b.dataset.cv; renderCalendar(); };
+  // 左右滑：月 → 上 / 下个月；年 → 上 / 下一年
+  const area = $(yearView ? "#year" : "#grid");
+  let sx = 0, sy = 0;
+  area.addEventListener("touchstart", (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
+  area.addEventListener("touchend", (e) => {
+    const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (yearView ? moveYear : moveMonth)(dx < 0 ? 1 : -1);
+  }, { passive: true });
   $("#new-ev")?.addEventListener("click", () => openForm(null, state.sel));
   $("#trash-btn")?.addEventListener("click", openTrash);
   $("#search-btn").addEventListener("click", openSearch);
@@ -825,9 +838,46 @@ async function renderCalendar() {
     if (head && ctr) { ctr.classList.add("cal-tools"); head.append(ctr); $(".top")?.remove(); }
     $("#cal-month").onclick = () => $("#today").click();
   }
+  if (yearView) { await loadYear(); loadUntagged(); return; }
   drawGrid();
   await loadMonth();
   loadUntagged();
+}
+function moveYear(n) {
+  const y = Number(state.cursor.slice(0, 4)) + n;
+  state.cursor = `${y}-${state.cursor.slice(5, 7)}`;
+  state.sel = `${y}-${state.sel.slice(5)}`.slice(0, 10);
+  if (state.sel.slice(5) === "02-29" && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0))) state.sel = `${y}-02-28`;
+  renderCalendar();
+}
+// ---------------- 年：12 个小月份，越忙的日子越蓝；点日子 = 打开那天的时间表 ----------------
+async function loadYear() {
+  const y = Number(state.cursor.slice(0, 4));
+  state.loadingMonth = true; drawYear();
+  try { state.events = await api(`/api/events?from=${encodeURIComponent(wallToIso(`${y}-01-01`))}&to=${encodeURIComponent(wallToIso(`${y + 1}-01-01`))}`); }
+  catch (e) { state.loadingMonth = false; if (e.status === 409) return boot(); return fail(e); }
+  state.loadingMonth = false; state.eventsYear = y;
+  drawYear();
+  refreshDay();
+}
+function drawYear() {
+  const box = $("#year"); if (!box) return;
+  const y = Number(state.cursor.slice(0, 4)), map = state.loadingMonth ? new Map() : byDay(), today = ymdIn(Date.now());
+  const dows = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(loc(), { weekday: "narrow", timeZone: "UTC" }));
+  box.innerHTML = Array.from({ length: 12 }, (_, i) => {
+    const mm = String(i + 1).padStart(2, "0"), first = `${y}-${mm}-01`;
+    const lead = (new Date(first + "T00:00:00Z").getUTCDay() + 6) % 7, n = new Date(Date.UTC(y, i + 1, 0)).getUTCDate();
+    const cells = Array.from({ length: lead }, () => "<span></span>").join("") + Array.from({ length: n }, (_, k) => {
+      const d = `${y}-${mm}-${String(k + 1).padStart(2, "0")}`, c = (map.get(d) || []).length;
+      return `<button type="button" class="yd ${c >= 5 ? "b3" : c >= 3 ? "b2" : c ? "b1" : ""} ${d === today ? "today" : ""}" data-yday="${d}" aria-label="${esc(fmtDay(d))}${c ? ` · ${c}` : ""}">${k + 1}</button>`;
+    }).join("");
+    return `<div class="ym ${state.loadingMonth ? "loading" : ""}"><button type="button" class="ym-name ${`${y}-${mm}` === today.slice(0, 7) ? "cur" : ""}" data-ymonth="${y}-${mm}">${esc(new Date(Date.UTC(y, i, 1)).toLocaleDateString(loc(), { month: "long", timeZone: "UTC" }))}</button>
+      <div class="ym-grid">${dows.map((d) => `<i>${esc(d)}</i>`).join("")}${cells}</div></div>`;
+  }).join("");
+  box.onclick = (e) => {
+    const d = e.target.closest("[data-yday]"); if (d && !state.loadingMonth) { state.sel = d.dataset.yday; return openDay(state.sel); }
+    const m = e.target.closest("[data-ymonth]"); if (m) { state.cursor = m.dataset.ymonth; state.sel = m.dataset.ymonth + "-01"; state.calView = "month"; renderCalendar(); }
+  };
 }
 function moveMonth(n) {
   const [y, m] = state.cursor.split("-").map(Number);
@@ -905,13 +955,19 @@ function layoutDay(list, ymd) {
     it.lane = lane; group.push(it); groupEnd = Math.max(groupEnd, it.b);
   }
   if (group.length) flush();
+  // 同一时间太多：最多并排 MAX 个（手机 3、电脑 5），其余收进「+N」
+  const MAX = PHONE() ? 3 : 5;
+  let gid = 0, prevEnd = -1;
+  for (const it of items) { if (it.a >= prevEnd) gid++; it.gid = gid; prevEnd = Math.max(prevEnd, it.b); }
+  for (const it of items) if (it.cols > MAX) { it.hidden = it.lane >= MAX - 1; it.cols = MAX; }
   return items;
 }
 // 一天的时间表：换到前一天 / 下一天（换月份时先读那个月的活动）
 async function stepDay(ymd, n) {
   const nd = addDays(ymd, n);
   state.sel = nd;
-  if (nd.slice(0, 7) !== state.cursor) { state.cursor = nd.slice(0, 7); await renderCalendar(); } else drawGrid();
+  if (state.calView === "year") { if (nd.slice(0, 4) !== state.cursor.slice(0, 4)) { state.cursor = nd.slice(0, 7); await renderCalendar(); } }
+  else if (nd.slice(0, 7) !== state.cursor) { state.cursor = nd.slice(0, 7); await renderCalendar(); } else drawGrid();
   openDay(nd, n);
 }
 function openDay(ymd, dir = 0) {
@@ -922,7 +978,11 @@ function openDay(ymd, dir = 0) {
   const wk = d0.toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }).toUpperCase();
   const my = d0.toLocaleDateString(loc(), { month: "long", year: "numeric", timeZone: "UTC" });
   const hourLbl = (h) => new Date(Date.UTC(2024, 0, 1, h)).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { hour: "numeric", hour12: true, timeZone: "UTC" });
-  const blocks = layoutDay(timed, ymd).map((it, i) => `<button class="tl-ev rise" data-ev="${it.e.id}" style="--i:${i};--c:${esc(evColor(it.e))};--ink:${inkOf(evColor(it.e))};top:${it.top}px;height:${it.h}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${it.lane} / ${it.cols});width:calc((100% - var(--gut) - 8px) / ${it.cols} - 3px)">
+  const laid = layoutDay(timed, ymd);
+  const more = new Map(); for (const it of laid) if (it.hidden) { if (!more.has(it.gid)) more.set(it.gid, []); more.get(it.gid).push(it); }
+  const moreBtns = [...more.values()].map((hid) => { const top = Math.min(...hid.map((x) => x.top)), bot = Math.max(...hid.map((x) => x.top + x.h)), c = hid[0].cols;
+    return `<button class="tl-ev tl-more" data-more="${hid.map((x) => x.e.id).join(",")}" data-gid="${hid[0].gid}" style="top:${top}px;height:${bot - top}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${c - 1} / ${c});width:calc((100% - var(--gut) - 8px) / ${c} - 3px)">+${hid.length}</button>`; }).join("");
+  const blocks = laid.filter((it) => !it.hidden).map((it, i) => `<button class="tl-ev rise" data-ev="${it.e.id}" style="--i:${i};--c:${esc(evColor(it.e))};--ink:${inkOf(evColor(it.e))};top:${it.top}px;height:${it.h}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${it.lane} / ${it.cols});width:calc((100% - var(--gut) - 8px) / ${it.cols} - 3px)">
       <b>${esc(it.e.title)}</b><span>${esc(fmtTime(it.e.start))}${it.e.end ? " – " + esc(fmtTime(it.e.end)) : ""}</span></button>`).join("");
   const isToday = ymd === ymdIn(Date.now());
   const nowTop = isToday ? ((Date.now() - Date.parse(wallToIso(ymd))) / 60000) * (HOUR_PX / 60) : -1;
@@ -935,7 +995,7 @@ function openDay(ymd, dir = 0) {
     <div class="day-scroll" id="day-scroll"><div class="tl" style="height:${24 * HOUR_PX}px">
       ${Array.from({ length: 24 }, (_, h) => `<div class="tl-hour" data-hour="${h}" style="top:${h * HOUR_PX}px;height:${HOUR_PX}px"><span>${h ? esc(hourLbl(h)) : ""}</span></div>`).join("")}
       ${nowTop >= 0 ? `<div class="tl-now" style="top:${nowTop}px"></div>` : ""}
-      ${blocks}
+      ${blocks}${moreBtns}
     </div></div></div>`, (dd) => {
       const box = dd.querySelector(".day-dlg");
       if (dir) box.classList.add(dir > 0 ? "slide-next" : "slide-prev");
@@ -948,6 +1008,12 @@ function openDay(ymd, dir = 0) {
       }, { passive: true });
       box.onclick = (e) => {
         const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
+        const mo = e.target.closest("[data-more]");
+        if (mo) { // 「+N」：列出这段时间的全部活动
+          const all = laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e);
+          return showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("same_time", { n: all.length })}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+            <div class="dlg-body"><div class="list" id="same-list">${all.map((x) => evRow(x)).join("")}</div></div></div>`, (d2) => { $("#same-list", d2).onclick = (ev2) => { const r = ev2.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); }; });
+        }
         const ev = e.target.closest("[data-ev]"); if (ev) return openDetail(Number(ev.dataset.ev));
         if (e.target.closest("#day-new")) return openForm(null, ymd);
         const hr = e.target.closest("[data-hour]"); if (hr && canEdit()) openForm(null, ymd, Number(hr.dataset.hour));
@@ -1364,7 +1430,7 @@ async function shrink(file) {
     return await new Promise((res) => c.toBlob((b) => res(b || file), "image/jpeg", 0.8));
   } catch { return file; }
 }
-function refreshCalendar() { if (state.page === "calendar") { loadMonth(); loadUntagged(); } }
+function refreshCalendar() { if (state.page === "calendar") { (state.calView === "year" ? loadYear : loadMonth)(); loadUntagged(); } }
 
 // ================= Label & People =================
 async function renderPeople() {
