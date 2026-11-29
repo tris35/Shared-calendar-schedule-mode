@@ -356,7 +356,8 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "photos") {
       const p = await db.getPhoto(id);
       if (!p) notFound();
-      if (p.event_id) await needEvent(p.event_id, method !== "GET");
+      // 照片一定要属于你能看到的日历；没有关联活动的照片只有管理员能动
+      if (p.event_id) await needEvent(p.event_id, method !== "GET"); else if (!isAdmin(me)) notFound();
       if (seg[2] === "file" && method === "GET") {
         const data = await getPhotoData(p.blob_key);
         if (!data) notFound();
@@ -375,8 +376,12 @@ export async function handleApi(req: Request): Promise<Response> {
     }
 
     if (r === "comments" && method === "DELETE") {
-      const c = await db.getComment(id);
-      if (c?.event_id) await needEvent(c.event_id, true);
+      const c: any = await db.getComment(id);
+      if (!c) notFound();
+      // 留言（活动的或照片的）都要在你能编辑的日历里，才能删
+      if (c.event_id) await needEvent(c.event_id, true);
+      else if (c.photo_id) { const ph: any = await db.getPhoto(c.photo_id); if (ph?.event_id) await needEvent(ph.event_id, true); else if (!isAdmin(me)) notFound(); }
+      else if (!isAdmin(me)) notFound();
       const ok = await db.deleteComment(id);
       if (c) sync(c.event_id);
       return Response.json({ ok });
@@ -415,6 +420,7 @@ export async function handleApi(req: Request): Promise<Response> {
     // ---------- 清单范本（所有人共用） ----------
     if (r === "templates") {
       if (!seg[1] && method === "GET") return Response.json(await db.listTemplates());
+      if (method !== "GET") mustAdmin(); // 所有日历共用 → 只有管理员能新增 / 改 / 删
       if (!seg[1] && method === "POST") return Response.json(await db.saveTemplate(await body()));
       if (seg[1] && method === "PUT") { const t2 = await db.saveTemplate({ ...(await body()), id: Number(seg[1]) }); if (!t2) notFound(); return Response.json(t2); }
       if (seg[1] && method === "DELETE") return Response.json({ ok: await db.deleteTemplate(Number(seg[1])) });
