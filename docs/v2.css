@@ -752,3 +752,9 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 [data-theme="light"] .sec h3{color:#2563eb}
 [data-theme="light"] #s-logout{background:#fef2f2;border-color:#fecaca;color:#dc2626}
 [data-theme="light"] .bell-item.unread{background:#eff6ff;border-color:#bfdbfe}
+/* 浅色：其他按钮（上一月 / 下一月、今天、返回、取消、关闭……）也是淡蓝 */
+[data-theme="light"] .icon-btn,[data-theme="light"] .btn.ghost{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+[data-theme="light"] .icon-btn:hover,[data-theme="light"] .btn.ghost:hover{background:#dbe8ff;border-color:#93c5fd;color:#1e40af;box-shadow:none}
+[data-theme="light"] #trash-btn:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
+[data-theme="light"] #bell:hover{background:#fef3c7;border-color:#fcd34d;color:#92400e}
+[data-theme="light"] #s-logout:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
