@@ -1,4 +1,4 @@
-// 搜索：全部在网页里做（一个日历几千个活动以内）
+// 搜索：全部在网页里做（一个日历几千个活动以内）；只搜标题
 // - 模糊：打错字、漏字、只打一部分都能找到；按相似度排序
 // - 拼音：全拼（xuanlifu）、首字母（xlf）、混着打（xuanlf）都能对上中文
 // - 回传对上的字的位置，用来高亮（拼音对上的中文字也算）
@@ -150,11 +150,8 @@ export function search(index, rawQ, limit = 100) {
   if (!q) return [];
   const now = Date.now(), out = [];
   for (const it of index) {
-    let m = exact(it, q) || pinyinMatch(it, q) || subseq(it, q) || typo(it, q);
-    let note = null;
-    const nk = it.notes.indexOf(String(rawQ).trim().toLowerCase());
-    if (nk >= 0) { note = { at: nk, len: String(rawQ).trim().length }; if (!m) m = { score: 30, hits: [] }; }
-    if (m) out.push({ e: it.e, score: m.score, hits: m.hits, note });
+    const m = exact(it, q) || pinyinMatch(it, q) || subseq(it, q) || typo(it, q); // 只看标题
+    if (m) out.push({ e: it.e, score: m.score, hits: m.hits, note: null });
   }
   out.sort((a, b) => b.score - a.score || Math.abs(Date.parse(a.e.start) - now) - Math.abs(Date.parse(b.e.start) - now));
   return out.slice(0, limit);
