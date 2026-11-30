@@ -1,6 +1,8 @@
 // The Legend Wedding + WM：第 2 版网站（B2 设计）
 // 页面：Calendar、Photo Selection、Sales Analysis、Rates、Label & People、最新动态；左下角 ⚙️ 设置
 
+import { loadPinyin, buildIndex, search as fuzzySearch, highlight, noteSnippet } from "./search.js?v=1";
+
 // ---------------- 小工具 ----------------
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -67,6 +69,8 @@ const T = {
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], confirm_remove: ["再按一次移除", "Tap again to remove"],
   admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],
   photo_backup: ["照片备份：{n} / {total} 张", "Photo backup: {n} / {total}"], photo_backup_tip: ["每张照片自动多存一份在 Supabase 的私人备份区。每星期一和活动资料一起更新，只留最新一份：App 里删掉的照片，备份也会在那时清掉。", "Every photo is copied to a private backup area in Supabase automatically. Every Monday the backup is refreshed together with the event data, keeping only the latest copy: photos deleted in the app are removed from the backup then."],
+  draft_saved: ["已保存草稿", "Draft saved"], draft_restored: ["已恢复上次没保存的内容", "Restored your unsaved changes"], discard_draft: ["丢弃草稿", "Discard Draft"],
+  end_after_start: ["结束时间要在开始时间之后", "End time must be after the start time"], need_pw: ["请输入密码", "Enter your password"], need_code: ["请输入 6 位数字验证码", "Enter the 6-digit code"],
   my_cals: ["我的日历", "My Calendars"], new_cal: ["新建日历", "New Calendar"], create_cal: ["建立日历", "Create Calendar"], cal_name_def: ["{n} 私人", "{n} Personal"],
   cal_made: ["已建立「{n}」", "Created \u201c{n}\u201d"], g_per_cal: ["每个日历可以连自己的 Gmail。一个日历的活动只会同步到它自己连的 Gmail，不会和别的日历混在一起。", "Each calendar can link its own Gmail. A calendar's events only sync to that Gmail, so calendars never mix."],
   joined_on: ["{d} 加入", "Joined {d}"], role_owner: ["创建者", "Creator"], invite: ["邀请", "Invite"], inv_make: ["产生邀请连结", "Create Invite Link"],
@@ -163,7 +167,9 @@ function busyEnd(sync) {
   if (busy.n) { if (busy.el?.classList.contains("on")) busyDraw(); return; }
   clearTimeout(busy.timer); busy.el?.classList.remove("on");
 }
+let sIdx = null; // 搜索索引（这个日历的全部活动）；有修改就重读
 async function api(path, opts = {}) {
+  if ((opts.method || "GET") !== "GET") sIdx = null;
   const isSync = /^\/api\/google\/(pull|push|sync)/.test(path), quiet = /^\/api\/(activity\/unread|notifications)/.test(path);
   if (!quiet) busyStart(isSync);
   try { return await apiRaw(path, opts); } finally { if (!quiet) busyEnd(isSync); }
@@ -553,23 +559,23 @@ function renderAuth(mode, msg = "") {
   stopLoops();
   const email = store.get("last-email") || "";
   const card = {
-    login: `<div class="field"><label for="a-email">${t("email")}</label><input class="input" id="a-email" type="email" autocomplete="email" value="${esc(email)}"></div>
-      <div class="field"><label for="a-pw">${t("password")}</label>${pwBox("current-password")}</div>
+    login: `<div class="field"><label for="a-email">${t("email")}</label><input class="input" id="a-email" type="email" inputmode="email" autocomplete="username email" autocapitalize="off" spellcheck="false" value="${esc(email)}"><p class="f-msg" id="m-email" hidden></p></div>
+      <div class="field"><label for="a-pw">${t("password")}</label>${pwBox("current-password")}<p class="f-msg" id="m-pw" hidden></p></div>
       <p class="err" id="a-err">${esc(msg)}</p>
       <button class="btn" data-a="login">${t("login")}</button>
       <button class="linkish" data-mode="forgot">${t("forgot")}</button>
       <button class="linkish" data-mode="signup">${t("no_acct")}</button>`,
-    signup: `<div class="field"><label for="a-email">${t("email")}</label><input class="input" id="a-email" type="email" autocomplete="email" value="${esc(email)}"></div>
-      <div class="field"><label for="a-pw">${t("password")}</label>${pwBox("new-password", t("pw_rule"))}</div>
+    signup: `<div class="field"><label for="a-email">${t("email")}</label><input class="input" id="a-email" type="email" inputmode="email" autocomplete="username email" autocapitalize="off" spellcheck="false" value="${esc(email)}"><p class="f-msg" id="m-email" hidden></p></div>
+      <div class="field"><label for="a-pw">${t("password")}</label>${pwBox("new-password", t("pw_rule"))}<p class="f-msg" id="m-pw" hidden></p></div>
       <p class="err" id="a-err">${esc(msg)}</p>
       <button class="btn" data-a="signup">${t("signup")}</button>
       <button class="linkish" data-mode="login">${t("have_acct")}</button>`,
-    forgot: `<div class="field"><label for="a-email">${t("email")}</label><input class="input" id="a-email" type="email" autocomplete="email" value="${esc(email)}"></div>
+    forgot: `<div class="field"><label for="a-email">${t("email")}</label><input class="input" id="a-email" type="email" inputmode="email" autocomplete="username email" autocapitalize="off" spellcheck="false" value="${esc(email)}"><p class="f-msg" id="m-email" hidden></p></div>
       <p class="err" id="a-err">${esc(msg)}</p>
       <button class="btn" data-a="forgot">${t("send_code")}</button>
       <button class="linkish" data-mode="login">${t("back")}</button>`,
-    reset: `<div class="field"><label for="a-code">${t("code")}</label><input class="input" id="a-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
-      <div class="field"><label for="a-pw">${t("new_pw")}</label>${pwBox("new-password", t("pw_rule"))}</div>
+    reset: `<div class="field"><label for="a-code">${t("code")}</label><input class="input" id="a-code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6"><p class="f-msg" id="m-code" hidden></p></div>
+      <div class="field"><label for="a-pw">${t("new_pw")}</label>${pwBox("new-password", t("pw_rule"))}<p class="f-msg" id="m-pw" hidden></p></div>
       <p class="err" id="a-err">${esc(msg)}</p>
       <button class="btn" data-a="reset">${t("reset")}</button>
       <button class="linkish" data-mode="login">${t("back")}</button>`,
@@ -595,16 +601,35 @@ function renderAuth(mode, msg = "") {
   f.addEventListener("submit", (e) => { e.preventDefault(); authSubmit(mode); });
   f.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); authSubmit(mode); } });
   $("button[data-a]", f).addEventListener("click", (e) => { e.preventDefault(); authSubmit(mode); });
-  setTimeout(() => ($("#a-email", f)?.value ? $("#a-pw, #a-code", f) : $("#a-email", f))?.focus(), 50);
+  // 实时检查：离开输入框时检查，改对了马上消失
+  const chk = {
+    email: () => { const v = $("#a-email")?.value.trim() || ""; return EMAIL_RE.test(v.toLowerCase()) ? "" : t("bad_email"); },
+    pw: () => (mode === "signup" || mode === "reset") ? (passwordOk($("#a-pw")?.value || "") ? "" : t("pw_rule")) : ($("#a-pw")?.value ? "" : t("need_pw")),
+    code: () => (/^\d{4,6}$/.test($("#a-code")?.value.trim() || "") ? "" : t("need_code")),
+  };
+  for (const [k, id] of [["email", "#a-email"], ["pw", "#a-pw"], ["code", "#a-code"]]) {
+    const inp = $(id, f), msg = $(`#m-${k}`, f); if (!inp || !msg) continue;
+    inp.addEventListener("blur", (e) => { if (e.relatedTarget?.closest?.("[data-eye],[data-mode],[data-lang]")) return; if (inp.value) fieldMsg(inp, msg, chk[k]()); });
+    inp.addEventListener("input", () => { if (!msg.hidden && !chk[k]()) fieldMsg(inp, msg, ""); });
+  }
+  f.authChk = chk;
+  if (!PHONE()) setTimeout(() => ($("#a-email", f)?.value ? $("#a-pw, #a-code", f) : $("#a-email", f))?.focus(), 50); // 手机不自动跳键盘
 }
 const keepEmail = () => { const v = $("#a-email")?.value; if (v != null) store.set("last-email", v.trim()); };
 async function authSubmit(mode) {
   const err = (m) => { $("#a-err").textContent = m; chime("bad"); };
+  const btn = $("button[data-a]");
+  if (btn.disabled) return; // 同一个请求不发两次
   const email = ($("#a-email")?.value ?? store.get("last-email") ?? "").trim().toLowerCase();
   const pw = $("#a-pw")?.value || "";
-  if (mode !== "reset" && !EMAIL_RE.test(email)) return err(t("bad_email"));
-  if ((mode === "signup" || mode === "reset") && !passwordOk(pw)) return err(t("pw_rule"));
-  const btn = $("button[data-a]"); btn.disabled = true;
+  $("#a-err").textContent = "";
+  // 检查每一格，错误放在那一格下面，跳到第一个错的
+  const chk = $("#auth")?.authChk;
+  if (chk) {
+    const bad = [["email", "#a-email"], ["code", "#a-code"], ["pw", "#a-pw"]].filter(([k, id]) => $(id) && $(`#m-${k}`)).map(([k, id]) => { const m = chk[k](); fieldMsg($(id), $(`#m-${k}`), m); return m ? $(id) : null; }).filter(Boolean);
+    if (bad.length) { chime("bad"); return focusFirst(bad[0]); }
+  }
+  setBusy([btn], true);
   try {
     store.set("last-email", email);
     if (mode === "forgot") { await api("/api/auth/forgot", { method: "POST", body: { email } }); toast(t("code_sent")); return renderAuth("reset"); }
@@ -613,7 +638,7 @@ async function authSubmit(mode) {
     store.set("token", r.token);
     helloNext = mode === "login";
     boot();
-  } catch (e) { err(e.message); } finally { btn.disabled = false; }
+  } catch (e) { err(e.message); } finally { if (document.contains(btn)) setBusy([btn], false); }
 }
 
 // ================= 第一次登录的步骤 =================
@@ -801,7 +826,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=263"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=264"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -840,15 +865,18 @@ function openCalSwitch() {
     <div class="dlg-foot"><button type="button" class="btn ghost" id="cal-back">${t("cancel")}</button><button type="submit" class="btn">${t("create_cal")}</button></div></form>`, (d) => {
     $("#cal-sws", d).onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; color = b.dataset.c; $$("#cal-sws .sw", d).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
     $("#cal-back", d).onclick = () => list();
+    if (!PHONE()) setTimeout(() => $("#cal-name", d)?.select(), 30);
     $("#cal-form", d).onsubmit = async (e) => {
       e.preventDefault();
+      const sb = $("#cal-form [type=submit]", d); if (sb.disabled) return;
       const name = $("#cal-name", d).value.trim();
-      if (!name) { $("#cal-err", d).textContent = t("name"); return; }
+      if (!name) { fieldMsg($("#cal-name", d), $("#cal-err", d), t("name")); return focusFirst($("#cal-name", d)); }
+      setBusy([sb], true);
       try {
         const r = await api("/api/calendars", { method: "POST", body: { name, color } });
         state.cals = (await api("/api/calendars")).calendars || state.cals;
         d.close(); chime("ok"); await useCalendar(r.id); toast(t("cal_made", { n: name }));
-      } catch (er) { fail(er); }
+      } catch (er) { fail(er); } finally { setBusy([sb], false); }
     };
   });
   list();
@@ -1063,6 +1091,20 @@ async function stepDay(ymd, n) {
   else if (nd.slice(0, 7) !== state.cursor) { state.cursor = nd.slice(0, 7); await renderCalendar(); } else drawGrid();
   openDay(nd, n);
 }
+// 同一时间的全部活动；打开一个再关掉 → 回到这个清单（同一个捲动位置）
+function sameList(all, scroll = 0) {
+  dlgBack = null;
+  showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("same_time", { n: all.length })}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body"><div class="list" id="same-list">${all.map((x) => evRow(x)).join("")}</div></div></div>`, (d2) => {
+    if (scroll) $(".dlg-body", d2).scrollTop = scroll;
+    $("#same-list", d2).onclick = (ev2) => {
+      const r = ev2.target.closest("[data-ev]"); if (!r) return;
+      const sc = $(".dlg-body", d2).scrollTop;
+      dlgBack = () => sameList(all, sc);
+      openDetail(Number(r.dataset.ev));
+    };
+  });
+}
 function openDay(ymd, dir = 0) {
   HOUR_PX = PHONE() ? 64 : 56;
   const list = (byDay().get(ymd) || []);
@@ -1104,8 +1146,7 @@ function openDay(ymd, dir = 0) {
         const mo = e.target.closest("[data-more]");
         if (mo) { // 「+N」：列出这段时间的全部活动
           const all = laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e);
-          return showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("same_time", { n: all.length })}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
-            <div class="dlg-body"><div class="list" id="same-list">${all.map((x) => evRow(x)).join("")}</div></div></div>`, (d2) => { $("#same-list", d2).onclick = (ev2) => { const r = ev2.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); }; });
+          return sameList(all);
         }
         const ev = e.target.closest("[data-ev]"); if (ev) return openDetail(Number(ev.dataset.ev));
         if (e.target.closest("#day-new")) return openForm(null, ymd);
@@ -1118,13 +1159,13 @@ function openDay(ymd, dir = 0) {
 }
 function refreshDay() { const d = $("#dlg-day"); if (d?.open && state.sel) openDay(state.sel); }
 
-function evRow(e, withDate = false) {
+function evRow(e, withDate = false, m = null) {
   const tpl = tplOf(e.template_id), lab = labelOf(e);
   const when = e.all_day ? t("all_day") : fmtTime(e.start);
   const who = e.person_name ? `${e.person_emoji || ""} ${e.person_name}` : e.creator_name ? `${e.creator_emoji || ""} ${e.creator_name}` : "";
   return `<button class="ev-row" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}">
     <span class="ev-time">${withDate ? esc(fmtDay(ymdIn(e.start))) + "<br>" : ""}${esc(when)}</span>
-    <span style="min-width:0"><div class="ev-title">${esc(e.title)}</div><div class="ev-sub">${esc([lab?.name, who].filter(Boolean).join(" · "))}</div></span>
+    <span style="min-width:0"><div class="ev-title">${m ? highlight(e.title, m.hits, esc) : esc(e.title)}</div><div class="ev-sub">${esc([lab?.name, who].filter(Boolean).join(" · "))}</div>${m?.note ? `<div class="ev-note">${noteSnippet(e.notes, m.note, esc)}</div>` : ""}</span>
     ${untaggedEv(e) ? `<span class="tag bad">${t("untagged_title")}</span>` : tpl ? `<span class="tag">${esc(tpl.name)}</span>` : ""}</button>`;
 }
 function drawDay(map) {
@@ -1173,27 +1214,70 @@ function openUntagged() {
 }
 
 // ---------------- 搜索活动（标题或备注） ----------------
-function openSearch() {
+// 从详情页返回：回到原来的清单（搜索结果 / 同一时间的活动），保留内容和捲动位置
+let dlgBack = null;
+async function searchIndex() {
+  const cal = store.get("cal");
+  if (sIdx && sIdx.cal === cal && Date.now() - sIdx.at < 5 * 60_000) return sIdx.idx;
+  const [, list] = await Promise.all([loadPinyin(), api("/api/events")]);
+  const idx = buildIndex(list.filter((e) => !e.birthday_user_id));
+  sIdx = { cal, at: Date.now(), idx };
+  return idx;
+}
+function openSearch(back = null) {
+  dlgBack = null;
   showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("search")}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
-    <div class="dlg-body"><input class="input" id="s-q" type="search" placeholder="${t("search_ph")}" autocomplete="off"><div class="day-list" id="s-list"></div></div></div>`,
+    <div class="dlg-body" id="s-body"><input class="input" id="s-q" type="search" enterkeyhint="search" placeholder="${t("search_ph")}" autocomplete="off" value="${esc(back?.q || "")}"><div class="day-list" id="s-list"></div></div></div>`,
   (d) => {
-    let timer = null, seq = 0;
+    let timer = null, seq = 0, shown = [];
+    const box = $("#s-list", d), inp = $("#s-q", d);
     const run = async () => {
-      const q = $("#s-q", d).value.trim(), my = ++seq, box = $("#s-list", d);
-      if (!q) { box.innerHTML = ""; return; }
-      try {
-        const list = await api(`/api/events?q=${encodeURIComponent(q)}`);
-        if (my !== seq) return;
-        const shown = list.filter((e) => !e.birthday_user_id).reverse().slice(0, 100);
-        box.innerHTML = shown.length ? shown.map((e) => evRow(e, true)).join("") : `<div class="empty">${t("no_results")}<button class="btn ghost sm" data-clear-q>${t("clear_search")}</button></div>`;
-        $("[data-clear-q]", box)?.addEventListener("click", () => { $("#s-q", d).value = ""; box.innerHTML = ""; $("#s-q", d).focus(); });
-      } catch (er) { fail(er); }
+      const q = inp.value.trim(), my = ++seq;
+      if (!q) { box.innerHTML = ""; shown = []; return; }
+      if (!sIdx) box.innerHTML = skRows(3, 58);
+      let idx;
+      try { idx = await searchIndex(); } catch (er) { return fail(er); }
+      if (my !== seq) return;
+      shown = fuzzySearch(idx, q, 100);
+      box.innerHTML = shown.length ? shown.map((m) => evRow(m.e, true, m)).join("") : `<div class="empty">${t("no_results")}<button class="btn ghost sm" data-clear-q>${t("clear_search")}</button></div>`;
+      $("[data-clear-q]", box)?.addEventListener("click", () => { inp.value = ""; box.innerHTML = ""; inp.focus(); });
     };
-    $("#s-q", d).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 300); });
-    $("#s-list", d).onclick = (ev) => { const r = ev.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); };
-    setTimeout(() => $("#s-q", d).focus(), 30);
+    const open = (id) => {
+      const q = inp.value, scroll = $("#s-body", d).scrollTop;
+      dlgBack = () => openSearch({ q, scroll }); // 关掉详情 → 回到这里
+      openDetail(id);
+    };
+    inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 300); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run().then(() => { if (shown[0]) open(shown[0].e.id); }); } });
+    box.onclick = (ev) => { const r = ev.target.closest("[data-ev]"); if (r) open(Number(r.dataset.ev)); };
+    if (back?.q) run().then(() => { $("#s-body", d).scrollTop = back.scroll || 0; });
+    else setTimeout(() => inp.focus(), 30); // 按了搜索就是要打字：手机也直接出键盘
+    searchIndex().catch(() => {}); // 先在背后准备好
   });
 }
+
+// ---------------- 表单小工具 ----------------
+// 提交中：按钮转圈、不能再按（文字保留）；结束后恢复
+function setBusy(btns, on) {
+  for (const b of btns) { if (!b) continue; b.disabled = on; if (on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy"); }
+}
+// 错误显示在那一格下面；msg 空 = 清掉
+function fieldMsg(input, msgEl, msg) {
+  if (msgEl) { msgEl.textContent = msg || ""; msgEl.hidden = !msg; }
+  if (input) { if (msg) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid"); }
+}
+// 跳到第一个错的地方
+function focusFirst(el) {
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => el.focus({ preventScroll: true }), 250);
+}
+// 关掉弹窗：活动表单先存草稿；从详情页关掉 → 回到原来的清单
+document.getElementById("dlg")?.addEventListener("close", () => {
+  if (form && document.getElementById("ev-form")) saveDraftNow();
+  const back = dlgBack; dlgBack = null;
+  if (back) setTimeout(back, 0);
+});
 
 // ---------------- 对话框 ----------------
 function showDlg(sel, html, wire) {
@@ -1216,6 +1300,21 @@ async function ensurePeople(force = false) {
   return calPeople;
 }
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
+// 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext"];
+const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
+const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
+let draftTimer = null;
+function saveDraftNow() {
+  clearTimeout(draftTimer);
+  const f = form; if (!f || !$("#ev-form")) return;
+  readForm();
+  const snap = draftSnap(f);
+  if (snap === f.base) { store.set(draftKey(f), null); f.draftSaved = false; }
+  else { store.set(draftKey(f), JSON.stringify({ at: Date.now(), v: JSON.parse(snap) })); f.draftSaved = true; }
+  const st = $("#f-saved"); if (st && !f.restored) st.innerHTML = f.draftSaved ? `✓ ${t("draft_saved")}` : "";
+}
+function scheduleDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 1000); }
 async function openForm(ev, day, hour = null) {
   await ensurePeople();
   form = ev ? {
@@ -1224,6 +1323,12 @@ async function openForm(ev, day, hour = null) {
     person_id: ev.person_id ? String(ev.person_id) : "",
   } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
       template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "" };
+  form.ptext = ""; form.errs = {};
+  form.base = draftSnap(form);
+  try {
+    const d = JSON.parse(store.get(draftKey(form)) || "null");
+    if (d && Date.now() - d.at < 14 * 86400_000 && JSON.stringify(d.v) !== form.base) { Object.assign(form, d.v); form.restored = true; }
+  } catch {}
   drawForm();
 }
 function tickHtml(f) {
@@ -1271,15 +1376,19 @@ function drawForm() {
     <div class="dlg-head"><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button><h2>${f.id ? t("edit_event") : t("new_event")}</h2><button type="submit" class="btn ef-save-top">${t("save")}</button></div>
     <div class="dlg-body">
       <section class="ef-sec ef-top">
-        <input class="ef-title" id="f-title" maxlength="300" value="${esc(f.title)}" placeholder="${t("add_title")}" aria-label="${t("title")}">
+        <input class="ef-title" id="f-title" maxlength="300" value="${esc(f.title)}" placeholder="${t("add_title")}" aria-label="${t("title")}" aria-describedby="m-title" autocomplete="off" enterkeyhint="done" ${f.errs?.title ? 'aria-invalid="true"' : ""}>
+        <p class="f-msg" id="m-title" ${f.errs?.title ? "" : "hidden"}>${esc(f.errs?.title || "")}</p>
         <div class="ef-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="ef-tpl" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
+        <p class="f-msg" id="m-tpl" ${f.errs?.tpl ? "" : "hidden"}>${esc(f.errs?.tpl || "")}</p>
+      <p class="ef-saved" id="f-saved" aria-live="polite">${f.restored ? `${t("draft_restored")} <button type="button" class="linkish" id="f-discard">${t("discard_draft")}</button>` : f.draftSaved ? `✓ ${t("draft_saved")}` : ""}</p>
       </section>
       <section class="ef-sec ef-time"><span class="ef-ico" aria-hidden="true">${ICON.clock}</span><div class="ef-main">
         <span class="ef-cap">${t("time")}</span>
         <label class="ef-switch"><span>${t("all_day")}</span><input type="checkbox" id="f-allday" ${f.all_day ? "checked" : ""}><i aria-hidden="true"></i></label>
         <div class="ef-row"><label for="f-date">${t("date")}</label><input class="input" type="date" id="f-date" value="${f.date}"></div>
         ${f.all_day ? "" : `<div class="ef-row"><label for="f-st">${t("start")}</label><input class="input" type="time" id="f-st" value="${f.st}"></div>
-        <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}"></div>`}
+        <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}" aria-describedby="m-et" ${f.errs?.et ? 'aria-invalid="true"' : ""}></div>
+        <p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}
       </div></section>
       <section class="ef-sec ef-label"><span class="ef-ico" aria-hidden="true">${ICON.rates}</span><div class="ef-main" id="tpl-box">
         <span class="ef-cap">${t("label")}</span>${efLabels(f, true)}
@@ -1300,12 +1409,25 @@ function drawForm() {
     <div class="dlg-foot"><button type="button" class="btn ghost" data-close>${t("cancel")}</button><button type="submit" class="btn">${t("save")}</button></div></form>`,
   (d) => {
     const fm = $("#ev-form", d);
+    // 草稿：打字 / 改了东西 → 1 秒后存
+    fm.addEventListener("input", scheduleDraft);
+    fm.addEventListener("change", scheduleDraft);
+    $("#f-discard", d)?.addEventListener("click", () => { store.set(draftKey(f), null); Object.assign(f, JSON.parse(f.base)); f.restored = false; f.draftSaved = false; f.errs = {}; drawForm(); });
+    // 实时检查：离开输入框时检查，改对了马上消失
+    const tIn = $("#f-title", d), tMsg = $("#m-title", d);
+    tIn.addEventListener("blur", () => { f.errs.title = tIn.value.trim() ? "" : t("need_title"); fieldMsg(tIn, tMsg, f.errs.title); });
+    tIn.addEventListener("input", () => { if (f.errs.title && tIn.value.trim()) { f.errs.title = ""; fieldMsg(tIn, tMsg, ""); } });
+    const chkTime = () => { const st = $("#f-st", d)?.value, et = $("#f-et", d)?.value; f.errs.et = st && et && et <= st ? t("end_after_start") : ""; fieldMsg($("#f-et", d), $("#m-et", d), f.errs.et); };
+    $("#f-et", d)?.addEventListener("blur", chkTime);
+    $("#f-et", d)?.addEventListener("input", () => { if (f.errs.et) chkTime(); });
+    $("#f-st", d)?.addEventListener("input", () => { if (f.errs.et) chkTime(); });
     fm.addEventListener("click", (e) => {
       if (e.target.closest("#f-padd")) { readForm(); queuePost(f); return drawForm(); }
       const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
       const x = e.target.closest("[data-tpl],[data-tick],[data-lab],#add-lab"); if (!x) return;
       readForm();
       if (x.id === "add-lab") return openLabelDlg((l) => { if (l) { form.label_id = l.id; form.template_id = l.template_id || (state.config.templates || []).find((x) => x.kind === "normal")?.id || form.template_id; } drawForm(); });
+      if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
       if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; const l = (state.config.labelList || []).find((y) => y.id === f.label_id); if (l && (tplOf(l.template_id)?.kind || "normal") !== tplOf(f.template_id)?.kind) f.label_id = ""; } }
       if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
       if (x.dataset.lab) pickLabel(f, x);
@@ -1318,7 +1440,9 @@ function drawForm() {
     });
     fm.addEventListener("submit", (e) => { e.preventDefault(); saveForm(); });
   });
-  if (!f.title) setTimeout(() => $("#f-title")?.focus(), 30);
+  if (!f.title && !PHONE() && !f.drawn) setTimeout(() => $("#f-title")?.focus(), 30); // 电脑：直接打标题；手机不自动跳键盘
+  f.drawn = true;
+  if (f.base) scheduleDraft();
 }
 // 表单里的「照片和留言」：先放在清单里，按保存后才一笔一笔发到活动
 function queuePost(f) {
@@ -1336,19 +1460,30 @@ function readForm() {
   if ($("#f-person")) f.person_id = $("#f-person").value;
 }
 async function saveForm() {
+  const f = form;
+  if (f.saving) return; // 同一个请求不发两次
   readForm();
-  const f = form, err = (m) => { $("#f-err").textContent = m; chime("bad"); };
-  if (!f.title.trim()) return err(t("need_title"));
-  if (!f.template_id) return err(t("need_tpl"));
+  const err = (m) => { $("#f-err").textContent = m; chime("bad"); };
+  $("#f-err").textContent = "";
+  // 检查：错误放在那一格下面，跳到第一个错的地方（填好的都保留）
+  f.errs = {
+    title: f.title.trim() ? "" : t("need_title"),
+    tpl: f.template_id ? "" : t("need_tpl"),
+    et: !f.all_day && f.st && f.et && f.et <= f.st ? t("end_after_start") : "",
+  };
   const kind = tplOf(f.template_id)?.kind;
-  if (kind === "photo" || kind === "sales") {
-    const need = ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]);
-    if (need.length) {
-      f.miss = new Set(need); drawForm();
-      $("#ev-form .tick-f.miss")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      $("#f-err").textContent = t("need_ticks"); chime("bad"); return;
-    }
+  const need = kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [];
+  f.miss = need.length ? new Set(need) : f.miss;
+  if (f.errs.title || f.errs.tpl || f.errs.et || need.length) {
+    drawForm(); chime("bad");
+    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select");
+    if (!f.errs.title && !f.errs.tpl && !f.errs.et) $("#f-err").textContent = t("need_ticks");
+    focusFirst(first);
+    return;
   }
+  f.saving = true;
+  const btns = $$("#ev-form [type=submit]");
+  setBusy(btns, true);
   const body = {
     title: f.title.trim(), all_day: f.all_day, notes: f.notes,
     start: wallToIso(f.date, f.all_day ? "00:00" : f.st),
@@ -1367,12 +1502,16 @@ async function saveForm() {
       } catch (er) { fail(er); }
     }
     f.posts = [];
+    store.set(draftKey(f), null); f.base = draftSnap(f); // 保存成功 → 草稿清掉
+    const back = dlgBack; if (f.id) dlgBack = null; // 改完会回到详情页，返回清单留到关掉详情时
+    form = null;
     $("#dlg").close();
     if (f.id) { toast(t("saved")); chime("ok"); } else celebrate();
     state.sel = f.date; state.cursor = f.date.slice(0, 7);
     if (state.page === "calendar") renderCalendar();
-    if (f.id) openDetail(saved.id);
+    if (f.id) { await openDetail(saved.id); dlgBack = back; }
   } catch (e) { err(e.message); }
+  finally { f.saving = false; if (document.contains(btns[0])) setBusy(btns, false); }
 }
 
 // ---------------- 新增标签（「+」） ----------------
@@ -1400,10 +1539,13 @@ function openLabelDlg(done, edit = null) {
       try { const r = await api("/api/label-list", { method: "PUT", body: { labels: state.config.labelList.filter((x) => x.id !== edit.id) } }); state.config.labelList = r.labelList; d.close(); done?.(null); }
       catch (er) { fail(er); }
     });
+    if (!PHONE() && !edit) setTimeout(() => $("#l-name", d)?.focus(), 30);
     fm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const sb = $("#lab-form [type=submit]", d); if (sb?.disabled) return;
       l.name = $("#l-name").value.trim();
-      if (!l.name) { $("#l-err").textContent = t("label_name"); return; }
+      if (!l.name) { $("#l-err").textContent = t("label_name"); return focusFirst($("#l-name", d)); }
+      setBusy([sb], true);
       try {
         let r;
         if (edit) r = await api("/api/label-list", { method: "PUT", body: { labels: state.config.labelList.map((x) => (x.id === edit.id ? { ...x, ...l, template_id: l.template_id || null } : x)) } });
@@ -1411,11 +1553,10 @@ function openLabelDlg(done, edit = null) {
         state.config.labelList = r.labelList;
         d.close(); chime("ok");
         done?.(r.label || r.labelList.find((x) => x.id === edit?.id));
-      } catch (er) { $("#l-err").textContent = er.message; }
+      } catch (er) { $("#l-err").textContent = er.message; } finally { if (document.contains(sb)) setBusy([sb], false); }
     });
   });
   draw();
-  setTimeout(() => $("#l-name")?.focus(), 30);
 }
 
 // ---------------- 活动：详细 ----------------
