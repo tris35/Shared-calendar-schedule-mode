@@ -89,7 +89,7 @@ async function renderPeople(sec = "member") {
 }
 function drawLabels() {
   const box = $("#lab-list"); if (!box) return;
-  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${isAdmin() ? "" : "disabled"}><i></i>${esc(l.name)}${l.template_id ? ` <span class="tag" style="padding:1px 7px">${esc(tplOf(l.template_id)?.name || "")}</span>` : ""}</button>`).join("");
+  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${isAdmin() ? "" : "disabled"}><i></i>${esc(l.name)}</button>`).join("");
   box.onclick = (e) => {
     const b = e.target.closest("[data-l]"); if (!b || !isAdmin()) return;
     openLabelDlg(() => drawLabels(), state.config.labelList.find((x) => x.id === b.dataset.l));

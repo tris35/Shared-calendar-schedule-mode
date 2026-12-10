@@ -56,31 +56,23 @@ function tickHtml(f) {
     ${req("person_id", t("person_ic"), personSel)}</div>`;
 }
 // 模板写清楚是做什么的：选片 (Photo Selection)、了解 (Sales)、普通（下面列出它的标签）
-const tplName = (x) => `${x.name}${x.kind === "photo" || x.kind === "sales" ? " (Sales)" : ""}`; // 选片 (Sales)、了解 (Sales)
-const labelsOfTpl = (x) => (state.config.labelList || []).filter((l) => (tplOf(l.template_id)?.kind || "normal") === x.kind);
+const tplName = (x) => `${x.name}${x.kind === "photo" ? " (Photo)" : x.kind === "sales" ? " (Sales)" : ""}`; // 选片 (Photo)、了解 (Sales)
+// 标签按钮（全部标签；跟模板无关）
+const labBtns = (f, withAdd) => `<div class="labels">${(state.config.labelList || []).map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}"><i></i>${esc(l.name)}</button>`).join("")}
+    ${withAdd ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>`;
+// 活动详情补模板：上面「模板」（选了选片 / 了解才出现品牌、类型、负责人），下面另一块「标签」
 function tplPicker(f, withAdd = false) {
-  return `<div class="tpl-cards">${(state.config.templates || []).map((x) => {
-    const labs = labelsOfTpl(x);
-    return `<div class="tpl-card" data-on="${f.template_id === x.id}">
-      <button type="button" class="tpl-btn" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>
-      <div class="labels">${labs.map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" data-lab-tpl="${x.id}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}"><i></i>${esc(l.name)}</button>`).join("")}
-        ${withAdd && x.kind === "normal" ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>
-      ${f.template_id === x.id ? tickHtml(f) : ""}
-    </div>`;
-  }).join("")}</div>`;
+  return `<div class="tp-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="tpl-btn" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
+    ${tickHtml(f)}
+    <h3 class="tp-lab-h">${t("label")}</h3>${labBtns(f, withAdd)}`;
 }
-// 按标签 = 同时选好那个模板；再按一次只取消标签
+// 按标签只选标签（跟模板无关）；再按一次取消
 function pickLabel(f, el) {
   f.label_id = f.label_id === el.dataset.lab ? "" : el.dataset.lab;
-  if (f.label_id) f.template_id = el.dataset.labTpl;
 }
 // 活动表单：分成几段（标题 + 模板 / 时间 / 标签和必填 / 备注），每段左边有小图示；手机上保存按钮在右上角
 function efLabels(f, withAdd) {
-  const tpl = tplOf(f.template_id);
-  if (!tpl) return `<p class="ef-hint">${t("pick_tpl_first")}</p>`;
-  const labs = labelsOfTpl(tpl);
-  return `<div class="labels">${labs.map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" data-lab-tpl="${tpl.id}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}"><i></i>${esc(l.name)}</button>`).join("")}
-    ${withAdd && tpl.kind === "normal" ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>${tickHtml(f)}`;
+  return labBtns(f, withAdd);
 }
 function drawForm() {
   const f = form;
@@ -91,6 +83,7 @@ function drawForm() {
         <input class="ef-title" id="f-title" maxlength="300" value="${esc(f.title)}" placeholder="${t("add_title")}" aria-label="${t("title")}" aria-describedby="m-title" autocomplete="off" enterkeyhint="done" ${f.errs?.title ? 'aria-invalid="true"' : ""}>
         <p class="f-msg" id="m-title" ${f.errs?.title ? "" : "hidden"}>${esc(f.errs?.title || "")}</p>
         <div class="ef-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="ef-tpl" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
+        ${tickHtml(f)}
         <p class="f-msg" id="m-tpl" ${f.errs?.tpl ? "" : "hidden"}>${esc(f.errs?.tpl || "")}</p>
       <p class="ef-saved" id="f-saved" aria-live="polite">${f.restored ? `${t("draft_restored")} <button type="button" class="linkish" id="f-discard">${t("discard_draft")}</button>` : f.draftSaved ? `✓ ${t("draft_saved")}` : ""}</p>
       </section>
@@ -139,9 +132,9 @@ function drawForm() {
       const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
       const x = e.target.closest("[data-tpl],[data-tick],[data-lab],#add-lab"); if (!x) return;
       readForm();
-      if (x.id === "add-lab") return openLabelDlg((l) => { if (l) { form.label_id = l.id; form.template_id = l.template_id || (state.config.templates || []).find((x) => x.kind === "normal")?.id || form.template_id; } drawForm(); });
+      if (x.id === "add-lab") return openLabelDlg((l) => { if (l) form.label_id = l.id; drawForm(); });
       if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
-      if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; applyTplDefaults(f); const l = (state.config.labelList || []).find((y) => y.id === f.label_id); if (l && (tplOf(l.template_id)?.kind || "normal") !== tplOf(f.template_id)?.kind) f.label_id = ""; } }
+      if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; applyTplDefaults(f); } }
       if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
       if (x.dataset.lab) pickLabel(f, x);
       drawForm();
@@ -235,7 +228,6 @@ function openLabelDlg(done, edit = null) {
     <div class="dlg-body">
       <div class="field"><label for="l-name">${t("label_name")}</label><input class="input" id="l-name" maxlength="30" value="${esc(l.name)}"></div>
       <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches">${Object.keys(state.config.labels).sort((a, b) => (state.config.labels[a].order || 99) - (state.config.labels[b].order || 99)).map((c) => `<button type="button" class="sw" style="--c:${esc(labelHex(c))}" data-c="${c}" aria-pressed="${c === l.color}" aria-label="${esc(state.config.labels[c].name)}" title="${esc(state.config.labels[c].name)}"></button>`).join("")}</div></div>
-      <div class="field"><span class="lbl">${t("template")}</span><div class="seg" role="group"><button type="button" data-t="" aria-pressed="${!l.template_id}">${t("no_tpl")}</button>${(state.config.templates || []).map((x) => `<button type="button" data-t="${x.id}" aria-pressed="${l.template_id === x.id}">${esc(x.name)}</button>`).join("")}</div></div>
       <p class="err" id="l-err"></p>
     </div>
     <div class="dlg-foot">${edit ? `<button type="button" class="btn danger" id="l-del">${t("delete")}</button><span class="spacer"></span>` : ""}<button type="button" class="btn ghost" data-close>${t("cancel")}</button><button type="submit" class="btn">${t("save")}</button></div></form>`,

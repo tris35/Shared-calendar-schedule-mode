@@ -983,3 +983,14 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .tpl-in .input{flex:1;min-width:0}
 .tpl-in .btn{flex-shrink:0;white-space:nowrap}
 @media (max-width:860px){.tpl-row{grid-template-columns:1fr}}
+
+/* 活动详情：模板和标签分开（上下两块） */
+.tp-tpls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#tpl-box .ticks{margin-top:12px}
+.tp-lab-h{margin:18px 0 10px}
+#tpl-box .labels{gap:8px}
+@media (max-width:480px){.tp-tpls{grid-template-columns:minmax(0,1fr)}}
+
+.ef-top .ticks{margin-top:10px}
+#tpl-box .tp-lab-h{margin:22px 0 10px}
+#fix-tpl > .row{margin-top:16px}
