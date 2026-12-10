@@ -116,6 +116,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     return out;
   }
   let isAdmin = false;
+  const meta = { templates: [], people: [], canEdit: false }; // 批量设定用
   function showLoadError(msg) {
     document.querySelectorAll('[data-untagged]').forEach((n) => { n.hidden = false; n.innerHTML = ''; n.textContent = msg; });
   }
@@ -123,6 +124,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     try {
       const d = await server('/api/dashboard');
       isAdmin = !!d.admin;
+      meta.templates = d.templates || []; meta.people = d.people || []; meta.canEdit = !!d.canEdit;
       document.querySelectorAll('#nav-rates').forEach((x) => { x.hidden = true; }); // Rate 改在 Analysis 的 Rate 卡里
       document.querySelectorAll('.nav-label-2').forEach((x) => { x.hidden = !isAdmin; });
       document.querySelectorAll('[data-rate-card]').forEach((c) => {
@@ -426,6 +428,79 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   const rateHtml = (rv) => (/^[\d.,]+$/.test(String(rv)) ? `<small>RM</small>${esc(rv)}<span class="per">per event</span>` : esc(rv));
   const rm = (v) => (v == null ? '未设定' : `<small>RM</small>${esc(money(v))}`);
 
+  /* ---------- 没勾选的活动：搜索、勾选、一次设定模板 / Legends 或 WM / 类型 / 负责人 ---------- */
+  const ub = { q: '', sel: new Set(), tid: '', brand: '', tick: '', person: '', busy: false };
+  const ubHit = (title) => !ub.q || String(title || '').toLowerCase().includes(ub.q.toLowerCase());
+  const ubKind = () => meta.templates.find((x) => x.id === ub.tid)?.kind || '';
+  const ubTicks = (k) => (k === 'photo' ? [['non_all_soft', 'Non-All Soft'], ['all_soft', 'All Soft']] : [['visit', '上门了解'], ['vc', 'VC了解']]);
+  const ubReady = () => { const k = ubKind(); return ub.sel.size && k && (k === 'normal' || (ub.brand && ub.tick && ub.person)); };
+  function ubSeg(key, opts) {
+    return `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-ub="${key}" data-v="${esc(v)}" aria-pressed="${ub[key] === v}">${esc(l)}</button>`).join('')}</div>`;
+  }
+  function ubSetHtml() {
+    if (!ub.sel.size) return '';
+    const k = ubKind();
+    return `<div class="ub-row"><span class="ub-l">模板</span>${ubSeg('tid', meta.templates.map((x) => [x.id, x.name]))}</div>
+      ${k === 'photo' || k === 'sales' ? `<div class="ub-row"><span class="ub-l">品牌</span>${ubSeg('brand', [['Legends', 'Legends'], ['WM', 'WM']])}</div>
+      <div class="ub-row"><span class="ub-l">类型</span>${ubSeg('tick', ubTicks(k))}</div>
+      <div class="ub-row"><span class="ub-l">负责人</span><select class="sel ub-person" aria-label="负责人"><option value="">选择负责人</option>${meta.people.map((p) => `<option value="${p.id}"${String(p.id) === ub.person ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="ub-row"><button type="button" class="save-btn ub-apply"${ubReady() && !ub.busy ? '' : ' disabled'}>${ub.busy ? '套用中…' : `套用到 ${ub.sel.size} 个活动`}</button></div>`;
+  }
+  function ubRefresh() {
+    document.querySelectorAll('[data-untagged]').forEach((n) => {
+      const rows = [...n.querySelectorAll('tr[data-uid]')];
+      rows.forEach((r) => { r.hidden = !(!ub.q || r.dataset.ut.includes(ub.q.toLowerCase())); const c = r.querySelector('.ub-ck'); if (c) c.checked = ub.sel.has(r.dataset.uid); });
+      const vis = rows.filter((r) => !r.hidden), allOn = vis.length && vis.every((r) => ub.sel.has(r.dataset.uid));
+      const b = n.querySelector('.ub-all'); if (b) { b.textContent = allOn ? '取消全选' : `全选${ub.q ? `（${vis.length}）` : ''}`; b.disabled = !vis.length; }
+      const c = n.querySelector('.ub-n'); if (c) c.textContent = ub.sel.size ? `已选 ${ub.sel.size} 个` : '';
+      const s = n.querySelector('.ub-set'); if (s) s.innerHTML = ubSetHtml();
+    });
+  }
+  let ubToastT = null;
+  function ubToast(text, undo) {
+    let t = document.querySelector('.ub-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'ub-toast app'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.dataset.t = state.brand;
+    t.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" class="ub-undo">复原</button>' : ''}`;
+    t.hidden = false; clearTimeout(ubToastT); ubToastT = setTimeout(() => { t.hidden = true; }, 10000);
+    const u = t.querySelector('.ub-undo'); if (u) u.onclick = async () => { u.disabled = true; try { await server('/api/events/bulk-ticks', { method: 'POST', body: { restore: true, items: undo } }); await loadData(); ubToast('已复原', null); } catch (e) { ubToast('复原失败：' + e.message, null); } };
+  }
+  async function ubApply() {
+    if (!ubReady() || ub.busy) return;
+    const k = ubKind();
+    const items = [...ub.sel].map((id) => ({ id: Number(id), template_id: ub.tid, ...(k === 'normal' ? {} : { brand: ub.brand, person_id: Number(ub.person), [k === 'photo' ? 'soft' : 'sales_type']: ub.tick }) }));
+    ub.busy = true; ubRefresh();
+    try {
+      const r = await server('/api/events/bulk-ticks', { method: 'POST', body: { items } });
+      ub.sel.clear(); ub.busy = false;
+      await loadData();
+      ubToast(`已更新 ${items.length} 个活动`, r.before);
+    } catch (e) { ub.busy = false; ubRefresh(); ubToast('套用失败：' + e.message, null); }
+  }
+  document.addEventListener('input', (e) => {
+    if (!e.target.classList?.contains('ub-q')) return;
+    ub.q = e.target.value.trim();
+    document.querySelectorAll('.ub-q').forEach((q) => { if (q !== e.target) q.value = e.target.value; });
+    ubRefresh();
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.classList?.contains('ub-ck')) { const id = e.target.closest('tr').dataset.uid; if (e.target.checked) ub.sel.add(id); else ub.sel.delete(id); ubRefresh(); }
+    else if (e.target.classList?.contains('ub-person')) { ub.person = e.target.value; ubRefresh(); }
+  });
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('.ub-all,[data-ub],.ub-apply'); if (!t) return;
+    if (t.classList.contains('ub-apply')) return ubApply();
+    if (t.classList.contains('ub-all')) {
+      const n = t.closest('[data-untagged]'), vis = [...n.querySelectorAll('tr[data-uid]')].filter((r) => !r.hidden);
+      const allOn = vis.every((r) => ub.sel.has(r.dataset.uid));
+      vis.forEach((r) => (allOn ? ub.sel.delete(r.dataset.uid) : ub.sel.add(r.dataset.uid)));
+    } else {
+      const key = t.dataset.ub; ub[key] = t.dataset.v;
+      if (key === 'tid') { ub.tick = ''; }
+    }
+    sfx.tick(); ubRefresh();
+  });
+
   /* ---------- render ---------- */
   function render() {
     const ms = months();
@@ -439,14 +514,19 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const pm = new Set(periodMonths());
     const untagged = data.events.filter((e) => pm.has(e.month) && !BRANDS.includes(e.brand)).length;
     const missingBrand = data.events.filter((e) => pm.has(e.month) && !BRANDS.includes(e.brand)).sort((x, y) => String(x.date).localeCompare(String(y.date)));
-    const listHtml = `<div class="untag-list"${ui.untagOpen ? '' : ' hidden'}><div class="tw"><table class="mini"><thead><tr><th>日期</th><th>添加的人</th><th>类型</th><th>活动名称</th></tr></thead><tbody>${
-      missingBrand.map((e) => `<tr><td>${fmtDate(String(e.date))}</td><td>${esc(e.person || '—')}</td><td>${esc(e.type || '—')}</td><td class="raw">${esc(e.title || '—')}</td></tr>`).join('')
-    }</tbody></table></div></div>`;
+    const ids = new Set(missingBrand.map((e) => String(e.id)));
+    [...ub.sel].forEach((id) => { if (!ids.has(id)) ub.sel.delete(id); }); // 已经不在列表的不算
+    const can = meta.canEdit;
+    const listHtml = `<div class="untag-list"${ui.untagOpen ? '' : ' hidden'}>${can ? `<div class="ub-top"><input class="ub-q" type="search" placeholder="搜索活动名称" aria-label="搜索活动名称" value="${esc(ub.q)}"><button type="button" class="ghost-btn ub-all"></button><span class="ub-n"></span></div>` : ''}
+      <div class="tw"><table class="mini"><thead><tr>${can ? '<th class="ub-c"></th>' : ''}<th>日期</th><th>添加的人</th><th>类型</th><th>活动名称</th></tr></thead><tbody>${
+      missingBrand.map((e) => `<tr data-uid="${esc(String(e.id))}" data-ut="${esc(String(e.title || '').toLowerCase())}"${ubHit(e.title) ? '' : ' hidden'}>${can ? `<td class="ub-c"><input type="checkbox" class="ub-ck" aria-label="${esc(e.title || '')}"${ub.sel.has(String(e.id)) ? ' checked' : ''}></td>` : ''}<td>${fmtDate(String(e.date))}</td><td>${esc(e.person || '—')}</td><td>${esc(e.type || '—')}</td><td class="raw">${esc(e.title || '—')}</td></tr>`).join('')
+    }</tbody></table></div>${can ? '<div class="ub-set"></div>' : ''}</div>`;
     document.querySelectorAll('[data-untagged]').forEach((n) => {
       n.hidden = !untagged;
       if (!untagged) { n.innerHTML = ''; return; }
       n.innerHTML = `<button type="button" class="untag-toggle" aria-expanded="${ui.untagOpen}"><span>${periodLabel()} 有 ${untagged} 个活动没有勾选 Legends 或 WM，没有计入任何金额。</span><span class="untag-more">${ui.untagOpen ? '收起' : '查看是哪几个'}<i aria-hidden="true">▾</i></span></button>${listHtml}`;
     });
+    ubRefresh();
     document.querySelectorAll('.nav-btn').forEach((b) => (b.dataset.page === state.page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     $('photo').hidden = state.page !== 'photo';
     $('sales').hidden = state.page !== 'sales';

@@ -5,10 +5,10 @@
 <!-- 安全政策（CSP）：只准载入这个网站自己的程式、Google 字体，和后端（Supabase）。换后端网址时，这里也要一起改（index.html、dashboard.html、privacy.html） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://nfgurpefaszqymudfiop.supabase.co; connect-src 'self' https://nfgurpefaszqymudfiop.supabase.co; frame-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script src="theme.js?v=273"></script>
+<script src="theme.js?v=274"></script>
 <title>Dashboard</title>
 <script src="config.js"></script>
-<script src="dash-head.js?v=273"></script>
+<script src="dash-head.js?v=274"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap">
@@ -257,7 +257,22 @@ body{background:#050b18}
 .app .untag-list table td{color:var(--fg)}
 .app .untag-list table th,.app .untag-list table td{text-align:left}
 .app .untag-list table th{color:var(--muted)}
-.app .untag-tip{margin:10px 0 0;color:var(--muted);font-size:13px}
+.app .ub-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.app .ub-q{flex:1;min-width:180px;box-sizing:border-box;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font:inherit;font-size:14px}
+.app .ub-all{padding:8px 14px;font-size:13px}
+.app .ub-all:disabled{opacity:.5;cursor:default}
+.app .ub-n{font-size:13px;font-weight:700;color:var(--fg)}
+.app th.ub-c,.app td.ub-c{width:34px;padding-right:0}
+.app .ub-ck{width:17px;height:17px;accent-color:var(--t-accent);cursor:pointer;vertical-align:middle}
+.app .ub-set:not(:empty){display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.app .ub-row{display:flex;gap:8px;align-items:center}
+.app .ub-l{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.app .ub-person{min-width:150px}
+.app .ub-apply[disabled]{opacity:.45;cursor:default;box-shadow:none}
+.ub-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;padding:12px 18px;border-radius:14px;background:#0f172a;color:#fff;font-size:14px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+.ub-toast[hidden]{display:none}
+.ub-undo{all:unset;cursor:pointer;color:#7dd3fc;font-weight:800}
+.ub-undo:focus-visible{outline:2px solid #7dd3fc;outline-offset:3px;border-radius:4px}
 .app .title{text-transform:uppercase;letter-spacing:.01em}
 .app .grid1{grid-template-columns:minmax(0,1fr)}
 .app th small{display:block;font-size:10px;letter-spacing:.04em;text-transform:none;font-weight:500;opacity:.75;margin-top:2px}
@@ -598,6 +613,6 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
   </div>
 </div></div>
 
-<script src="dashboard.js?v=273"></script>
+<script src="dashboard.js?v=274"></script>
 </body>
 </html>

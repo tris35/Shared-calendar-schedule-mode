@@ -278,6 +278,43 @@ export async function handleApi(req: Request): Promise<Response> {
           return Response.json(await db.getEvent(e.id));
         }
       }
+      // 一次帮很多活动选模板 / Legends 或 WM / 类型 / 负责人（Reports 里没勾选的列表）。回传原本的值，复原时送回来（restore）
+      if (seg[1] === "bulk-ticks" && method === "POST") {
+        mustEdit();
+        const b = await body();
+        const items = Array.isArray(b.items) ? b.items.slice(0, 1000) : [];
+        if (!items.length) throw new Error("请选择活动");
+        const restore = !!b.restore;
+        const pplIds = restore ? new Set((await db.listCalendarPeople(calId)).map((u: any) => u.id)) : null;
+        const before: any[] = [];
+        for (const it of items) {
+          const eid = Number(it?.id);
+          if (!Number.isInteger(eid)) throw new Error("无效的活动");
+          await needEvent(eid, true);
+        }
+        for (const it of items) {
+          const eid = Number(it.id);
+          const old: any = await db.getEvent(eid);
+          if (!old) continue;
+          before.push({ id: eid, template_id: old.template_id ?? null, brand: old.brand ?? null, soft: old.soft ?? null, sales_type: old.sales_type ?? null, person_id: old.person_id ?? null });
+          if (restore) {
+            // 复原：照原本的值写回去（原本可能就是不完整的，所以不检查）
+            const tid = it.template_id && templates.some((t: any) => t.id === it.template_id) ? String(it.template_id) : null;
+            await db.setEventExtra(eid, { template_id: tid, brand: dash.BRANDS.includes(it.brand) ? it.brand : null, soft: dash.SOFTS.includes(it.soft) ? it.soft : null, sales_type: dash.SALES_TYPES.includes(it.sales_type) ? it.sales_type : null, person_id: it.person_id && pplIds!.has(Number(it.person_id)) ? Number(it.person_id) : null });
+          } else {
+            const ticks = dash.resolveTicks(it, old, templates, true);
+            const person = await resolvePerson(it, old, ticks);
+            const owner = !old.created_by_id ? { created_by_id: me.id } : {};
+            await db.setEventExtra(eid, { ...ticks, ...person, ...owner });
+          }
+          sync(eid);
+        }
+        if (!restore) {
+          const tn = templates.find((t: any) => t.id === items[0].template_id)?.name || "";
+          await act("event_template", `${before.length} 个活动 → ${tn}`);
+        }
+        return Response.json({ before });
+      }
       if (seg[1]) await needEvent(id, method !== "GET"); // 只能看 / 改自己日历里的行程
       // 任务清单：打勾完成（只在 App 里）
       if (seg[2] === "done" && method === "POST") {
@@ -374,7 +411,8 @@ export async function handleApi(req: Request): Promise<Response> {
         // 固定数据（例如 2026 年 10、11 月）：只能在资料库改，App 里没有人能改；那几个月不算行程
         const fixed = ((fixedAll as any) || {})[String(calId)] || {};
         const live = rows.filter((x: any) => !fixed[String(x.date).slice(0, 7)]);
-        return Response.json({ ...dash.buildEvents(live, manual, templates), fixed, rates: dash.rateHistory(rates), admin: isAdmin(me), dataStart: dash.DASH_START });
+        const people = (await db.listCalendarPeople(calId)).map((u: any) => ({ id: u.id, name: u.name }));
+        return Response.json({ ...dash.buildEvents(live, manual, templates), fixed, rates: dash.rateHistory(rates), admin: isAdmin(me), canEdit: cur.role !== "viewer", templates, people, dataStart: dash.DASH_START });
       }
       // 管理员：把活动排除在分析之外 / 加回来（日历和 Google 日历都不变）
       if (seg[1] === "exclude" && method === "PUT") {
