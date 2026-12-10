@@ -8,19 +8,20 @@ function navTree() {
   const tree = [{ id: "calendar", icon: "calendar" }];
   if (isAdmin()) tree.push({ grp: "report", icon: "sales", kids: ["photo", "sales"] });
   tree.push({ grp: "team", icon: "people", kids: ["member", "label", "access"] });
-  tree.push({ grp: "settings", icon: "gear", kids: ["profile", "activity"] });
+  tree.push({ grp: "settings", icon: "gear", kids: ["profile", "general", "google", ...(isAdmin() ? ["storage", "backup"] : []), "activity"] });
   return tree;
 }
-// 可以打开的页面（profile 不是页面，是设置窗口）
+// Settings 里这几项不是页面，是打开设置窗口的某一块
+const SET_SECS = ["profile", "general", "google", "storage", "backup"];
 function navItems() {
-  return navTree().flatMap((x) => (x.kids ? x.kids : [x.id])).filter((id) => id !== "profile").map((id) => ({ id }));
+  return navTree().flatMap((x) => (x.kids ? x.kids : [x.id])).filter((id) => !SET_SECS.includes(id)).map((id) => ({ id }));
 }
 const PAGE_ALIAS = { people: "member" }; // 旧链接 #people 还能用
 const navOpen = new Set((() => { try { return JSON.parse(store.get("nav_open") || '["report"]'); } catch { return ["report"]; } })());
 const isPhoneNav = () => matchMedia("(max-width:860px)").matches;
 function navHtml() {
   const cur = (id) => (id === state.page ? 'aria-current="page"' : "");
-  const kid = (id, on) => `<button class="nav-btn nav-kid" ${id === "profile" ? "data-profile" : `data-nav="${id}"`} ${cur(id)} ${on ? "" : 'tabindex="-1"'}><span class="t">${t("nav_" + id)}</span></button>`;
+  const kid = (id, on) => `<button class="nav-btn nav-kid" ${SET_SECS.includes(id) ? `data-set="${id}"` : `data-nav="${id}"`} ${cur(id)} ${on ? "" : 'tabindex="-1"'}><span class="t">${t("nav_" + id)}</span></button>`;
   return navTree().map((x) => {
     if (!x.kids) return `<button class="nav-btn" data-nav="${x.id}" ${cur(x.id)}>${ICON[x.icon]}<span class="t">${t("nav_" + x.id)}</span><span class="s">${t("short_" + x.id)}</span>${x.id === "calendar" ? '<span class="count" id="untag-count" hidden></span>' : ""}</button>`;
     const on = navOpen.has(x.grp), here = x.kids.includes(state.page);
@@ -35,7 +36,7 @@ function openNavPop(grp) {
   if (pop && !pop.hidden && pop.dataset.grp === grp) return closeNavPop();
   if (!pop) { pop = document.createElement("div"); pop.id = "nav-pop"; pop.className = "nav-pop"; pop.setAttribute("role", "menu"); document.body.append(pop); }
   pop.dataset.grp = grp;
-  pop.innerHTML = `<div class="nav-pop-h">${t("nav_" + grp)}</div>${x.kids.map((k) => `<button class="nav-btn" role="menuitem" ${k === "profile" ? "data-profile" : `data-nav="${k}"`} ${k === state.page ? 'aria-current="page"' : ""}><span class="t">${t("nav_" + k)}</span></button>`).join("")}`;
+  pop.innerHTML = `<div class="nav-pop-h">${t("nav_" + grp)}</div>${x.kids.map((k) => `<button class="nav-btn" role="menuitem" ${SET_SECS.includes(k) ? `data-set="${k}"` : `data-nav="${k}"`} ${k === state.page ? 'aria-current="page"' : ""}><span class="t">${t("nav_" + k)}</span></button>`).join("")}`;
   pop.hidden = false; document.body.classList.add("nav-pop-on");
   $$("[data-grp]").forEach((b) => b.classList.toggle("popped", b.dataset.grp === grp));
   pop.querySelector("button")?.focus();
@@ -46,8 +47,8 @@ function closeNavPop() {
 }
 document.addEventListener("click", (e) => {
   const pop = $("#nav-pop"); if (!pop || pop.hidden) return;
-  const b = e.target.closest("#nav-pop [data-nav], #nav-pop [data-profile]");
-  if (b) { closeNavPop(); if (b.dataset.nav) go(b.dataset.nav); else { chime("gear"); openSettings(); } return; }
+  const b = e.target.closest("#nav-pop [data-nav], #nav-pop [data-set]");
+  if (b) { closeNavPop(); if (b.dataset.nav) go(b.dataset.nav); else { chime("gear"); openSettings(b.dataset.set); } return; }
   if (!e.target.closest("#nav-pop") && !e.target.closest("[data-grp]")) closeNavPop();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#nav-pop") && !$("#nav-pop").hidden) closeNavPop(); });
@@ -79,7 +80,7 @@ function renderApp() {
       $$(".nav-kid", sub).forEach((k) => (navOpen.has(id) ? k.removeAttribute("tabindex") : k.setAttribute("tabindex", "-1")));
       return;
     }
-    if (e.target.closest("[data-profile]")) { side.classList.remove("open"); chime("gear"); openSettings(); return; }
+    const sb = e.target.closest("[data-set]"); if (sb) { side.classList.remove("open"); chime("gear"); openSettings(sb.dataset.set); return; }
     const b = e.target.closest("[data-nav]"); if (b) { b.blur(); side.classList.remove("open"); go(b.dataset.nav); }
   });
   document.addEventListener("click", (e) => { const side = $(".side"); if (side?.classList.contains("open") && !e.target.closest(".side")) side.classList.remove("open"); });
@@ -114,7 +115,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=268"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=269"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);

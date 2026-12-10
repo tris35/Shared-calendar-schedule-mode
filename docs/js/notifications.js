@@ -34,7 +34,7 @@ function popNote(n) {
   el.onclick = async (e) => {
     const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]");
     if ((ok || no) && (await decide(rid, !!ok))) el.remove();
-    if (e.target.closest("[data-open]")) { el.remove(); openSettings(); }
+    if (e.target.closest("[data-open]")) { el.remove(); if (n.kind === "admin_request") go("access"); else openSettings({ sync_error: "google", storage: "storage", backup: "backup" }[n.kind] || "profile"); }
     if (e.target.closest("[data-x]")) el.remove();
   };
   $("#pops").append(el);

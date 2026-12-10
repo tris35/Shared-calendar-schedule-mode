@@ -14,9 +14,23 @@ async function renderPeople(sec = "member") {
       <div id="inv-new"></div>
       <h3 class="inv-h">${t("inv_waiting")}</h3><div class="list" id="inv-list"></div></div>`}
     ${state.config.calendarRole === "viewer" ? `<div class="card empty" data-part="access">${t("viewer")}</div>` : ""}
+    ${isAdmin() ? `<div class="card" data-part="access"><div class="card-head"><h2>${t("requests")}</h2></div><div class="list" id="req-list"></div></div>
+    <div class="card" data-part="access"><div class="card-head"><h2>${t("admins")}</h2></div><div class="list" id="adm-list"></div></div>` : ""}
     <div class="card" data-part="label"><div class="card-head"><h2>${t("labels")}</h2>${canEdit() ? `<button class="btn sm" id="lab-add">${ICON.plus}${t("new_label")}</button>` : ""}</div><div class="labels" id="lab-list"></div></div>
+    ${isAdmin() ? `<div class="card" data-part="label"><div class="card-head"><h2>${t("templates")}</h2></div>
+      <div class="tpl-row">${(state.config.templates || []).map((x) => `<input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}">`).join("")}</div>
+      <div class="row"><button class="btn sm" id="tpl-rename">${t("save")}</button></div></div>` : ""}
   </section>`;
   $$("[data-part]").forEach((c) => (c.hidden = c.dataset.part !== sec));
+  const page = $("#main .page");
+  if (isAdmin() && sec === "access") { drawRequests(page); drawAdmins(page); }
+  // 模板（选片 / 了解 / 普通）的名字：放在 Label 页
+  $("#tpl-rename")?.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/event-templates", { method: "PUT", body: { templates: $$("[data-tn]").map((i) => ({ id: i.dataset.tn, name: i.value })) } });
+      state.config.templates = r.templates; toast(t("saved")); chime("ok");
+    } catch (e) { fail(e); }
+  });
   $("#lab-add")?.addEventListener("click", () => openLabelDlg(() => drawLabels()));
   drawLabels();
   $("#people").innerHTML = Array.from({ length: 4 }, (_, i) => sk("sk-person", `animation-delay:${i * 0.08}s`)).join("");

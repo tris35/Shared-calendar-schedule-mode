@@ -3,16 +3,17 @@
 'use strict';
 
 // ================= ⚙️ 设置 =================
-async function openSettings() {
+// sec：打开哪一块（profile / general / google / storage / backup），其他块不显示
+async function openSettings(sec = "profile") {
   try { history.replaceState(null, "", "#" + state.page); } catch {}
   const me = state.me;
   const tzs = [...new Set([me.timezone || tz(), "Asia/Kuala_Lumpur", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Shanghai", "Asia/Jakarta", "Asia/Bangkok", "Asia/Tokyo", "Australia/Sydney", "Europe/London", "America/Los_Angeles", "America/New_York"])];
   const p = { emoji: me.emoji, color: me.color };
   const cal = state.cals.find((c) => String(c.id) === store.get("cal"));
   const html = `<div class="dlg">
-    <div class="dlg-head"><h2>${t("settings")}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-head"><h2>${t("nav_" + sec)}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
-      <div class="sec" id="s-prof"><h3>${t("profile")}</h3>
+      <div class="sec" id="s-prof" data-sec="profile">
         <div class="row" style="align-items:center"><span id="s-av">${avEdit(p.emoji, p.color, me.avatar, false)}</span>
           <div class="field" style="flex:1"><label for="s-name">${t("name")}</label><input class="input" id="s-name" maxlength="40" value="${esc(me.name)}"></div></div>
         <div class="av-panel" id="s-look" hidden>
@@ -24,29 +25,25 @@ async function openSettings() {
         <div class="field"><span class="lbl">${t("birthday")}${tip(t("ob_bd_note"))}</span><div class="bd-row">${bdSelects(me.birth_month || "", me.birth_day || "", "s")}</div></div>
         <div class="row"><button class="btn" id="s-save">${t("save")}</button></div>
       </div>
-      <div class="sec"><div class="row">
+      <div class="sec" data-sec="general"><div class="row">
         <div class="field"><label for="s-lang">${t("language")}</label><select class="input" id="s-lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === lang ? "selected" : ""}>${v}</option>`).join("")}</select></div>
         <div class="field"><span class="lbl">${t("appearance")}</span><div class="seg" role="group" id="s-theme">${["dark", "light"].map((k) => `<button type="button" data-theme-pick="${k}" aria-pressed="${(store.get("theme") === "dark" ? "dark" : "light") === k}">${t("theme_" + k)}</button>`).join("")}</div></div>
         <div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === (me.timezone || tz()) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div></div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
-      <div class="sec" id="s-google"><h3>${t("google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
+      <div class="sec" id="s-google" data-sec="google">${state.cals.length > 1 && cal ? `<h3><span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}${tip(t("g_per_cal"))}</h3>` : ""}<div id="g-box"></div></div>
       ${isAdmin() ? `
-      <div class="sec" id="s-req"><h3>${t("requests")}</h3><div class="list" id="req-list"></div></div>
-      <div class="sec"><h3>${t("admins")}</h3><div class="list" id="adm-list"></div></div>
-      <div class="sec"><h3>${t("storage")}</h3><div id="st-box">${sk("", "height:46px")}</div></div>
-      <div class="sec"><h3>${t("backup")}</h3><div class="sub" id="bk-info">${t("no_backup")}</div>
+      <div class="sec" data-sec="storage"><div id="st-box">${sk("", "height:46px")}</div></div>
+      <div class="sec" data-sec="backup"><div class="sub" id="bk-info">${t("no_backup")}</div>
         <div class="lbl" style="margin-top:6px">${t("now_data")}</div>
         <div class="row"><button class="btn sm" data-dl="csv">${t("dl_csv")}</button><button class="btn ghost sm" data-dl="json">${t("dl_json")}</button></div>
         <div id="bk-saved"></div><div class="sub" id="bk-photos"></div></div>
-      <div class="sec"><h3>${t("templates")}</h3>
-        <div class="tpl-row">${(state.config.templates || []).map((x) => `<input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}">`).join("")}</div>
-        <div class="row"><button class="btn sm" id="tpl-rename">${t("save")}</button></div></div>
 `
-      : `<div class="sec"><div id="apply-box"></div></div>`}
-      <div class="sec"><div class="row"><button class="btn ghost" id="s-logout">${t("logout")}</button></div></div>
+      : `<div class="sec" data-sec="profile"><div id="apply-box"></div></div>`}
+      <div class="sec" data-sec="profile"><div class="row"><button class="btn ghost" id="s-logout">${t("logout")}</button></div></div>
     </div></div>`;
   showDlg("#sheet", html, (d) => {
+    $$("[data-sec]", d).forEach((x) => (x.hidden = x.dataset.sec !== sec));
     d.addEventListener("click", (e) => {
       const x = e.target.closest("[data-emo],[data-col]"); if (!x || !d.querySelector("#s-prof").contains(x)) return;
       if (x.dataset.emo) p.emoji = x.dataset.emo; else p.color = x.dataset.col;
@@ -104,7 +101,7 @@ async function openSettings() {
     $("#s-lang", d).onchange = async (e) => {
       lang = e.target.value; store.set("lang", lang);
       try { await api("/api/auth/me", { method: "PATCH", body: { lang } }); } catch {}
-      d.close(); renderApp(); openSettings();
+      d.close(); renderApp(); openSettings("general");
     };
     $("#s-tz", d).onchange = async (e) => {
       try { state.me = { ...state.me, ...(await api("/api/auth/me", { method: "PATCH", body: { timezone: e.target.value } })) }; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
@@ -128,7 +125,7 @@ async function drawApply(d) {
   } catch (e) { box.textContent = e.message; }
 }
 function wireAdmin(d) {
-  drawRequests(d); drawAdmins(d); drawStorage(d);
+  drawStorage(d);
   api("/api/admin/backup/info").then((r) => {
     // 每周存下来的备份：每一份都可以下载（Excel / 完整）
     const pb = r.photoBackup, pbox = $("#bk-photos", d);
@@ -149,12 +146,6 @@ function wireAdmin(d) {
     b.disabled = false;
   });
   d.querySelectorAll("[data-dl]").forEach(wireDl);
-  $("#tpl-rename", d).onclick = async () => {
-    try {
-      const r = await api("/api/event-templates", { method: "PUT", body: { templates: $$("[data-tn]", d).map((i) => ({ id: i.dataset.tn, name: i.value })) } });
-      state.config.templates = r.templates; toast(t("saved")); chime("ok");
-    } catch (e) { fail(e); }
-  };
 }
 async function drawStorage(d) {
   const box = $("#st-box", d);
