@@ -87,7 +87,7 @@ const T = {
   trash: ["回收站", "Recycle bin"], restore: ["复原", "Restore"], restored: ["已复原", "Restored"], trash_empty: ["回收站是空的", "The recycle bin is empty"],
   days_left: ["{n} 天后永久删除", "Deleted for good in {n} days"], hours_left: ["{n} 小时后永久删除", "Deleted for good in {n} h"], deleted_by: ["{who} 删除", "Deleted by {who}"],
   a_event_restored: ["{who} 复原了「{t}」", "{who} restored “{t}”"], storage: ["照片空间", "Photo space"], photos_n: ["{n} 张照片", "{n} photos"], fixed: ["固定", "Fixed"], connected_as: ["已连接：{g}", "Connected: {g}"],
-  g_linked: ["已同步：<b>{g}</b>（由 {n} 连接）", "Synced with <b>{g}</b> (connected by {n})"],
+  g_linked: ["已同步：<b>{g}</b>", "Synced with <b>{g}</b>"],
   g_linked_other: ["这个日历已经和 Google 日历同步，你不用再连接。", "This calendar is already synced with Google Calendar. You don't need to connect."],
   g_not_linked: ["还没有连接 Google 日历", "Not linked to Google Calendar yet"],
   xfer_btn: ["交给别人", "Transfer to someone"], xfer_go: ["交出", "Transfer"],
