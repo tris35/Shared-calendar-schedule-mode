@@ -48,7 +48,7 @@ export async function signup(body: any) {
   const email = normalizeEmail(body.email);
   const name = String(body.name || "").trim().slice(0, 40);
   const password = String(body.password || "");
-  if (!EMAIL_RE.test(email)) throw new AuthError("请输入正确的 Gmail 地址", 400);
+  if (!EMAIL_RE.test(email)) throw new AuthError("请输入正确的 Email 地址", 400);
   if (!name) throw new AuthError("请输入你的名字", 400);
   if (!passwordOk(password)) throw new AuthError(PW_RULE, 400);
   if (await db.getUserByEmail(email)) throw new AuthError("这个 Gmail 已经注册过了，请直接登录", 400);
@@ -82,7 +82,7 @@ async function sendResetMail(to: string, code: string, lang: string) {
 /** 忘记密码第 1 步：寄验证码（不透露这个 Gmail 有没有注册） */
 export async function forgotPassword(body: any, lang: string) {
   const email = normalizeEmail(body.email);
-  if (!EMAIL_RE.test(email)) throw new AuthError("请输入正确的 Gmail 地址", 400);
+  if (!EMAIL_RE.test(email)) throw new AuthError("请输入正确的 Email 地址", 400);
   const old = await db.getReset(email);
   if (old && Number(old.age) < 20) throw new AuthError("请等 20 秒再要求新的验证码", 429);
   const user = await db.getUserByEmail(email);

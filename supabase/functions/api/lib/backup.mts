@@ -84,7 +84,7 @@ export async function sendBackup() {
     `events.csv：每个活动一行，可以用 Excel 打开。\nbackup.json：网站全部资料，需要复原时交给负责维护的人。\n照片档案本身留在 Supabase，没有放进这封信。\n\n请把这封信保存好（例如放进公司的 Google Drive）。`;
   try {
     await t.sendMail({
-      from: `"The Legend Calendar" <${gUser}>`, to: tops.map((u: any) => u.email).join(", "),
+      from: `"The Legend Wedding" <${gUser}>`, to: tops.map((u: any) => u.email).join(", "),
       subject: `The Legend 网站备份 ${b.stamp}`, text,
       attachments: [{ filename: `the-legend-events-${b.stamp}.csv`, content: b.csv }, { filename: `the-legend-backup-${b.stamp}.json`, content: b.json }],
     });

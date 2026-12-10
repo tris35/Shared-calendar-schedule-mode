@@ -20,10 +20,10 @@ const DASH_START = "2026-12-01"; // 10、11 月是固定数据，从 12 月开�
 // ---------------- 语言 ----------------
 const LANGS = { zh: "中文", en: "English" };
 const T = {
-  login: ["登录", "Log in"], signup: ["注册", "Sign up"], email: ["Gmail", "Gmail"], password: ["密码", "Password"],
+  login: ["登录", "Log in"], signup: ["注册", "Sign up"], email: ["Email", "Email"], password: ["密码", "Password"],
   forgot: ["忘记密码？", "Forgot password?"], have_acct: ["已有帐号？登录", "Have an account? Log in"], no_acct: ["还没有帐号？注册", "No account? Sign up"],
-  pw_rule: ["密码至少 6 个字，并包含 1 个特殊符号", "At least 6 characters with 1 symbol"], bad_email: ["请输入正确的 Gmail 地址", "Enter a valid Gmail address"],
-  send_code: ["寄验证码", "Send code"], code: ["验证码", "Code"], new_pw: ["新密码", "New password"], reset: ["重设密码", "Reset password"], back: ["返回", "Back"], back_login: ["返回登录", "Back to Log In"], cf_cancel_signup: ["取消注册？", "Cancel sign-up?"], cf_cancel_signup_t: ["这个 Gmail 和密码不会被注册，以后可以重新注册。", "This Gmail and password won't be registered. You can sign up again later."],
+  pw_rule: ["密码至少 6 个字，并包含 1 个特殊符号", "At least 6 characters with 1 symbol"], bad_email: ["请输入正确的 Email 地址", "Enter a valid email address"],
+  send_code: ["寄验证码", "Send code"], code: ["验证码", "Code"], new_pw: ["新密码", "New password"], reset: ["重设密码", "Reset password"], back: ["返回", "Back"], back_login: ["返回登录", "Back to Log In"], cf_cancel_signup: ["取消注册？", "Cancel sign-up?"], cf_cancel_signup_t: ["这个 Email 和密码不会被注册，以后可以重新注册。", "This email and password won't be registered. You can sign up again later."],
   code_sent: ["验证码已寄出", "Code sent"],
   ob_look: ["选择你的头像", "Choose your avatar"], ob_look_t: ["点头像上的 ✏️ 上传照片，或选 Emoji 和颜色", "Tap ✏️ on the picture to upload a photo, or pick an emoji and colour"],
   upload_photo: ["上传照片", "Upload Photo"], edit_photo: ["编辑头像", "Edit avatar"], profile_pic: ["头像照片", "Profile photo"], bg_colour: ["背景颜色", "Background colour"], change_photo: ["换照片", "Change Photo"], remove_photo: ["移除照片", "Remove Photo"],
@@ -50,7 +50,7 @@ const T = {
   cf_comment: ["确定要删除这则留言吗？", "Delete this comment?"], cf_photo: ["确定要删除这张照片吗？", "Delete this photo?"], cf_cant_undo: ["删除后不能复原。", "This can't be undone."],
   cf_person: ["确定要把 {n} 移出日历吗？", "Remove {n} from the calendar?"], cf_person_t: ["他就不能再看或编辑这个日历。", "They will no longer see or edit this calendar."],
   cf_label: ["确定要删除标签「{n}」吗？", "Delete the label \"{n}\"?"], cf_label_t: ["用这个标签的活动会变成没有标签（活动不会被删除）。", "Events with this label lose the label (the events are not deleted)."],
-  cf_logout: ["确定要登出吗？", "Log out?"], cf_logout_t: ["下次要再输入 Gmail 和密码登录。", "You will need your Gmail and password to log in again."],
+  cf_logout: ["确定要登出吗？", "Log out?"], cf_logout_t: ["下次要再输入 Email 和密码登录。", "You will need your email and password to log in again."],
   cf_invite: ["确定要停用邀请连结吗？", "Turn off the invite links?"], cf_invite_t: ["已经发出去的连结就不能再用来加入。", "Links already shared can no longer be used to join."], cf_invite_ok: ["停用", "Turn off"],
   cf_admin: ["确定要移除 {n} 的管理员权限吗？", "Remove {n} as admin?"], cf_admin_t: ["他会变成一般成员。", "They become a normal member."],
   cf_google: ["确定要中断 Google 日历连接吗？", "Disconnect Google Calendar?"], cf_google_t: ["App 和 Google 日历不会再同步（Google 上的活动不会被删除）。", "The app and Google Calendar stop syncing (nothing in Google is deleted)."], cf_google_ok: ["中断", "Disconnect"],
@@ -74,7 +74,7 @@ const T = {
   my_cals: ["我的日历", "My Calendars"], new_cal: ["新建日历", "New Calendar"], create_cal: ["建立日历", "Create Calendar"], cal_name_def: ["{n} 私人", "{n} Personal"],
   cal_made: ["已建立「{n}」", "Created \u201c{n}\u201d"], g_per_cal: ["每个日历可以连自己的 Gmail。一个日历的活动只会同步到它自己连的 Gmail，不会和别的日历混在一起。", "Each calendar can link its own Gmail. A calendar's events only sync to that Gmail, so calendars never mix."],
   joined_on: ["{d} 加入", "Joined {d}"], role_owner: ["创建者", "Creator"], invite: ["邀请", "Invite"], inv_make: ["产生邀请连结", "Create Invite Link"],
-  inv_tip: ["连结只给你填的 Gmail 用，别的 Gmail 打不开。用过一次或 3 天后失效。", "The link only works for the Gmail you enter. It stops working after it's used once or after 3 days."],
+  inv_tip: ["连结只给你填的 Email 用，别的 Email 打不开。用过一次或 3 天后失效。", "The link only works for the email you enter. It stops working after it's used once or after 3 days."],
   inv_waiting: ["等待加入", "Waiting To Join"], not_joined: ["还没加入", "Not joined yet"], copy_link: ["复制连结", "Copy Link"], inv_cancel: ["取消邀请", "Cancel Invite"],
   inv_none: ["没有等待加入的人", "Nobody is waiting to join"], inv_days: ["{n} 天后失效", "Expires in {n} days"], inv_hours: ["{n} 小时后失效", "Expires in {n} hours"],
   note_transfer: ["日历交接", "Calendar handed over"], cf_inv_cancel: ["取消这个邀请？", "Cancel this invite?"], clear_search: ["清除搜索", "Clear Search"], cv_year: ["年", "Year"], cv_month: ["月", "Month"], same_time: ["同一时间有 {n} 个活动", "{n} events at the same time"], act_in_trash: ["在回收站", "In Recycle Bin"], act_trash_t: ["这个活动已删除，可以在回收站找回", "This event was deleted. You can restore it from the Recycle Bin."], more: ["更多", "More"],
@@ -1672,7 +1672,7 @@ async function renderPeople() {
   $("#main").innerHTML = topBar(t("nav_people")) + `<section class="page">
     <div class="card"><div class="card-head"><h2>${t("members")} <span class="muted-n" id="mem-n"></span></h2></div><div class="people mem-list" id="people"></div></div>
     ${state.config.calendarRole === "viewer" ? "" : `<div class="card" id="inv-card"><div class="card-head"><h2>${t("invite")}${tip(t("inv_tip"))}</h2></div>
-      <div class="field"><label for="inv-mail">Gmail</label><input class="input" id="inv-mail" type="email" placeholder="name@gmail.com" autocomplete="off"></div>
+      <div class="field"><label for="inv-mail">${t("email")}</label><input class="input" id="inv-mail" type="email" placeholder="name@example.com" autocomplete="off"></div>
       <div class="row"><div class="seg" role="group" id="inv-role">${["editor", "viewer"].map((k, n) => `<button type="button" data-ir="${k}" aria-pressed="${!n}">${t(k)}</button>`).join("")}</div>
         <button class="btn" id="inv-make">${t("inv_make")}</button></div>
       <div id="inv-new"></div>
@@ -1752,7 +1752,7 @@ async function renderActivity() {
     const open = a.event_id && a.ev_exists;
     const day = a.ev_start ? `<div class="sub act-day">📅 ${esc(fmtDay(ymdIn(a.ev_start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${a.ev_all_day ? "" : " · " + esc(fmtTime(a.ev_start))}${a.ev_deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div>` : "";
     return `<div class="item rise${open ? " act-open" : ""}" style="--i:${i}" ${open ? `role="button" tabindex="0" data-ev="${a.event_id}" ${a.ev_deleted ? 'data-gone="1"' : ""}` : ""}>${avatar(a.emoji, a.color, "sm", a.avatar)}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when">${esc(ago(a.created_at))}</span>${open && !a.ev_deleted ? `<span class="act-go" aria-hidden="true">›</span>` : ""}</div>`;
+        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when" data-t="${esc(a.created_at)}">${esc(ago(a.created_at))}</span>${open && !a.ev_deleted ? `<span class="act-go" aria-hidden="true">›</span>` : ""}</div>`;
   };
   const load = async (before) => {
     try {
@@ -1772,7 +1772,8 @@ async function renderActivity() {
     chime("ok"); openDetail(Number(r.dataset.ev));
   };
   $("#acts").addEventListener("click", (e) => { if (e.target.closest("[data-empty-new]")) return openForm(null, ymdIn(Date.now())); go(e); });
-  $("#acts").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
+  // 只拦住「动态那一行」的 Enter / 空格；空状态里的「新增活动」按钮要照常能用键盘按
+  $("#acts").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-ev]")) { e.preventDefault(); go(e); } });
   load();
 }
 
@@ -2086,7 +2087,7 @@ function popNote(n) {
 function openBell() {
   const items = state.notes.items;
   showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("notifications")}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
-    <div class="dlg-body"><div class="bell-list">${items.length ? items.map((n) => `<div class="bell-item ${n.read_at ? "" : "unread"}">${NOTE_ICON[n.kind] || "🔔"} ${esc(n.body)}<span class="act-when">${esc(ago(n.created_at))}</span>
+    <div class="dlg-body"><div class="bell-list">${items.length ? items.map((n) => `<div class="bell-item ${n.read_at ? "" : "unread"}">${NOTE_ICON[n.kind] || "🔔"} ${esc(n.body)}<span class="act-when" data-t="${esc(n.created_at)}">${esc(ago(n.created_at))}</span>
       ${!n.read_at && reqIdOf(n) && isTop() ? `<div class="pop-acts"><button class="btn sm" data-ok="${reqIdOf(n)}">${t("approve")}</button><button class="btn danger sm" data-no="${reqIdOf(n)}">${t("reject")}</button></div>` : ""}</div>`).join("") : `<p class="empty">${t("no_notes")}</p>`}</div></div></div>`,
   (d) => { d.querySelector(".bell-list").onclick = async (e) => {
     const b = e.target.closest("[data-ok],[data-no]"); if (!b) return;
@@ -2105,8 +2106,10 @@ function startLoops() {
     try { const r = await api("/api/google/pull", { method: "POST", body: {} }); if (r.created || r.updated || r.deleted) refreshCalendar(); } catch {}
   };
   pollNotes(); pull();
-  loops.push(setInterval(pollNotes, 30000), setInterval(pull, 60000));
+  loops.push(setInterval(pollNotes, 30000), setInterval(pull, 60000), setInterval(refreshAgo, 60000));
 }
+// 「几分钟前」每分钟更新一次（最新动态、通知铃铛）
+function refreshAgo() { document.querySelectorAll(".act-when[data-t]").forEach((el) => { el.textContent = ago(el.dataset.t); }); }
 function stopLoops() { loops.forEach(clearInterval); loops = []; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && state.me && loops.length) pollNotes(); });
 

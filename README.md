@@ -1,4 +1,4 @@
-# 📅 The Legend Calendar — Schedule Mode
+# 📅 The Legend Wedding — Schedule Mode
 
 A shared calendar and studio dashboard for **The Legend Wedding** and **WM**: one place for the team's bookings, photo-selection and sales numbers, rates, labels and activity. Two-way Google Calendar sync, invite links, and it installs on a phone like an app (PWA). English · 中文.
 
