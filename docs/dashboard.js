@@ -123,7 +123,12 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     try {
       const d = await server('/api/dashboard');
       isAdmin = !!d.admin;
-      document.querySelectorAll('#nav-rates, .nav-label-2').forEach((x) => { x.hidden = !isAdmin; });
+      document.querySelectorAll('#nav-rates').forEach((x) => { x.hidden = true; }); // Rate 改在 Analysis 的 Rate 卡里
+      document.querySelectorAll('.nav-label-2').forEach((x) => { x.hidden = !isAdmin; });
+      document.querySelectorAll('[data-rate-card]').forEach((c) => {
+        if (isAdmin) { c.dataset.rateOpen = c.dataset.rateCard; c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-label', 'Rate In Use · 改 Rate'); }
+        else { delete c.dataset.rateOpen; c.removeAttribute('tabindex'); c.removeAttribute('role'); c.removeAttribute('aria-label'); }
+      });
       if (!isAdmin) { for (let i = TOUR.length - 1; i >= 0; i--) if (TOUR[i].page === 'rates' || TOUR[i].admin) TOUR.splice(i, 1); if (state.page === 'rates') state.page = 'photo'; }
       api.setData({ events: d.events || [], rates: d.rates || {}, fixed: d.fixed || {}, sample: false });
     } catch (e) { showLoadError('Dashboard 读取失败：' + e.message); }
@@ -386,11 +391,11 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   function rateKpi(cat, c) {
     const used = new Map();
     Object.values(c.per).forEach((v) => (v.counts || new Map()).forEach((n, r) => used.set(r, (used.get(r) || 0) + n)));
-    if (isYear()) return used.size === 1 ? [money([...used.keys()][0]), '全年 Rate 相同'] : used.size ? ['按日期', '每个活动用当天有效的 Rate'] : ['未设定', '请到 Rates 设置'];
+    if (isYear()) return used.size === 1 ? [money([...used.keys()][0]), '全年 Rate 相同'] : used.size ? ['按日期', '每个活动用当天有效的 Rate'] : ['未设定', (isAdmin ? '点这张卡设定' : '—')];
     const m = state.month, show = (rs) => (rs.length ? rs.map((x) => money(x.rate)).join(' → ') : '—');
     if (state.brand !== 'all') {
       const rs = ratesInMonth(m, state.brand, cat);
-      if (!rs.length) return ['未设定', '请到 Rates 设置'];
+      if (!rs.length) return ['未设定', (isAdmin ? '点这张卡设定' : '—')];
       if (rs.length === 1) return [money(rs[0].rate), `${fmtDate(rs[0].from)} 起生效`];
       return [show(rs), rs.slice(1).map((x) => `${fmtDate(x.from)} 起改为 ${money(x.rate)}`).join('；')];
     }
@@ -754,7 +759,8 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     document.querySelectorAll('.tip-bub').forEach((x) => { if (!b || x !== b.nextElementSibling) { x.hidden = true; x.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
     if (b) { const x = b.nextElementSibling; x.hidden = !x.hidden; b.setAttribute('aria-expanded', String(!x.hidden)); }
     // 缺 Rate：去 Rates 页（网站里叫外面的 App 换页）
-    if (e.target.closest('[data-go-rates]')) { if (EMBED) { try { window.parent.appGo?.('rates'); } catch {} } else go('rates'); }
+    if (e.target.closest('[data-go-rates]')) openRateDlg(state.page === 'sales' ? 'sales' : 'photo');
+    const rc = e.target.closest('[data-rate-open]'); if (rc) openRateDlg(rc.dataset.rateOpen);
   });
   const START_PAGE = new URLSearchParams(location.search).get('page') || 'photo';
   const TOUR = ALL_TOUR.filter((s) => !s.page || !EMBED || s.page === START_PAGE);
@@ -879,6 +885,60 @@ const SAMPLE = { sample: false, events: [], rates: {} };
       const rate = Math.round(v * 100) / 100, inList = RATE_LIST[cat].includes(rate);
       ui.edit = null; saveRate(b, cat, from, inList ? rate : null, inList ? null : rate);
     }
+  });
+  /* ---------- 改 Rate 的弹层：选「从哪个月开始」，每个品牌一个数字；保存后关闭，所有数字跟着更新 ---------- */
+  const rtm = { cat: 'photo', back: null };
+  function rtmMonths() {
+    const out = [], last = new Date(); last.setMonth(last.getMonth() + 12);
+    const end = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}`;
+    for (let y = Number(DATA_START.slice(0, 4)), m = Number(DATA_START.slice(5, 7)); ; ) {
+      const k = `${y}-${String(m).padStart(2, '0')}`; out.push(k); if (k >= end) break;
+      if (++m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+  function rtmDraw(month) {
+    const cat = rtm.cat, from = month + '-01', bs = state.brand === 'all' ? BRANDS : [state.brand];
+    const nowAt = (b) => rateAt(from, b, cat);
+    $('rtm-title').textContent = (cat === 'photo' ? 'Photo Selection' : 'Sales') + ' Rate';
+    $('rtm-body').innerHTML = `<label class="rtm-f">从哪个月开始<select id="rtm-month">${rtmMonths().map((m) => `<option value="${m}"${m === month ? ' selected' : ''}>${monthLabel(m)}</option>`).join('')}</select></label>
+      ${bs.map((b) => { const v = nowAt(b); return `<label class="rtm-row"><b>${b === 'Legends' ? 'The Legend Wedding' : 'WM'}</b><small>${v == null ? '未设定' : '现在 RM ' + esc(money(v))}</small><input type="number" min="0.01" step="0.01" inputmode="decimal" list="dl-${cat}" data-rtm-b="${b}" value="${v == null ? '' : v}" placeholder="RM"></label>`; }).join('')}
+      <p class="rf-msg" hidden></p>
+      <div class="rc-btns"><button type="button" class="ghost-btn" data-rtm-close>取消</button><button type="button" class="save-btn" data-rtm-save>保存</button></div>`;
+  }
+  function openRateDlg(cat) {
+    if (!isAdmin) return;
+    rtm.cat = cat; rtm.back = document.activeElement;
+    ['photo', 'sales'].forEach((c) => { $('dl-' + c).innerHTML = RATE_LIST[c].map((v) => `<option value="${v}">`).join(''); });
+    rtmDraw(isYear() || !state.month ? curMonth() : state.month);
+    $('rtm').hidden = false; sfx.tick();
+    $('rtm-body').querySelector('input')?.focus();
+  }
+  function closeRateDlg() { $('rtm').hidden = true; try { rtm.back?.focus(); } catch {} }
+  $('rtm').addEventListener('click', async (e) => {
+    if (e.target === $('rtm') || e.target.closest('[data-rtm-close]')) return closeRateDlg();
+    if (!e.target.closest('[data-rtm-save]')) return;
+    const month = $('rtm-month').value, from = month + '-01', msg = $('rtm-body').querySelector('.rf-msg');
+    const jobs = [];
+    for (const inp of $('rtm-body').querySelectorAll('[data-rtm-b]')) {
+      if (inp.value.trim() === '') continue;
+      const v = Number(inp.value), b = inp.dataset.rtmB;
+      if (!(v > 0)) { sfx.blip(); msg.hidden = false; msg.textContent = '请输入大过 0 的 Rate。'; inp.focus(); return; }
+      const rate = Math.round(v * 100) / 100;
+      if (rate === rateAt(from, b, rtm.cat)) continue; // 没改
+      const inList = RATE_LIST[rtm.cat].includes(rate);
+      jobs.push([b, rate, inList]);
+    }
+    if (!jobs.length) return closeRateDlg();
+    e.target.closest('[data-rtm-save]').disabled = true;
+    for (const [b, rate, inList] of jobs) await saveRate(b, rtm.cat, from, inList ? rate : null, inList ? null : rate);
+    closeRateDlg();
+  });
+  $('rtm').addEventListener('change', (e) => { if (e.target.id === 'rtm-month') rtmDraw(e.target.value); });
+  document.addEventListener('keydown', (e) => {
+    if (!$('rtm').hidden && e.key === 'Escape') { closeRateDlg(); return; }
+    const c = e.target.closest?.('[data-rate-open]');
+    if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRateDlg(c.dataset.rateOpen); }
   });
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 120); });
 

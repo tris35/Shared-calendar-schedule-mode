@@ -8,7 +8,7 @@ function navTree() {
   const tree = [{ id: "calendar", icon: "calendar" }];
   if (isAdmin()) tree.push({ grp: "report", icon: "sales", kids: ["photo", "sales"] });
   tree.push({ grp: "team", icon: "people", kids: ["member", "label", "access"] });
-  tree.push({ grp: "settings", icon: "gear", kids: ["profile", ...(isAdmin() ? ["rates"] : []), "activity"] });
+  tree.push({ grp: "settings", icon: "gear", kids: ["profile", "activity"] });
   return tree;
 }
 // 可以打开的页面（profile 不是页面，是设置窗口）
