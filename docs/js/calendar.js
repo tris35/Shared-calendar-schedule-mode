@@ -19,7 +19,7 @@ async function renderCalendar() {
         <div class="cal-month" id="cal-month" title="${t("today")}">${esc(monthName)}</div>
         <button class="icon-btn" id="next" aria-label="›">${ICON.right}</button>
         <button class="btn ghost sm" id="today">${t("today")}</button>
-        <div class="seg view-seg" role="group" aria-label="${t("view")}">${["year", "month"].map((k) => `<button type="button" data-cv="${k}" aria-pressed="${state.calView === k}">${t("cv_" + k)}</button>`).join("")}</div>
+        ${viewCapsule()}
       </div>
       ${yearView ? `<div class="year-grid" id="year"></div>` : `<div class="cal-grid" id="grid"></div>
       <div class="card"><div class="card-head"><h2 id="day-title"></h2></div><div class="day-list" id="day-list"></div></div>`}
@@ -27,7 +27,7 @@ async function renderCalendar() {
   $("#prev").onclick = () => (yearView ? moveYear(-1) : moveMonth(-1));
   $("#next").onclick = () => (yearView ? moveYear(1) : moveMonth(1));
   $("#today").onclick = () => { state.cursor = ymdIn(Date.now()).slice(0, 7); state.sel = ymdIn(Date.now()); renderCalendar(); };
-  $(".view-seg").onclick = (e) => { const b = e.target.closest("[data-cv]"); if (!b || b.dataset.cv === state.calView) return; chime("ok"); state.calView = b.dataset.cv; renderCalendar(); };
+  wireViewCapsule();
   // 左右滑：月 → 上 / 下个月；年 → 上 / 下一年
   const area = $(yearView ? "#year" : "#grid");
   let sx = 0, sy = 0;
@@ -171,3 +171,41 @@ function drawGrid() {
   };
   drawDay(map);
 }
+
+// ---------------- 年 / 月：玻璃胶囊（点开像水滴分成两颗，选好后融回一颗） ----------------
+const CAL_VIEWS = ["year", "month"];
+function viewCapsule() {
+  return `<div class="vcap view-seg" role="group" aria-label="${t("view")}">
+    <div class="vcap-blobs" aria-hidden="true">${CAL_VIEWS.map((k) => `<span class="vcap-blob${k === state.calView ? " on" : ""}" data-vb="${k}"></span>`).join("")}</div>
+    <div class="vcap-labs">${CAL_VIEWS.map((k) => `<button type="button" class="vcap-lab${k === state.calView ? " on cur" : ""}" data-cv="${k}" aria-pressed="${k === state.calView}" aria-expanded="false" ${k === state.calView ? "" : 'tabindex="-1"'}>${t("cv_" + k)}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`).join("")}</div></div>`;
+}
+function wireViewCapsule() {
+  const cap = $(".vcap"); if (!cap) return;
+  const step = () => { const cs = getComputedStyle(cap); return parseFloat(cs.getPropertyValue("--bw")) + parseFloat(cs.getPropertyValue("--gap")); };
+  const place = (open, pick = state.calView) => {
+    cap.classList.toggle("open", open);
+    CAL_VIEWS.forEach((k, i) => {
+      // 收起：全部在同一个位置（看起来是一颗）；打开：从左到右分开
+      const x = open ? (i - (CAL_VIEWS.length - 1)) * step() : 0;
+      const lab = $(`[data-cv="${k}"]`, cap), blob = $(`[data-vb="${k}"]`, cap);
+      [lab, blob].forEach((el) => el.style.setProperty("--x", x + "px"));
+      const on = k === pick;
+      lab.classList.toggle("on", on); lab.classList.toggle("cur", on); blob.classList.toggle("on", on);
+      lab.setAttribute("aria-expanded", String(open));
+      if (open || on) lab.removeAttribute("tabindex"); else lab.tabIndex = -1;
+      blob.style.setProperty("--s", open || on ? 1 : 0.7); // 没选的那颗缩小、融回去
+    });
+  };
+  cap.onclick = (e) => {
+    const b = e.target.closest("[data-cv]"); if (!b) return;
+    if (!cap.classList.contains("open")) { chime("ok"); place(true); return; }
+    const v = b.dataset.cv; place(false, v);
+    if (v === state.calView) return;
+    chime("ok");
+    // 等融回去的动画跑一下再换画面
+    setTimeout(() => { state.calView = v; renderCalendar(); $(`.vcap [data-cv="${v}"]`)?.focus(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 380);
+  };
+  cap.onkeydown = (e) => { if (e.key === "Escape" && cap.classList.contains("open")) { e.stopPropagation(); place(false); $(`[data-cv="${state.calView}"]`, cap).focus(); } };
+  place(false);
+}
+document.addEventListener("click", (e) => { const cap = $(".vcap.open"); if (cap && !cap.contains(e.target)) { cap.classList.remove("open"); wireViewCapsule(); } });
