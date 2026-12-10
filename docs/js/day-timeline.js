@@ -1,0 +1,134 @@
+// day-timeline.js — 一天的时间轴 · Day timeline
+// 网站的程式按 index.html 里的顺序载入，大家共用同一个范围（不是 ES module）。
+'use strict';
+
+// ---------------- 一天的时间轴（按日期打开） ----------------
+const PHONE = () => window.matchMedia("(max-width:860px)").matches;
+let HOUR_PX = 56; // 手机：每小时高一点，字比较放得下
+function dayParts(e, ymd) {
+  const s = Date.parse(e.start), end = e.end ? Date.parse(e.end) : s + 3600000;
+  const s0 = Date.parse(wallToIso(ymd)), e0 = Date.parse(wallToIso(addDays(ymd, 1)));
+  const a = Math.max(s, s0), b = Math.min(Math.max(end, s + 30 * 60000), e0);
+  return { top: ((a - s0) / 60000) * (HOUR_PX / 60), h: Math.max(26, ((b - a) / 60000) * (HOUR_PX / 60)), a, b };
+}
+function layoutDay(list, ymd) {
+  const items = list.map((e) => ({ e, ...dayParts(e, ymd) })).sort((x, y) => x.a - y.a || y.b - x.b);
+  let group = [], groupEnd = -1;
+  const flush = () => { const n = Math.max(...group.map((g) => g.lane)) + 1; group.forEach((g) => (g.cols = n)); group = []; };
+  for (const it of items) {
+    if (group.length && it.a >= groupEnd) flush();
+    const used = new Set(group.filter((g) => g.b > it.a).map((g) => g.lane));
+    let lane = 0; while (used.has(lane)) lane++;
+    it.lane = lane; group.push(it); groupEnd = Math.max(groupEnd, it.b);
+  }
+  if (group.length) flush();
+  // 同一时间太多：最多并排 MAX 个（手机 3、电脑 5），其余收进「+N」
+  const MAX = PHONE() ? 3 : 5;
+  let gid = 0, prevEnd = -1;
+  for (const it of items) { if (it.a >= prevEnd) gid++; it.gid = gid; prevEnd = Math.max(prevEnd, it.b); }
+  for (const it of items) if (it.cols > MAX) { it.hidden = it.lane >= MAX - 1; it.cols = MAX; }
+  return items;
+}
+// 一天的时间表：换到前一天 / 下一天（换月份时先读那个月的活动）
+async function stepDay(ymd, n) {
+  const nd = addDays(ymd, n);
+  state.sel = nd;
+  if (state.calView === "year") { if (nd.slice(0, 4) !== state.cursor.slice(0, 4)) { state.cursor = nd.slice(0, 7); await renderCalendar(); } }
+  else if (nd.slice(0, 7) !== state.cursor) { state.cursor = nd.slice(0, 7); await renderCalendar(); } else drawGrid();
+  openDay(nd, n);
+}
+// 同一时间的全部活动；打开一个再关掉 → 回到这个清单（同一个捲动位置）
+function sameList(all, scroll = 0) {
+  dlgBack = null;
+  showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("same_time", { n: all.length })}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body"><div class="list" id="same-list">${all.map((x) => evRow(x)).join("")}</div></div></div>`, (d2) => {
+    if (scroll) $(".dlg-body", d2).scrollTop = scroll;
+    $("#same-list", d2).onclick = (ev2) => {
+      const r = ev2.target.closest("[data-ev]"); if (!r) return;
+      const sc = $(".dlg-body", d2).scrollTop;
+      dlgBack = () => sameList(all, sc);
+      openDetail(Number(r.dataset.ev));
+    };
+  });
+}
+function openDay(ymd, dir = 0) {
+  HOUR_PX = PHONE() ? 64 : 56;
+  const list = (byDay().get(ymd) || []);
+  const allDay = list.filter((e) => e.all_day), timed = list.filter((e) => !e.all_day);
+  const d0 = new Date(ymd + "T12:00:00Z");
+  const wk = d0.toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }).toUpperCase();
+  const my = d0.toLocaleDateString(loc(), { month: "long", year: "numeric", timeZone: "UTC" });
+  const hourLbl = (h) => new Date(Date.UTC(2024, 0, 1, h)).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { hour: "numeric", hour12: true, timeZone: "UTC" });
+  const laid = layoutDay(timed, ymd);
+  const more = new Map(); for (const it of laid) if (it.hidden) { if (!more.has(it.gid)) more.set(it.gid, []); more.get(it.gid).push(it); }
+  const moreBtns = [...more.values()].map((hid) => { const top = Math.min(...hid.map((x) => x.top)), bot = Math.max(...hid.map((x) => x.top + x.h)), c = hid[0].cols;
+    return `<button class="tl-ev tl-more" data-more="${hid.map((x) => x.e.id).join(",")}" data-gid="${hid[0].gid}" style="top:${top}px;height:${bot - top}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${c - 1} / ${c});width:calc((100% - var(--gut) - 8px) / ${c} - 3px)">+${hid.length}</button>`; }).join("");
+  const blocks = laid.filter((it) => !it.hidden).map((it, i) => `<button class="tl-ev rise" data-ev="${it.e.id}" style="--i:${i};--c:${esc(evColor(it.e))};--ink:${inkOf(evColor(it.e))};top:${it.top}px;height:${it.h}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${it.lane} / ${it.cols});width:calc((100% - var(--gut) - 8px) / ${it.cols} - 3px)">
+      <b>${esc(it.e.title)}</b><span>${esc(fmtTime(it.e.start))}${it.e.end ? " – " + esc(fmtTime(it.e.end)) : ""}</span></button>`).join("");
+  const isToday = ymd === ymdIn(Date.now());
+  const nowTop = isToday ? ((Date.now() - Date.parse(wallToIso(ymd))) / 60000) * (HOUR_PX / 60) : -1;
+  const d = showDlg("#dlg-day", `<div class="dlg day-dlg">
+    <div class="day-head"><div class="day-date"><span>${esc(wk)}</span><b class="${isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(my)}</div>
+      <button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button>
+      <button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    ${canEdit() ? `<button class="day-new" id="day-new" aria-label="${t("new_event")}">${ICON.plus}<span class="t">${t("new_event")}</span></button>` : ""}
+    ${allDay.length ? `<div class="day-allday"><span class="lbl">${t("all_day_short")}</span>${allDay.map((e) => `<button class="chip" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}"><b class="raw">${esc(e.title)}</b></button>`).join("")}</div>` : ""}
+    <div class="day-scroll" id="day-scroll"><div class="tl" style="height:${24 * HOUR_PX}px">
+      ${Array.from({ length: 24 }, (_, h) => `<div class="tl-hour" data-hour="${h}" style="top:${h * HOUR_PX}px;height:${HOUR_PX}px"><span>${h ? esc(hourLbl(h)) : ""}</span></div>`).join("")}
+      ${nowTop >= 0 ? `<div class="tl-now" style="top:${nowTop}px"></div>` : ""}
+      ${blocks}${moreBtns}
+    </div></div></div>`, (dd) => {
+      const box = dd.querySelector(".day-dlg");
+      if (dir) box.classList.add(dir > 0 ? "slide-next" : "slide-prev");
+      // 左右滑动 → 下一天 / 前一天
+      let sx = 0, sy = 0;
+      box.addEventListener("touchstart", (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
+      box.addEventListener("touchend", (e) => {
+        const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stepDay(ymd, dx < 0 ? 1 : -1);
+      }, { passive: true });
+      box.onclick = (e) => {
+        const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
+        const mo = e.target.closest("[data-more]");
+        if (mo) { // 「+N」：列出这段时间的全部活动
+          const all = laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e);
+          return sameList(all);
+        }
+        const ev = e.target.closest("[data-ev]"); if (ev) return openDetail(Number(ev.dataset.ev));
+        if (e.target.closest("#day-new")) return openForm(null, ymd);
+        const hr = e.target.closest("[data-hour]"); if (hr && canEdit()) openForm(null, ymd, Number(hr.dataset.hour));
+      };
+    });
+  // 卷到第一个活动（或早上 8 点）
+  const first = timed.length ? Math.min(...timed.map((e) => dayParts(e, ymd).top)) : 8 * HOUR_PX;
+  const sc = $("#day-scroll", d); sc.scrollTop = Math.max(0, Math.min(first, isToday ? nowTop : first) - HOUR_PX * 0.6);
+}
+function refreshDay() { const d = $("#dlg-day"); if (d?.open && state.sel) openDay(state.sel); }
+
+function evRow(e, withDate = false, m = null) {
+  const tpl = tplOf(e.template_id), lab = labelOf(e);
+  const when = e.all_day ? t("all_day") : fmtTime(e.start);
+  const who = e.person_name ? `${e.person_emoji || ""} ${e.person_name}` : e.creator_name ? `${e.creator_emoji || ""} ${e.creator_name}` : "";
+  return `<button class="ev-row" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}">
+    <span class="ev-time">${withDate ? esc(fmtDay(ymdIn(e.start))) + "<br>" : ""}${esc(when)}</span>
+    <span style="min-width:0"><div class="ev-title">${m ? highlight(e.title, m.hits, esc) : esc(e.title)}</div><div class="ev-sub">${esc([lab?.name, who].filter(Boolean).join(" · "))}</div>${m?.note ? `<div class="ev-note">${noteSnippet(e.notes, m.note, esc)}</div>` : ""}</span>
+    ${untaggedEv(e) ? `<span class="tag bad">${t("untagged_title")}</span>` : tpl ? `<span class="tag">${esc(tpl.name)}</span>` : ""}</button>`;
+}
+function drawDay(map) {
+  const list = (map || byDay()).get(state.sel) || [];
+  if (state.loadingMonth) { $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" }); $("#day-list").innerHTML = skRows(2, 62); return; }
+  $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+  $("#day-list").innerHTML = list.length ? list.map((e) => evRow(e)).join("") : `<div class="empty">${t("no_events")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
+  $("#day-list").onclick = (e) => { if (e.target.closest("[data-empty-new]")) return openForm(null, state.sel); const r = e.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); };
+}
+async function loadUntagged() {
+  try {
+    const to = new Date(Date.now() + 365 * 86400000).toISOString();
+    const list = await api(`/api/events?from=${encodeURIComponent(wallToIso(DASH_START))}&to=${encodeURIComponent(to)}`);
+    state.untagged = list.filter(untaggedEv);
+  } catch { state.untagged = []; }
+  const n = state.untagged.length;
+  const bar = $("#untag-bar");
+  if (bar) { bar.hidden = !n; bar.innerHTML = `<span>⚠ ${t("untagged", { n })}</span><span>${t("view")} ›</span>`; }
+  const c = $("#untag-count"); if (c) { c.hidden = !n; c.textContent = n; }
+}

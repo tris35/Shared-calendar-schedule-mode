@@ -1,0 +1,272 @@
+// event-form.js — 活动表单、新增标签 · Event form and new label
+// 网站的程式按 index.html 里的顺序载入，大家共用同一个范围（不是 ES module）。
+'use strict';
+
+// ---------------- 活动：表单 ----------------
+let form = null;
+// 负责人的选项：这个日历里的所有人（包括管理员）
+let calPeople = null;
+async function ensurePeople(force = false) {
+  if (calPeople && !force) return calPeople;
+  try { calPeople = await api("/api/people"); } catch { calPeople = calPeople || []; }
+  return calPeople;
+}
+document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
+// 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext"];
+const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
+const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
+let draftTimer = null;
+function saveDraftNow() {
+  clearTimeout(draftTimer);
+  const f = form; if (!f || !$("#ev-form")) return;
+  readForm();
+  const snap = draftSnap(f);
+  if (snap === f.base) { store.set(draftKey(f), null); f.draftSaved = false; }
+  else { store.set(draftKey(f), JSON.stringify({ at: Date.now(), v: JSON.parse(snap) })); f.draftSaved = true; }
+  const st = $("#f-saved"); if (st && !f.restored) st.innerHTML = f.draftSaved ? `✓ ${t("draft_saved")}` : "";
+}
+function scheduleDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 1000); }
+async function openForm(ev, day, hour = null) {
+  await ensurePeople();
+  form = ev ? {
+    id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
+    template_id: ev.template_id || "", brand: ev.brand || "", soft: ev.soft || "", sales_type: ev.sales_type || "", label_id: ev.label_id || "", notes: ev.notes || "",
+    person_id: ev.person_id ? String(ev.person_id) : "",
+  } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
+      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "" };
+  form.ptext = ""; form.errs = {};
+  form.base = draftSnap(form);
+  try {
+    const d = JSON.parse(store.get(draftKey(form)) || "null");
+    if (d && Date.now() - d.at < 14 * 86400_000 && JSON.stringify(d.v) !== form.base) { Object.assign(form, d.v); form.restored = true; }
+  } catch {}
+  drawForm();
+}
+function tickHtml(f) {
+  const tpl = tplOf(f.template_id);
+  if (!tpl || tpl.kind === "normal") return "";
+  const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-tick="${key}" data-v="${v}" aria-pressed="${f[key] === v}">${esc(l)}</button>`).join("")}</div>`;
+  const ppl = calPeople || [];
+  const req = (k, label, inner) => `<div class="tick-f${f.miss?.has(k) ? " miss" : ""}" data-req="${k}"><span class="tick-l">${label} <i>*</i></span>${inner}</div>`;
+  const personSel = `<select class="input" id="f-person" data-person aria-label="${t("person_ic")}">
+    <option value="">${t("choose_person")}</option>${ppl.map((u) => `<option value="${u.id}"${String(f.person_id || "") === String(u.id) ? " selected" : ""}>${esc((u.emoji ? u.emoji + " " : "") + u.name)}</option>`).join("")}</select>`;
+  return `<div class="ticks">${req("brand", t("brand"), seg("brand", [["Legends", "Legends"], ["WM", "WM"]]))}
+    ${tpl.kind === "photo" ? req("soft", t("tick_type"), seg("soft", [["non_all_soft", "Non-All Soft"], ["all_soft", "All Soft"]])) : req("sales_type", t("tick_type"), seg("sales_type", [["visit", t("visit")], ["vc", t("vc")]]))}
+    ${req("person_id", t("person_ic"), personSel)}</div>`;
+}
+// 模板写清楚是做什么的：选片 (Photo Selection)、了解 (Sales)、普通（下面列出它的标签）
+const tplName = (x) => `${x.name}${x.kind === "photo" || x.kind === "sales" ? " (Sales)" : ""}`; // 选片 (Sales)、了解 (Sales)
+const labelsOfTpl = (x) => (state.config.labelList || []).filter((l) => (tplOf(l.template_id)?.kind || "normal") === x.kind);
+function tplPicker(f, withAdd = false) {
+  return `<div class="tpl-cards">${(state.config.templates || []).map((x) => {
+    const labs = labelsOfTpl(x);
+    return `<div class="tpl-card" data-on="${f.template_id === x.id}">
+      <button type="button" class="tpl-btn" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>
+      <div class="labels">${labs.map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" data-lab-tpl="${x.id}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}"><i></i>${esc(l.name)}</button>`).join("")}
+        ${withAdd && x.kind === "normal" ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>
+      ${f.template_id === x.id ? tickHtml(f) : ""}
+    </div>`;
+  }).join("")}</div>`;
+}
+// 按标签 = 同时选好那个模板；再按一次只取消标签
+function pickLabel(f, el) {
+  f.label_id = f.label_id === el.dataset.lab ? "" : el.dataset.lab;
+  if (f.label_id) f.template_id = el.dataset.labTpl;
+}
+// 活动表单：分成几段（标题 + 模板 / 时间 / 标签和必填 / 备注），每段左边有小图示；手机上保存按钮在右上角
+function efLabels(f, withAdd) {
+  const tpl = tplOf(f.template_id);
+  if (!tpl) return `<p class="ef-hint">${t("pick_tpl_first")}</p>`;
+  const labs = labelsOfTpl(tpl);
+  return `<div class="labels">${labs.map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" data-lab-tpl="${tpl.id}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}"><i></i>${esc(l.name)}</button>`).join("")}
+    ${withAdd && tpl.kind === "normal" ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>${tickHtml(f)}`;
+}
+function drawForm() {
+  const f = form;
+  showDlg("#dlg", `<form class="dlg ef" id="ev-form" novalidate>
+    <div class="dlg-head"><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button><h2>${f.id ? t("edit_event") : t("new_event")}</h2><button type="submit" class="btn ef-save-top">${t("save")}</button></div>
+    <div class="dlg-body">
+      <section class="ef-sec ef-top">
+        <input class="ef-title" id="f-title" maxlength="300" value="${esc(f.title)}" placeholder="${t("add_title")}" aria-label="${t("title")}" aria-describedby="m-title" autocomplete="off" enterkeyhint="done" ${f.errs?.title ? 'aria-invalid="true"' : ""}>
+        <p class="f-msg" id="m-title" ${f.errs?.title ? "" : "hidden"}>${esc(f.errs?.title || "")}</p>
+        <div class="ef-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="ef-tpl" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
+        <p class="f-msg" id="m-tpl" ${f.errs?.tpl ? "" : "hidden"}>${esc(f.errs?.tpl || "")}</p>
+      <p class="ef-saved" id="f-saved" aria-live="polite">${f.restored ? `${t("draft_restored")} <button type="button" class="linkish" id="f-discard">${t("discard_draft")}</button>` : f.draftSaved ? `✓ ${t("draft_saved")}` : ""}</p>
+      </section>
+      <section class="ef-sec ef-time"><span class="ef-ico" aria-hidden="true">${ICON.clock}</span><div class="ef-main">
+        <span class="ef-cap">${t("time")}</span>
+        <label class="ef-switch"><span>${t("all_day")}</span><input type="checkbox" id="f-allday" ${f.all_day ? "checked" : ""}><i aria-hidden="true"></i></label>
+        <div class="ef-row"><label for="f-date">${t("date")}</label><input class="input" type="date" id="f-date" value="${f.date}"></div>
+        ${f.all_day ? "" : `<div class="ef-row"><label for="f-st">${t("start")}</label><input class="input" type="time" id="f-st" value="${f.st}"></div>
+        <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}" aria-describedby="m-et" ${f.errs?.et ? 'aria-invalid="true"' : ""}></div>
+        <p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}
+      </div></section>
+      <section class="ef-sec ef-label"><span class="ef-ico" aria-hidden="true">${ICON.rates}</span><div class="ef-main" id="tpl-box">
+        <span class="ef-cap">${t("label")}</span>${efLabels(f, true)}
+      </div></section>
+      <section class="ef-sec ef-note"><span class="ef-ico" aria-hidden="true">${ICON.note}</span><div class="ef-main">
+        <span class="ef-cap">${t("notes")}</span>
+        <textarea class="input ef-notes" id="f-notes" maxlength="5000" placeholder="${t("notes")}" aria-label="${t("notes")}">${esc(f.notes)}</textarea>
+      </div></section>
+      ${canEdit() ? `<section class="ef-sec ef-posts"><span class="ef-ico" aria-hidden="true">${ICON.img}</span><div class="ef-main">
+        <span class="ef-cap">${t("photos_comments")}</span>
+        ${(f.posts || []).map((p, i) => `<div class="ef-q"><div class="ef-q-body">${p.text ? `<p class="raw">${esc(p.text)}</p>` : ""}${p.files.length ? `<div class="thumbs">${p.files.map((x) => `<img src="${x.url}" alt="">`).join("")}</div>` : ""}</div><button type="button" class="ef-q-x" data-rmpost="${i}" aria-label="${t("delete")}">✕</button></div>`).join("")}
+        <textarea class="input" id="f-ptext" maxlength="2000" placeholder="${t("post_ph")}" style="min-height:58px">${esc(f.ptext || "")}</textarea>
+        <div class="thumbs" id="f-pthumbs">${(f.pfiles || []).map((x) => `<img src="${x.url}" alt="">`).join("")}</div>
+        <div class="row" style="justify-content:space-between"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="f-pfiles" accept="image/*" multiple hidden></label><button type="button" class="btn sm" id="f-padd">${ICON.plus}${t("add_post")}</button></div>
+      </div></section>` : ""}
+      <p class="err" id="f-err"></p>
+    </div>
+    <div class="dlg-foot"><button type="button" class="btn ghost" data-close>${t("cancel")}</button><button type="submit" class="btn">${t("save")}</button></div></form>`,
+  (d) => {
+    const fm = $("#ev-form", d);
+    // 草稿：打字 / 改了东西 → 1 秒后存
+    fm.addEventListener("input", scheduleDraft);
+    fm.addEventListener("change", scheduleDraft);
+    $("#f-discard", d)?.addEventListener("click", () => { store.set(draftKey(f), null); Object.assign(f, JSON.parse(f.base)); f.restored = false; f.draftSaved = false; f.errs = {}; drawForm(); });
+    // 实时检查：离开输入框时检查，改对了马上消失
+    const tIn = $("#f-title", d), tMsg = $("#m-title", d);
+    tIn.addEventListener("blur", () => { f.errs.title = tIn.value.trim() ? "" : t("need_title"); fieldMsg(tIn, tMsg, f.errs.title); });
+    tIn.addEventListener("input", () => { if (f.errs.title && tIn.value.trim()) { f.errs.title = ""; fieldMsg(tIn, tMsg, ""); } });
+    const chkTime = () => { const st = $("#f-st", d)?.value, et = $("#f-et", d)?.value; f.errs.et = st && et && et <= st ? t("end_after_start") : ""; fieldMsg($("#f-et", d), $("#m-et", d), f.errs.et); };
+    $("#f-et", d)?.addEventListener("blur", chkTime);
+    $("#f-et", d)?.addEventListener("input", () => { if (f.errs.et) chkTime(); });
+    $("#f-st", d)?.addEventListener("input", () => { if (f.errs.et) chkTime(); });
+    fm.addEventListener("click", (e) => {
+      if (e.target.closest("#f-padd")) { readForm(); queuePost(f); return drawForm(); }
+      const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
+      const x = e.target.closest("[data-tpl],[data-tick],[data-lab],#add-lab"); if (!x) return;
+      readForm();
+      if (x.id === "add-lab") return openLabelDlg((l) => { if (l) { form.label_id = l.id; form.template_id = l.template_id || (state.config.templates || []).find((x) => x.kind === "normal")?.id || form.template_id; } drawForm(); });
+      if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
+      if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; const l = (state.config.labelList || []).find((y) => y.id === f.label_id); if (l && (tplOf(l.template_id)?.kind || "normal") !== tplOf(f.template_id)?.kind) f.label_id = ""; } }
+      if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
+      if (x.dataset.lab) pickLabel(f, x);
+      drawForm();
+    });
+    $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
+    $("#f-pfiles", d)?.addEventListener("change", (ev) => {
+      f.pfiles = [...(f.pfiles || []), ...[...ev.target.files].map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 10);
+      $("#f-pthumbs", d).innerHTML = f.pfiles.map((x) => `<img src="${x.url}" alt="">`).join("");
+    });
+    fm.addEventListener("submit", (e) => { e.preventDefault(); saveForm(); });
+  });
+  if (!f.title && !PHONE() && !f.drawn) setTimeout(() => $("#f-title")?.focus(), 30); // 电脑：直接打标题；手机不自动跳键盘
+  f.drawn = true;
+  if (f.base) scheduleDraft();
+}
+// 表单里的「照片和留言」：先放在清单里，按保存后才一笔一笔发到活动
+function queuePost(f) {
+  const text = (f.ptext || "").trim(), files = f.pfiles || [];
+  if (!text && !files.length) return false;
+  (f.posts ||= []).push({ text, files }); f.ptext = ""; f.pfiles = [];
+  return true;
+}
+function readForm() {
+  const f = form;
+  f.title = $("#f-title").value; f.all_day = $("#f-allday").checked; f.date = $("#f-date").value || f.date;
+  if ($("#f-st")) { f.st = $("#f-st").value || f.st; f.et = $("#f-et").value; }
+  f.notes = $("#f-notes").value;
+  if ($("#f-ptext")) f.ptext = $("#f-ptext").value;
+  if ($("#f-person")) f.person_id = $("#f-person").value;
+}
+async function saveForm() {
+  const f = form;
+  if (f.saving) return; // 同一个请求不发两次
+  readForm();
+  const err = (m) => { $("#f-err").textContent = m; chime("bad"); };
+  $("#f-err").textContent = "";
+  // 检查：错误放在那一格下面，跳到第一个错的地方（填好的都保留）
+  f.errs = {
+    title: f.title.trim() ? "" : t("need_title"),
+    tpl: f.template_id ? "" : t("need_tpl"),
+    et: !f.all_day && f.st && f.et && f.et <= f.st ? t("end_after_start") : "",
+  };
+  const kind = tplOf(f.template_id)?.kind;
+  const need = kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [];
+  f.miss = need.length ? new Set(need) : f.miss;
+  if (f.errs.title || f.errs.tpl || f.errs.et || need.length) {
+    drawForm(); chime("bad");
+    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select");
+    if (!f.errs.title && !f.errs.tpl && !f.errs.et) $("#f-err").textContent = t("need_ticks");
+    focusFirst(first);
+    return;
+  }
+  f.saving = true;
+  const btns = $$("#ev-form [type=submit]");
+  setBusy(btns, true);
+  const body = {
+    title: f.title.trim(), all_day: f.all_day, notes: f.notes,
+    start: wallToIso(f.date, f.all_day ? "00:00" : f.st),
+    end: f.all_day ? null : f.et ? wallToIso(f.date, f.et) : null,
+    template_id: f.template_id, brand: f.brand || null, soft: f.soft || null, sales_type: f.sales_type || null, label_id: f.label_id || null,
+    person_id: f.person_id ? Number(f.person_id) : null,
+  };
+  try {
+    const saved = await api(f.id ? `/api/events/${f.id}` : "/api/events", { method: f.id ? "PATCH" : "POST", body });
+    queuePost(f); // 打了字 / 选了照片但没按「加入」的，也一起发
+    for (const p of f.posts || []) {
+      try {
+        const fd = new FormData(); fd.append("text", p.text);
+        for (const x of p.files) fd.append("photos", await shrink(x.file), "photo.jpg");
+        await api(`/api/events/${saved.id}/posts`, { method: "POST", body: fd });
+      } catch (er) { fail(er); }
+    }
+    f.posts = [];
+    store.set(draftKey(f), null); f.base = draftSnap(f); // 保存成功 → 草稿清掉
+    const back = dlgBack; if (f.id) dlgBack = null; // 改完会回到详情页，返回清单留到关掉详情时
+    form = null;
+    $("#dlg").close();
+    if (f.id) { toast(t("saved")); chime("ok"); } else celebrate();
+    state.sel = f.date; state.cursor = f.date.slice(0, 7);
+    if (state.page === "calendar") renderCalendar();
+    if (f.id) { await openDetail(saved.id); dlgBack = back; }
+  } catch (e) { err(e.message); }
+  finally { f.saving = false; if (document.contains(btns[0])) setBusy(btns, false); }
+}
+
+// ---------------- 新增标签（「+」） ----------------
+function openLabelDlg(done, edit = null) {
+  const l = { name: edit?.name || "", color: edit?.color || "5", template_id: edit?.template_id || "" };
+  const draw = () => showDlg("#dlg2", `<form class="dlg" id="lab-form" novalidate>
+    <div class="dlg-head"><h2>${edit ? t("edit") : t("new_label")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body">
+      <div class="field"><label for="l-name">${t("label_name")}</label><input class="input" id="l-name" maxlength="30" value="${esc(l.name)}"></div>
+      <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches">${Object.keys(state.config.labels).sort((a, b) => (state.config.labels[a].order || 99) - (state.config.labels[b].order || 99)).map((c) => `<button type="button" class="sw" style="--c:${esc(labelHex(c))}" data-c="${c}" aria-pressed="${c === l.color}" aria-label="${esc(state.config.labels[c].name)}" title="${esc(state.config.labels[c].name)}"></button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">${t("template")}</span><div class="seg" role="group"><button type="button" data-t="" aria-pressed="${!l.template_id}">${t("no_tpl")}</button>${(state.config.templates || []).map((x) => `<button type="button" data-t="${x.id}" aria-pressed="${l.template_id === x.id}">${esc(x.name)}</button>`).join("")}</div></div>
+      <p class="err" id="l-err"></p>
+    </div>
+    <div class="dlg-foot">${edit ? `<button type="button" class="btn danger" id="l-del">${t("delete")}</button><span class="spacer"></span>` : ""}<button type="button" class="btn ghost" data-close>${t("cancel")}</button><button type="submit" class="btn">${t("save")}</button></div></form>`,
+  (d) => {
+    const fm = $("#lab-form", d);
+    fm.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-c],[data-t]"); if (!x) return;
+      l.name = $("#l-name").value;
+      if (x.dataset.c) l.color = x.dataset.c; else l.template_id = x.dataset.t;
+      draw();
+    });
+    $("#l-del", d)?.addEventListener("click", async () => {
+      if (!(await confirmBox({ title: t("cf_label", { n: edit.name }), text: t("cf_label_t"), ok: t("delete") }))) return;
+      try { const r = await api("/api/label-list", { method: "PUT", body: { labels: state.config.labelList.filter((x) => x.id !== edit.id) } }); state.config.labelList = r.labelList; d.close(); done?.(null); }
+      catch (er) { fail(er); }
+    });
+    if (!PHONE() && !edit) setTimeout(() => $("#l-name", d)?.focus(), 30);
+    fm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sb = $("#lab-form [type=submit]", d); if (sb?.disabled) return;
+      l.name = $("#l-name").value.trim();
+      if (!l.name) { $("#l-err").textContent = t("label_name"); return focusFirst($("#l-name", d)); }
+      setBusy([sb], true);
+      try {
+        let r;
+        if (edit) r = await api("/api/label-list", { method: "PUT", body: { labels: state.config.labelList.map((x) => (x.id === edit.id ? { ...x, ...l, template_id: l.template_id || null } : x)) } });
+        else r = await api("/api/label-list", { method: "POST", body: { ...l, template_id: l.template_id || null } });
+        state.config.labelList = r.labelList;
+        d.close(); chime("ok");
+        done?.(r.label || r.labelList.find((x) => x.id === edit?.id));
+      } catch (er) { $("#l-err").textContent = er.message; } finally { if (document.contains(sb)) setBusy([sb], false); }
+    });
+  });
+  draw();
+}

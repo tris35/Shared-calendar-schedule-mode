@@ -79,7 +79,31 @@ _Taken from an empty demo account — no real customer data._
 ```
 docs/                       App (published by GitHub Pages)
   config.js                 ← backend URL (Supabase functions URL)
-  index.html  v2.js  v2.css  dashboard.html
+  index.html  v2.css  dashboard.html
+  js/                       app code, one file per part (loaded in this order by index.html)
+    search-bridge.js          hands search.js tools to the others
+    utils.js                  small helpers ($, esc, storage)
+    i18n.js                   all Chinese / English text
+    time.js                   dates and times in your time zone
+    api.js                    server calls, loading pill, offline cache + queue
+    ui-effects.js             sounds, toasts, ripples, skeletons, icons
+    state.js                  app state
+    boot.js                   start-up
+    auth.js                   log in / sign up / forgot password
+    onboarding.js             first-login steps
+    app-shell.js              navigation, pages, calendar switcher
+    calendar.js               month and year views
+    day-timeline.js           one day's timeline
+    trash.js                  recycle bin
+    event-search.js           search events
+    dialogs.js                form helpers, dialogs
+    event-form.js             new / edit event, new label
+    event-detail.js           event details
+    people.js                 Label & People
+    activity.js               Activity feed
+    settings.js               Settings
+    notifications.js          bell, pop-ups, sound
+    main.js                   background jobs, starts the app (always last)
   sw.js  manifest.json  icons/      installable app
 supabase/
   migrations/               tables, security, timers
