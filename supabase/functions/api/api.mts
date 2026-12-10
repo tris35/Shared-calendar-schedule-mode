@@ -125,6 +125,9 @@ export async function handleApi(req: Request): Promise<Response> {
     const calId: number = cur.id;
     const templates = dash.calTemplates(cur), labelList = dash.calLabels(cur); // 这个日历的模板和标签
     const mustAdmin = () => { if (!isAdmin(me)) throw new HttpError(403, "只有管理员可以设定"); };
+    // 这个日历里的管理员权力：管理员，或这个日历的创建者（只限这个日历的东西；备份、照片空间、批准管理员、时区还是只有管理员）
+    const calAdmin = () => isAdmin(me) || cur.role === "owner";
+    const mustCalAdmin = () => { if (!calAdmin()) throw new HttpError(403, "只有管理员或日历创建者可以设定"); };
     const topIds = async () => (await db.activeUsers()).filter((u: any) => isTopAdmin(u)).map((u: any) => u.id);
     // 把一些 Gmail 拿掉 Top Admin（取消 / 移除管理员 / 移除员工）：至少要留 1 位还在的 Top Admin
     const dropTop = async (emails: string[]) => {
@@ -258,7 +261,7 @@ export async function handleApi(req: Request): Promise<Response> {
 
     if (r === "config" && method === "GET") {
       const s = await getSettings();
-      return Response.json({ admin: isAdmin(me), calendarName: cur.name || "", claude: claudeEnabled(), timezone: s.timezone, labels: db.LABELS, labelNames: cur.label_names || {}, labelList, templates, calendarId: calId, calendarRole: cur.role, googleLoginReady: !!clientCredentials(), siteUrl: mainUrl(siteUrl), googleRedirectUri: redirectUri() });
+      return Response.json({ admin: isAdmin(me), calAdmin: calAdmin(), calendarName: cur.name || "", claude: claudeEnabled(), timezone: s.timezone, labels: db.LABELS, labelNames: cur.label_names || {}, labelList, templates, calendarId: calId, calendarRole: cur.role, googleLoginReady: !!clientCredentials(), siteUrl: mainUrl(siteUrl), googleRedirectUri: redirectUri() });
     }
 
     // ---------- 行程 ----------
@@ -412,11 +415,11 @@ export async function handleApi(req: Request): Promise<Response> {
         const fixed = ((fixedAll as any) || {})[String(calId)] || {};
         const live = rows.filter((x: any) => !fixed[String(x.date).slice(0, 7)]);
         const people = (await db.listCalendarPeople(calId)).map((u: any) => ({ id: u.id, name: u.name }));
-        return Response.json({ ...dash.buildEvents(live, manual, templates), fixed, rates: dash.rateHistory(rates), admin: isAdmin(me), canEdit: cur.role !== "viewer", templates, people, dataStart: dash.DASH_START });
+        return Response.json({ ...dash.buildEvents(live, manual, templates), fixed, rates: dash.rateHistory(rates), admin: calAdmin(), canEdit: cur.role !== "viewer", templates, people, dataStart: dash.DASH_START });
       }
       // 管理员：把活动排除在分析之外 / 加回来（日历和 Google 日历都不变）
       if (seg[1] === "exclude" && method === "PUT") {
-        mustAdmin();
+        mustCalAdmin();
         const b = await body();
         const eid = Number(b.id);
         await needEvent(eid, false);
@@ -424,12 +427,12 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json({ ok: true, id: eid, excluded: !!b.excluded });
       }
       if (seg[1] === "rates" && method === "PUT") {
-        mustAdmin();
+        mustCalAdmin();
         await db.saveDashRate(calId, dash.cleanRate(await body()), who);
         return Response.json({ rates: dash.rateHistory(await db.dashRates(calId)) });
       }
       if (seg[1] === "rates" && method === "DELETE") {
-        mustAdmin();
+        mustCalAdmin();
         const q = url.searchParams;
         if (!(await db.deleteDashRate(calId, String(q.get("brand")), String(q.get("cat")), String(q.get("from"))))) notFound();
         return Response.json({ rates: dash.rateHistory(await db.dashRates(calId)) });
@@ -438,7 +441,7 @@ export async function handleApi(req: Request): Promise<Response> {
     // ---------- 模板和标签（管理员在 Settings 新增 / 改名 / 删除） ----------
     // 模板：固定 3 个，管理员只能改名字
     if (r === "event-templates" && method === "PUT") {
-      mustAdmin();
+      mustCalAdmin();
       const list = dash.renameTemplates(templates, (await body()).templates);
       await db.setCalendarTemplates(calId, list);
       for (const t of list) { const o = templates.find((x: any) => x.id === t.id); if (o && o.name !== t.name) await act("template_renamed", `${o.name} → ${t.name}`); }
@@ -446,7 +449,7 @@ export async function handleApi(req: Request): Promise<Response> {
     }
     // 标签：管理员可以改 / 删；新增行程时每个人都可以按「+」加一个
     if (r === "label-list" && method === "PUT") {
-      mustAdmin();
+      mustCalAdmin();
       const list = dash.cleanLabels((await body()).labels);
       await db.setCalendarLabels(calId, list);
       return Response.json({ labelList: list });
@@ -538,7 +541,7 @@ export async function handleApi(req: Request): Promise<Response> {
         if (!row || !(canManage || row.created_by === me.id)) notFound();
         return Response.json({ ok: await db.cancelInvite(cid, seg[3]) });
       }
-      if (seg[2] === "invite" && method === "DELETE") { mustAdmin(); await db.revokeInvites(cid); return Response.json({ ok: true }); }
+      if (seg[2] === "invite" && method === "DELETE") { if (!(isAdmin(me) || role === "owner")) throw new HttpError(403, "只有管理员或日历创建者可以设定"); await db.revokeInvites(cid); return Response.json({ ok: true }); }
     }
     // 用邀请连结加入
     if (r === "join") {

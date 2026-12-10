@@ -34,6 +34,8 @@ async function decide(id, approve) {
 }
 const clearPops = () => $$(".pop").forEach((x) => x.remove());
 const canEdit = () => state.config?.calendarRole !== "viewer";
+// 这个日历里的管理员权力：管理员或这个日历的创建者（Reports、Rate、模板、标签…）
+const calAdmin = () => isAdmin() || state.config?.calendarRole === "owner";
 const labelHex = (color) => state.config?.labels?.[color]?.hex || "#3b82f6";
 // 实心颜色上的字：浅色（例如 Banana）用深色字，深色（例如 Grape）用白字
 const inkOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "")); if (!m) return "#fff"; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? "#10131f" : "#fff"; };

@@ -19,7 +19,7 @@ async function renderPeople(sec = "member") {
     ${isAdmin() ? `
     <div class="card" data-part="access"><div class="card-head"><h2>${t("admins")}</h2></div><div class="list" id="adm-list"></div></div>` : ""}
     <div class="card" data-part="label"><div class="card-head"><h2>${t("labels")}</h2>${canEdit() ? `<button class="btn sm" id="lab-add">${ICON.plus}${t("new_label")}</button>` : ""}</div><div class="labels" id="lab-list"></div></div>
-    ${isAdmin() ? `<div class="card" data-part="label"><div class="card-head"><h2>${t("templates")}</h2></div>
+    ${calAdmin() ? `<div class="card" data-part="label"><div class="card-head"><h2>${t("templates")}</h2></div>
       <div class="tpl-row">${(state.config.templates || []).map((x) => `<div class="tpl-in"><input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}"><button type="button" class="btn ghost sm" data-tpl-edit="${x.id}">${t("tpl_edit")}</button></div>`).join("")}</div>
       <div class="row"><button class="btn sm" id="tpl-rename">${t("save")}</button></div></div>` : ""}
   </section>`;
@@ -92,9 +92,9 @@ async function renderPeople(sec = "member") {
 }
 function drawLabels() {
   const box = $("#lab-list"); if (!box) return;
-  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${isAdmin() ? "" : "disabled"}><i></i>${esc(l.name)}</button>`).join("");
+  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${calAdmin() ? "" : "disabled"}><i></i>${esc(l.name)}</button>`).join("");
   box.onclick = (e) => {
-    const b = e.target.closest("[data-l]"); if (!b || !isAdmin()) return;
+    const b = e.target.closest("[data-l]"); if (!b || !calAdmin()) return;
     openLabelDlg(() => drawLabels(), state.config.labelList.find((x) => x.id === b.dataset.l));
   };
 }
