@@ -3,17 +3,20 @@
 'use strict';
 
 // ================= Label & People =================
-async function renderPeople() {
-  $("#main").innerHTML = topBar(t("nav_people")) + `<section class="page">
-    <div class="card"><div class="card-head"><h2>${t("members")} <span class="muted-n" id="mem-n"></span></h2></div><div class="people mem-list" id="people"></div></div>
-    ${state.config.calendarRole === "viewer" ? "" : `<div class="card" id="inv-card"><div class="card-head"><h2>${t("invite")}${tip(t("inv_tip"))}</h2></div>
+// sec = member / label / access：Label & Team 下面的三页，各自只显示自己那一块
+async function renderPeople(sec = "member") {
+  $("#main").innerHTML = topBar(t("nav_" + sec)) + `<section class="page">
+    <div class="card" data-part="member"><div class="card-head"><h2>${t("members")} <span class="muted-n" id="mem-n"></span></h2></div><div class="people mem-list" id="people"></div></div>
+    ${state.config.calendarRole === "viewer" ? "" : `<div class="card" id="inv-card" data-part="access"><div class="card-head"><h2>${t("invite")}${tip(t("inv_tip"))}</h2></div>
       <div class="field"><label for="inv-mail">${t("email")}</label><input class="input" id="inv-mail" type="email" placeholder="name@example.com" autocomplete="off"></div>
       <div class="row"><div class="seg" role="group" id="inv-role">${["editor", "viewer"].map((k, n) => `<button type="button" data-ir="${k}" aria-pressed="${!n}">${t(k)}</button>`).join("")}</div>
         <button class="btn" id="inv-make">${t("inv_make")}</button></div>
       <div id="inv-new"></div>
       <h3 class="inv-h">${t("inv_waiting")}</h3><div class="list" id="inv-list"></div></div>`}
-    <div class="card"><div class="card-head"><h2>${t("labels")}</h2>${canEdit() ? `<button class="btn sm" id="lab-add">${ICON.plus}${t("new_label")}</button>` : ""}</div><div class="labels" id="lab-list"></div></div>
+    ${state.config.calendarRole === "viewer" ? `<div class="card empty" data-part="access">${t("viewer")}</div>` : ""}
+    <div class="card" data-part="label"><div class="card-head"><h2>${t("labels")}</h2>${canEdit() ? `<button class="btn sm" id="lab-add">${ICON.plus}${t("new_label")}</button>` : ""}</div><div class="labels" id="lab-list"></div></div>
   </section>`;
+  $$("[data-part]").forEach((c) => (c.hidden = c.dataset.part !== sec));
   $("#lab-add")?.addEventListener("click", () => openLabelDlg(() => drawLabels()));
   drawLabels();
   $("#people").innerHTML = Array.from({ length: 4 }, (_, i) => sk("sk-person", `animation-delay:${i * 0.08}s`)).join("");
@@ -32,7 +35,7 @@ async function renderPeople() {
     const b = e.target.closest("[data-rm]"); if (!b) return;
     const who = b.closest(".person")?.querySelector(".person-name")?.firstChild?.textContent || "";
     if (!(await confirmBox({ title: t("cf_person", { n: who }), text: t("cf_person_t"), ok: t("remove") }))) return;
-    try { await api(`/api/people/${b.dataset.rm}`, { method: "DELETE" }); toast(t("deleted")); renderPeople(); } catch (er) { fail(er); }
+    try { await api(`/api/people/${b.dataset.rm}`, { method: "DELETE" }); toast(t("deleted")); renderPeople(sec); } catch (er) { fail(er); }
   };
   // 邀请：只给一个 Gmail（只能查看的人没有这一块）
   if (!$("#inv-card")) return;

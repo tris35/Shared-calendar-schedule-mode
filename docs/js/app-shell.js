@@ -3,45 +3,97 @@
 'use strict';
 
 // ================= 网站主体 =================
-function navItems() {
-  const items = [{ id: "calendar", icon: "calendar", group: "analysis" }];
-  if (isAdmin()) items.push({ id: "photo", icon: "photo", group: "analysis" }, { id: "sales", icon: "sales", group: "analysis" }, { id: "rates", icon: "rates", group: "settings" });
-  items.push({ id: "people", icon: "people", group: "settings" }, { id: "activity", icon: "activity", group: "settings" });
-  return items;
+// 菜单：Calendar · Report ▸ · Label & Team ▸ · Settings ▸（▸ = 二级选项，在原地展开 / 收起）
+function navTree() {
+  const tree = [{ id: "calendar", icon: "calendar" }];
+  if (isAdmin()) tree.push({ grp: "report", icon: "sales", kids: ["photo", "sales"] });
+  tree.push({ grp: "team", icon: "people", kids: ["member", "label", "access"] });
+  tree.push({ grp: "settings", icon: "gear", kids: ["profile", ...(isAdmin() ? ["rates"] : []), "activity"] });
+  return tree;
 }
+// 可以打开的页面（profile 不是页面，是设置窗口）
+function navItems() {
+  return navTree().flatMap((x) => (x.kids ? x.kids : [x.id])).filter((id) => id !== "profile").map((id) => ({ id }));
+}
+const PAGE_ALIAS = { people: "member" }; // 旧链接 #people 还能用
+const navOpen = new Set((() => { try { return JSON.parse(store.get("nav_open") || '["report"]'); } catch { return ["report"]; } })());
+const isPhoneNav = () => matchMedia("(max-width:860px)").matches;
+function navHtml() {
+  const cur = (id) => (id === state.page ? 'aria-current="page"' : "");
+  const kid = (id, on) => `<button class="nav-btn nav-kid" ${id === "profile" ? "data-profile" : `data-nav="${id}"`} ${cur(id)} ${on ? "" : 'tabindex="-1"'}><span class="t">${t("nav_" + id)}</span></button>`;
+  return navTree().map((x) => {
+    if (!x.kids) return `<button class="nav-btn" data-nav="${x.id}" ${cur(x.id)}>${ICON[x.icon]}<span class="t">${t("nav_" + x.id)}</span><span class="s">${t("short_" + x.id)}</span>${x.id === "calendar" ? '<span class="count" id="untag-count" hidden></span>' : ""}</button>`;
+    const on = navOpen.has(x.grp), here = x.kids.includes(state.page);
+    return `<button class="nav-btn nav-parent${here ? " here" : ""}" data-grp="${x.grp}" aria-expanded="${on}" aria-controls="sub-${x.grp}">${ICON[x.icon]}<span class="t">${t("nav_" + x.grp)}</span><span class="s">${t("short_" + x.grp)}</span>${ICON.chev}</button>
+      <div class="nav-sub${on ? " open" : ""}" id="sub-${x.grp}"><div>${x.kids.map((k) => kid(k, on)).join("")}</div></div>`;
+  }).join("");
+}
+// 手机：点 Report / Team / Settings 从下面弹出小选单
+function openNavPop(grp) {
+  const x = navTree().find((n) => n.grp === grp); if (!x) return;
+  let pop = $("#nav-pop");
+  if (pop && !pop.hidden && pop.dataset.grp === grp) return closeNavPop();
+  if (!pop) { pop = document.createElement("div"); pop.id = "nav-pop"; pop.className = "nav-pop"; pop.setAttribute("role", "menu"); document.body.append(pop); }
+  pop.dataset.grp = grp;
+  pop.innerHTML = `<div class="nav-pop-h">${t("nav_" + grp)}</div>${x.kids.map((k) => `<button class="nav-btn" role="menuitem" ${k === "profile" ? "data-profile" : `data-nav="${k}"`} ${k === state.page ? 'aria-current="page"' : ""}><span class="t">${t("nav_" + k)}</span></button>`).join("")}`;
+  pop.hidden = false; document.body.classList.add("nav-pop-on");
+  $$("[data-grp]").forEach((b) => b.classList.toggle("popped", b.dataset.grp === grp));
+  pop.querySelector("button")?.focus();
+}
+function closeNavPop() {
+  const pop = $("#nav-pop"); if (pop) pop.hidden = true;
+  document.body.classList.remove("nav-pop-on"); $$("[data-grp]").forEach((b) => b.classList.remove("popped"));
+}
+document.addEventListener("click", (e) => {
+  const pop = $("#nav-pop"); if (!pop || pop.hidden) return;
+  const b = e.target.closest("#nav-pop [data-nav], #nav-pop [data-profile]");
+  if (b) { closeNavPop(); if (b.dataset.nav) go(b.dataset.nav); else { chime("gear"); openSettings(); } return; }
+  if (!e.target.closest("#nav-pop") && !e.target.closest("[data-grp]")) closeNavPop();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#nav-pop") && !$("#nav-pop").hidden) closeNavPop(); });
 function renderApp() {
   const items = navItems();
   if (!items.some((x) => x.id === state.page)) state.page = "calendar";
-  const want = location.hash.slice(1);
+  const want = PAGE_ALIAS[location.hash.slice(1)] || location.hash.slice(1);
   if (items.some((x) => x.id === want)) state.page = want;
   const cal = state.cals.find((c) => String(c.id) === store.get("cal"));
-  const btn = (x) => `<button class="nav-btn" data-nav="${x.id}" ${x.id === state.page ? 'aria-current="page"' : ""}>${ICON[x.icon]}<span class="t">${t("nav_" + x.id)}</span><span class="s">${t("short_" + x.id)}</span>${x.id === "calendar" ? '<span class="count" id="untag-count" hidden></span>' : ""}${x.id === "activity" ? `<span class="count" id="act-count" ${state.actUnread ? "" : "hidden"}>${state.actUnread > 99 ? "99+" : state.actUnread}</span>` : ""}</button>`;
   $("#root").innerHTML = `<div class="app">
     <aside class="side">
       <div class="logo">${LOGO_RINGS}<div><div class="logo-name">THE LEGEND WEDDING</div>${cal?.name && cal.name.trim().toLowerCase() !== "the legend wedding" ? `<div class="logo-cal">${esc(cal.name)}</div>` : ""}</div></div>
-      <nav class="nav-group" aria-label="${t("analysis")}"><div class="nav-label">${t("analysis")}</div>${items.filter((x) => x.group === "analysis").map(btn).join("")}</nav>
-      <nav class="nav-group" aria-label="${t("settings")}"><div class="nav-label">${t("settings")}</div>${items.filter((x) => x.group === "settings").map(btn).join("")}</nav>
-      <div class="side-foot"><button class="gear" id="gear" aria-label="${t("settings")}" title="${t("settings")}">${ICON.gear}<span class="s">${t("settings")}</span></button>
-        <div class="me-chip">${avatar(state.me.emoji, state.me.color, "sm", state.me.avatar)}<span>${esc(state.me.name)}</span></div></div>
+      <nav class="nav-group nav-tree" id="nav" aria-label="Menu">${navHtml()}</nav>
+      <div class="side-foot"><div class="me-chip">${avatar(state.me.emoji, state.me.color, "sm", state.me.avatar)}<span>${esc(state.me.name)}</span></div></div>
     </aside>
     <div class="main" id="main"></div></div>`;
   $(".side").addEventListener("click", (e) => {
     const side = $(".side");
     // 触控屏的电脑版（例如手机开「桌面版网站」）：点 logo 打开 / 收起侧栏
     if (e.target.closest(".logo")) { side.classList.toggle("open"); return; }
+    const g = e.target.closest("[data-grp]");
+    if (g) {
+      if (isPhoneNav()) return openNavPop(g.dataset.grp);
+      // 电脑：只展开 / 收起，不换页
+      const id = g.dataset.grp; if (navOpen.has(id)) navOpen.delete(id); else navOpen.add(id);
+      store.set("nav_open", JSON.stringify([...navOpen]));
+      g.setAttribute("aria-expanded", String(navOpen.has(id)));
+      const sub = $("#sub-" + id); sub.classList.toggle("open", navOpen.has(id));
+      $$(".nav-kid", sub).forEach((k) => (navOpen.has(id) ? k.removeAttribute("tabindex") : k.setAttribute("tabindex", "-1")));
+      return;
+    }
+    if (e.target.closest("[data-profile]")) { side.classList.remove("open"); chime("gear"); openSettings(); return; }
     const b = e.target.closest("[data-nav]"); if (b) { b.blur(); side.classList.remove("open"); go(b.dataset.nav); }
   });
   document.addEventListener("click", (e) => { const side = $(".side"); if (side?.classList.contains("open") && !e.target.closest(".side")) side.classList.remove("open"); });
-  $("#gear").addEventListener("click", () => { chime("gear"); openSettings(); });
   renderPage();
   if (helloNext) { helloNext = false; welcome({ ...state.me, photo: state.me.avatar }, false); }
 }
 window.appGo = (page) => go(page);
 function go(page) {
+  page = PAGE_ALIAS[page] || page;
   chime(page);
   state.page = page;
   try { history.replaceState(null, "", "#" + page); } catch {}
   $$(".nav-btn").forEach((b) => (b.dataset.nav === page ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  $$("[data-grp]").forEach((b) => b.classList.toggle("here", !!$(`#sub-${b.dataset.grp} [data-nav="${page}"]`)));
   renderPage();
   window.scrollTo({ top: 0 });
 }
@@ -62,7 +114,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=265"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=268"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -70,7 +122,7 @@ function renderPage() {
     return;
   }
   if (p === "calendar") return renderCalendar();
-  if (p === "people") return renderPeople();
+  if (["member", "label", "access"].includes(p)) return renderPeople(p);
   if (p === "activity") return renderActivity();
 }
 document.addEventListener("click", (e) => { if (e.target.closest("#bell")) openBell(); if (e.target.closest("#cal-sw")) openCalSwitch(); });

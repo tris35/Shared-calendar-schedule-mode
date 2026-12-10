@@ -29,6 +29,7 @@ document.getElementById("dlg")?.addEventListener("close", () => {
 function showDlg(sel, html, wire) {
   const d = $(sel);
   d.innerHTML = html;
+  d.classList.remove("search-dlg");
   d.onclick = (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); };
   wire?.(d);
   // 只有第一次打开时有动画（之后重画内容不会闪）

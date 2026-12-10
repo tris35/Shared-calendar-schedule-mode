@@ -18,6 +18,7 @@ function openSearch(back = null) {
   showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2>${t("search")}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body" id="s-body"><input class="input" id="s-q" type="search" enterkeyhint="search" placeholder="${t("search_ph")}" autocomplete="off" value="${esc(back?.q || "")}"><div class="day-list" id="s-list"></div></div></div>`,
   (d) => {
+    d.classList.add("search-dlg"); d.addEventListener("close", () => d.classList.remove("search-dlg"), { once: true }); // 搜索时后面的页面模糊
     let timer = null, seq = 0, shown = [];
     const box = $("#s-list", d), inp = $("#s-q", d);
     const run = async () => {

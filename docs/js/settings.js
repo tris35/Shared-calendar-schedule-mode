@@ -57,7 +57,7 @@ async function openSettings() {
       api("/api/auth/me", { method: "PATCH", body: { emoji: p.emoji, color: p.color } }).then((u) => {
         state.me = { ...state.me, ...u }; chime("ok"); toast(t("saved"));
         $(".me-chip").innerHTML = `${avatar(state.me.emoji, state.me.color, "sm", state.me.avatar)}<span>${esc(state.me.name)}</span>`;
-        if (state.page === "people" || state.page === "activity") renderPage();
+        if (["member", "label", "access", "activity"].includes(state.page)) renderPage();
       }).catch(fail);
     });
     // 头像照片：上传 / 换 / 移除（马上保存）
@@ -250,7 +250,7 @@ function wireXfer(d, box) {
     try { people = (await api("/api/people")).filter((p) => p.id !== state.me.id); } catch (e) { return fail(e); }
     wrap.innerHTML = people.length ? `<div class="row"><select class="input" id="g-xfer-to" aria-label="${t("xfer_btn")}">${people.map((p) => `<option value="${p.id}">${esc((p.emoji || "") + " " + p.name)}</option>`).join("")}</select>
       <button class="btn sm" id="g-xfer-go">${t("xfer_go")}</button></div>` : `<div class="empty">${t("xfer_nobody")}<button class="btn sm" data-goinvite>${t("inv_make")}</button></div>`;
-    $("[data-goinvite]", wrap)?.addEventListener("click", () => { d.close(); go("people"); setTimeout(() => $("#inv-mail")?.focus(), 600); });
+    $("[data-goinvite]", wrap)?.addEventListener("click", () => { d.close(); go("access"); setTimeout(() => $("#inv-mail")?.focus(), 600); });
     wrap.hidden = false;
     $("#g-xfer-go", wrap)?.addEventListener("click", async () => {
       const sel = $("#g-xfer-to", wrap), name = sel.options[sel.selectedIndex].textContent.trim();

@@ -895,3 +895,53 @@ mark{background:rgba(56,189,248,.28);color:inherit;border-radius:3px;padding:0 1
 .btn[aria-busy="true"]{position:relative;opacity:.85;cursor:progress}
 .btn[aria-busy="true"]::after{content:"";width:14px;height:14px;margin-left:8px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;vertical-align:-2px;animation:btnspin .7s linear infinite}
 @keyframes btnspin{to{transform:rotate(360deg)}}
+
+/* ================= 菜单分组：Calendar · Report ▸ · Label & Team ▸ · Settings ▸ ================= */
+.nav-tree{gap:3px}
+.nav-parent .chev{margin-left:auto;width:16px;height:16px;transition:transform .25s;opacity:.7}
+.nav-parent[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.nav-sub{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s cubic-bezier(.2,.8,.2,1)}
+.nav-sub.open{grid-template-rows:1fr}
+.nav-sub>div{overflow:hidden;display:flex;flex-direction:column;gap:2px;margin-left:22px;padding-left:12px;border-left:1px solid var(--line)}
+.nav-sub.open>div{padding-top:2px;padding-bottom:4px}
+.nav-kid{font-size:14px;padding:9px 12px;white-space:nowrap}
+.nav-parent.here:not([aria-expanded="true"]){color:var(--cyan)}
+[data-theme="light"] .nav-parent.here:not([aria-expanded="true"]){color:#2563eb}
+[data-theme="light"] .nav-kid{color:#334155}
+[data-theme="light"] .nav-kid[aria-current="page"]{color:#fff}
+/* 电脑收起成一条窄栏时：只看到大项图示；现在这页在哪个大项里，那个大项就亮起来 */
+@media (min-width:861px) and (hover:hover){
+  .side:not(:hover):not(:has(:focus-visible)) .nav-sub,.side:not(:hover):not(:has(:focus-visible)) .chev{display:none}
+  .side:not(:hover):not(:has(:focus-visible)) .nav-parent.here{color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.4)}
+  [data-theme="light"] .side:not(:hover):not(:has(:focus-visible)) .nav-parent.here svg{background:rgba(255,255,255,.22);stroke:#fff}
+}
+@media (min-width:861px) and (hover:none){
+  .side:not(.open) .nav-sub,.side:not(.open) .chev{display:none}
+  .side:not(.open) .nav-parent.here{color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
+  [data-theme="light"] .side:not(.open) .nav-parent.here svg{background:rgba(255,255,255,.22);stroke:#fff}
+}
+/* 手机：下面 4 个按钮，二级选项从下面弹出 */
+@media (max-width:860px){
+  .nav-sub,.nav-parent .chev,.side-foot{display:none}
+  .nav-parent.here{color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
+  [data-theme="light"] .nav-parent.here svg{background:rgba(255,255,255,.22);stroke:#fff}
+  .nav-parent.popped:not(.here){background:var(--panel-2);color:var(--fg)}
+  .nav-pop{position:fixed;z-index:60;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:22px;background:var(--panel-solid);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.45);animation:navPop .22s cubic-bezier(.2,.8,.2,1)}
+  .nav-pop[hidden]{display:none}
+  .nav-pop-h{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:6px 10px 8px}
+  .nav-pop .nav-btn{flex:none;flex-direction:row;justify-content:flex-start;padding:13px 14px;border-radius:14px;font-size:15px;color:var(--fg);box-shadow:none}
+  .nav-pop .nav-btn span.t{display:inline}
+  .nav-pop .nav-btn[aria-current="page"]{color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
+  body.nav-pop-on .main{filter:brightness(.92)}
+  [data-theme="light"] .nav-pop{box-shadow:0 20px 50px rgba(15,23,42,.22)}
+}
+@keyframes navPop{from{opacity:0;transform:translateY(14px)}}
+@media (prefers-reduced-motion:reduce){.nav-sub,.nav-parent .chev{transition:none}.nav-pop{animation:none}}
+
+/* ================= 搜索：背景模糊 ================= */
+dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{background:rgba(2,6,16,.45);backdrop-filter:blur(12px) saturate(.9);-webkit-backdrop-filter:blur(12px) saturate(.9)}
+[data-theme="light"] dialog.search-dlg::backdrop{background:rgba(15,23,42,.22)}
+@media (max-width:860px){
+  dialog#dlg.search-dlg{width:calc(100vw - 20px);max-width:calc(100vw - 20px);height:auto;max-height:calc(100dvh - 24px);margin:calc(10px + env(safe-area-inset-top,0px)) auto auto}
+  dialog#dlg.search-dlg>.dlg{min-height:0;max-height:calc(100dvh - 24px);border-radius:20px;padding-top:0}
+}
