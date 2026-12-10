@@ -972,3 +972,14 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
   .cal-head .vcap.view-seg{--bw:84px;--gap:8px;height:40px;width:var(--bw);flex:none;display:block;margin-left:auto}
   .vcap-lab{font-size:13px}
 }
+/* 成员卡：加入日期保持一行，太窄时标签换到下一行 */
+.person{flex-wrap:wrap}
+.person .grow{min-width:150px}
+.person-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .tags{margin-left:auto}
+
+/* 模板：名字输入框 + 编辑内容按钮 */
+.tpl-in{display:flex;gap:6px;align-items:center;min-width:0}
+.tpl-in .input{flex:1;min-width:0}
+.tpl-in .btn{flex-shrink:0;white-space:nowrap}
+@media (max-width:860px){.tpl-row{grid-template-columns:1fr}}

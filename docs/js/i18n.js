@@ -67,7 +67,7 @@ const T = {
   logout: ["登出", "Log out"], apply_admin: ["申请成为管理员", "Apply to be admin"], applied: ["已申请，等待管理员批准", "Applied, waiting for approval"],
   requests: ["管理员申请", "Admin requests"], approve: ["批准", "Approve"], reject: ["拒绝", "Reject"], no_requests: ["没有申请", "No requests"], admins: ["管理员名单", "Admins"],
   google: ["Google 同步", "Google sync"], connect: ["连接 Google", "Connect Google"], disconnect: ["取消连接", "Disconnect"], sync_now: ["立即同步", "Sync now"],
-  synced: ["已同步", "Synced"], syncing: ["同步中…", "Syncing…"], templates: ["模板", "Templates"], invites: ["邀请连结", "Invite links"],
+  synced: ["已同步", "Synced"], syncing: ["同步中…", "Syncing…"], templates: ["模板", "Templates"], tpl_edit: ["编辑内容", "Edit content"], tpl_edit_t: ["编辑模板", "Edit template"], tpl_name: ["模板名称", "Template name"], tpl_def_title: ["预设标题", "Default title"], tpl_def_dur: ["预设时长", "Default duration"], tpl_def_notes: ["预设备注", "Default notes"], tpl_no_dur: ["不设", "None"], tpl_need_name: ["请填写模板名称", "Enter a template name"], invites: ["邀请连结", "Invite links"],
   make_edit_link: ["产生「可以编辑」连结", "Create edit link"], make_view_link: ["产生「只能查看」连结", "Create view-only link"], copy: ["复制", "Copy"], copied: ["已复制", "Copied"],
   valid_until: ["有效到 {d}", "Valid until {d}"], revoke_all: ["让所有连结失效", "Revoke all links"], calendar: ["日历", "Calendar"],
   notifications: ["通知", "Notifications"], no_notes: ["没有通知", "No notifications"], view: ["查看", "View"], join_cal_q: ["加入「{name}」？", "Join “{name}”?"],

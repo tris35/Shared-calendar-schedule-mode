@@ -441,7 +441,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const missingBrand = data.events.filter((e) => pm.has(e.month) && !BRANDS.includes(e.brand)).sort((x, y) => String(x.date).localeCompare(String(y.date)));
     const listHtml = `<div class="untag-list"${ui.untagOpen ? '' : ' hidden'}><div class="tw"><table class="mini"><thead><tr><th>日期</th><th>添加的人</th><th>类型</th><th>活动名称</th></tr></thead><tbody>${
       missingBrand.map((e) => `<tr><td>${fmtDate(String(e.date))}</td><td>${esc(e.person || '—')}</td><td>${esc(e.type || '—')}</td><td class="raw">${esc(e.title || '—')}</td></tr>`).join('')
-    }</tbody></table></div><p class="untag-tip">请在日历上帮这些活动勾选 Legends 或 WM，勾好后就会自动算进去。</p></div>`;
+    }</tbody></table></div></div>`;
     document.querySelectorAll('[data-untagged]').forEach((n) => {
       n.hidden = !untagged;
       if (!untagged) { n.innerHTML = ''; return; }

@@ -37,12 +37,19 @@ export function cleanTemplates(list: any): any[] {
 /** 第 2 版：模板固定 3 个（选片 / 了解 / 普通），只能改名字 */
 export function renameTemplates(current: any[], input: any): any[] {
   if (!Array.isArray(input)) throw new Error("模板格式不正确");
-  const names = new Map(input.map((t: any) => [String(t?.id ?? ""), String(t?.name ?? "").trim().slice(0, 20)]));
+  const byId = new Map(input.map((t: any) => [String(t?.id ?? ""), t]));
   return DEFAULT_TEMPLATES.map((d) => {
-    const old = current.find((t) => t.id === d.id) || d;
-    const n = names.get(d.id);
+    const old: any = current.find((t) => t.id === d.id) || d;
+    const t: any = byId.get(d.id);
+    const n = t && t.name !== undefined ? String(t.name ?? "").trim().slice(0, 20) : undefined;
     if (n === "") throw new Error("请填写模板名称");
-    return { id: d.id, name: n ?? old.name, kind: d.kind };
+    // 新增活动时的预设内容：标题、备注、时长（分钟，0 = 不设）
+    const pick = (k: string) => (t && t[k] !== undefined ? t[k] : old[k]);
+    const title = String(pick("def_title") ?? "").trim().slice(0, 300);
+    const notes = String(pick("def_notes") ?? "").slice(0, 5000);
+    const mins = Math.round(Number(pick("def_mins") ?? 0));
+    if (!Number.isFinite(mins) || mins < 0 || mins > 1440) throw new Error("时长不正确");
+    return { id: d.id, name: n ?? old.name, kind: d.kind, def_title: title, def_notes: notes, def_mins: mins };
   });
 }
 

@@ -18,7 +18,7 @@ async function renderPeople(sec = "member") {
     <div class="card" data-part="access"><div class="card-head"><h2>${t("admins")}</h2></div><div class="list" id="adm-list"></div></div>` : ""}
     <div class="card" data-part="label"><div class="card-head"><h2>${t("labels")}</h2>${canEdit() ? `<button class="btn sm" id="lab-add">${ICON.plus}${t("new_label")}</button>` : ""}</div><div class="labels" id="lab-list"></div></div>
     ${isAdmin() ? `<div class="card" data-part="label"><div class="card-head"><h2>${t("templates")}</h2></div>
-      <div class="tpl-row">${(state.config.templates || []).map((x) => `<input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}">`).join("")}</div>
+      <div class="tpl-row">${(state.config.templates || []).map((x) => `<div class="tpl-in"><input class="input" data-tn="${x.id}" maxlength="20" value="${esc(x.name)}" aria-label="${esc(x.name)}"><button type="button" class="btn ghost sm" data-tpl-edit="${x.id}">${t("tpl_edit")}</button></div>`).join("")}</div>
       <div class="row"><button class="btn sm" id="tpl-rename">${t("save")}</button></div></div>` : ""}
   </section>`;
   $$("[data-part]").forEach((c) => (c.hidden = c.dataset.part !== sec));
@@ -27,10 +27,11 @@ async function renderPeople(sec = "member") {
   // 模板（选片 / 了解 / 普通）的名字：放在 Label 页
   $("#tpl-rename")?.addEventListener("click", async () => {
     try {
-      const r = await api("/api/event-templates", { method: "PUT", body: { templates: $$("[data-tn]").map((i) => ({ id: i.dataset.tn, name: i.value })) } });
+      const r = await api("/api/event-templates", { method: "PUT", body: { templates: $$("[data-tn]").map((i) => ({ ...tplOf(i.dataset.tn), name: i.value })) } });
       state.config.templates = r.templates; toast(t("saved")); chime("ok");
     } catch (e) { fail(e); }
   });
+  $$("[data-tpl-edit]").forEach((b) => b.addEventListener("click", () => openTplDlg(b.dataset.tplEdit, () => renderPeople(sec))));
   $("#lab-add")?.addEventListener("click", () => openLabelDlg(() => drawLabels()));
   drawLabels();
   $("#people").innerHTML = Array.from({ length: 4 }, (_, i) => sk("sk-person", `animation-delay:${i * 0.08}s`)).join("");
@@ -93,4 +94,33 @@ function drawLabels() {
     const b = e.target.closest("[data-l]"); if (!b || !isAdmin()) return;
     openLabelDlg(() => drawLabels(), state.config.labelList.find((x) => x.id === b.dataset.l));
   };
+}
+
+// 模板弹层：改模板名字 + 新增活动时的预设内容（标题、时长、备注）。保存后关闭
+function openTplDlg(id, done) {
+  const x = (state.config.templates || []).find((y) => y.id === id); if (!x) return;
+  const durs = [0, 30, 60, 90, 120, 180, 240, 480];
+  const durTxt = (m) => (!m ? t("tpl_no_dur") : m % 60 ? `${Math.floor(m / 60) ? Math.floor(m / 60) + "h " : ""}${m % 60}m` : `${m / 60}h`);
+  showDlg("#dlg2", `<form class="dlg" id="tpl-form" novalidate>
+    <div class="dlg-head"><h2>${t("tpl_edit_t")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body">
+      <div class="field"><label for="tp-name">${t("tpl_name")}</label><input class="input" id="tp-name" maxlength="20" value="${esc(x.name)}"></div>
+      <div class="field"><label for="tp-title">${t("tpl_def_title")}</label><input class="input" id="tp-title" maxlength="300" value="${esc(x.def_title || "")}" placeholder="${t("add_title")}"></div>
+      <div class="field"><label for="tp-mins">${t("tpl_def_dur")}</label><select class="input" id="tp-mins">${[...new Set([...durs, x.def_mins || 0])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${m === (x.def_mins || 0) ? "selected" : ""}>${durTxt(m)}</option>`).join("")}</select></div>
+      <div class="field"><label for="tp-notes">${t("tpl_def_notes")}</label><textarea class="input" id="tp-notes" rows="6" maxlength="5000" placeholder="${t("notes")}">${esc(x.def_notes || "")}</textarea></div>
+      <p class="err" id="tp-err"></p>
+    </div>
+    <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>${t("cancel")}</button><button class="btn" type="submit">${t("save")}</button></div>
+  </form>`, (d) => {
+    $("#tpl-form", d).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("#tp-name", d).value.trim();
+      if (!name) { $("#tp-err", d).textContent = t("tpl_need_name"); $("#tp-name", d).focus(); return; }
+      const list = state.config.templates.map((y) => (y.id === id ? { ...y, name, def_title: $("#tp-title", d).value, def_mins: Number($("#tp-mins", d).value), def_notes: $("#tp-notes", d).value } : y));
+      try {
+        const r = await api("/api/event-templates", { method: "PUT", body: { templates: list } });
+        state.config.templates = r.templates; d.close(); toast(t("saved")); chime("ok"); done?.();
+      } catch (er) { $("#tp-err", d).textContent = er.message || String(er); }
+    });
+  });
 }

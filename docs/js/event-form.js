@@ -127,8 +127,9 @@ function drawForm() {
     $("#f-discard", d)?.addEventListener("click", () => { store.set(draftKey(f), null); Object.assign(f, JSON.parse(f.base)); f.restored = false; f.draftSaved = false; f.errs = {}; drawForm(); });
     // 实时检查：离开输入框时检查，改对了马上消失
     const tIn = $("#f-title", d), tMsg = $("#m-title", d);
-    tIn.addEventListener("blur", () => { f.errs.title = tIn.value.trim() ? "" : t("need_title"); fieldMsg(tIn, tMsg, f.errs.title); });
-    tIn.addEventListener("input", () => { if (f.errs.title && tIn.value.trim()) { f.errs.title = ""; fieldMsg(tIn, tMsg, ""); } });
+    // 只有打过字才在离开时检查：不然点模板时提示跳出来，把按钮推走，点不到
+    tIn.addEventListener("blur", () => { if (!tIn.dataset.typed && !f.errs.title) return; f.errs.title =tIn.value.trim() ? "" : t("need_title"); fieldMsg(tIn, tMsg, f.errs.title); });
+    tIn.addEventListener("input", () => { tIn.dataset.typed = "1"; if (f.errs.title && tIn.value.trim()) { f.errs.title = ""; fieldMsg(tIn, tMsg, ""); } });
     const chkTime = () => { const st = $("#f-st", d)?.value, et = $("#f-et", d)?.value; f.errs.et = st && et && et <= st ? t("end_after_start") : ""; fieldMsg($("#f-et", d), $("#m-et", d), f.errs.et); };
     $("#f-et", d)?.addEventListener("blur", chkTime);
     $("#f-et", d)?.addEventListener("input", () => { if (f.errs.et) chkTime(); });
@@ -140,7 +141,7 @@ function drawForm() {
       readForm();
       if (x.id === "add-lab") return openLabelDlg((l) => { if (l) { form.label_id = l.id; form.template_id = l.template_id || (state.config.templates || []).find((x) => x.kind === "normal")?.id || form.template_id; } drawForm(); });
       if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
-      if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; const l = (state.config.labelList || []).find((y) => y.id === f.label_id); if (l && (tplOf(l.template_id)?.kind || "normal") !== tplOf(f.template_id)?.kind) f.label_id = ""; } }
+      if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; applyTplDefaults(f); const l = (state.config.labelList || []).find((y) => y.id === f.label_id); if (l && (tplOf(l.template_id)?.kind || "normal") !== tplOf(f.template_id)?.kind) f.label_id = ""; } }
       if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
       if (x.dataset.lab) pickLabel(f, x);
       drawForm();
@@ -269,4 +270,15 @@ function openLabelDlg(done, edit = null) {
     });
   });
   draw();
+}
+
+// 新增活动时选模板：标题和备注是空的才填进模板的预设；有设时长就把结束时间算好
+function applyTplDefaults(f) {
+  const x = tplOf(f.template_id); if (!x || f.id) return;
+  if (!(f.title || "").trim() && x.def_title) f.title = x.def_title;
+  if (!(f.notes || "").trim() && x.def_notes) f.notes = x.def_notes;
+  if (x.def_mins && !f.all_day && f.st) {
+    const [h, m] = f.st.split(":").map(Number), e = Math.min(h * 60 + m + x.def_mins, 23 * 60 + 59);
+    f.et = `${String(Math.floor(e / 60)).padStart(2, "0")}:${String(e % 60).padStart(2, "0")}`;
+  }
 }
