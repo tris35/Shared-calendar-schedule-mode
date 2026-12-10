@@ -519,7 +519,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const can = meta.canEdit;
     const listHtml = `<div class="untag-list"${ui.untagOpen ? '' : ' hidden'}>${can ? `<div class="ub-top"><input class="ub-q" type="search" placeholder="搜索活动名称" aria-label="搜索活动名称" value="${esc(ub.q)}"><button type="button" class="ghost-btn ub-all"></button><span class="ub-n"></span></div>` : ''}
       <div class="tw"><table class="mini"><thead><tr>${can ? '<th class="ub-c"></th>' : ''}<th>日期</th><th>添加的人</th><th>类型</th><th>活动名称</th></tr></thead><tbody>${
-      missingBrand.map((e) => `<tr data-uid="${esc(String(e.id))}" data-ut="${esc(String(e.title || '').toLowerCase())}"${ubHit(e.title) ? '' : ' hidden'}>${can ? `<td class="ub-c"><input type="checkbox" class="ub-ck" aria-label="${esc(e.title || '')}"${ub.sel.has(String(e.id)) ? ' checked' : ''}></td>` : ''}<td>${fmtDate(String(e.date))}</td><td>${esc(e.person || '—')}</td><td>${esc(e.type || '—')}</td><td class="raw">${esc(e.title || '—')}</td></tr>`).join('')
+      missingBrand.map((e) => `<tr class="ub-open" data-open="${esc(String(e.id))}" tabindex="0" title="打开活动" data-uid="${esc(String(e.id))}" data-ut="${esc(String(e.title || '').toLowerCase())}"${ubHit(e.title) ? '' : ' hidden'}>${can ? `<td class="ub-c"><input type="checkbox" class="ub-ck" aria-label="${esc(e.title || '')}"${ub.sel.has(String(e.id)) ? ' checked' : ''}></td>` : ''}<td>${fmtDate(String(e.date))}</td><td>${esc(e.person || '—')}</td><td>${esc(e.type || '—')}</td><td class="raw">${esc(e.title || '—')}</td></tr>`).join('')
     }</tbody></table></div>${can ? '<div class="ub-set"></div>' : ''}</div>`;
     document.querySelectorAll('[data-untagged]').forEach((n) => {
       n.hidden = !untagged;
@@ -595,7 +595,11 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const tg = ev.target.closest('[data-toggle]');
     if (tg) return void toggleEx(Number(tg.dataset.toggle));
     const row = ev.target.closest('[data-open]');
-    if (row) openEvent(Number(row.dataset.open));
+    if (row && !ev.target.closest('.ub-c')) openEvent(Number(row.dataset.open)); // 点勾选框只勾选，不打开
+  });
+  // 没勾选的列表：在一行上按 Enter 打开那个活动
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.matches?.('tr.ub-open')) openEvent(Number(ev.target.dataset.open));
   });
   document.addEventListener('keydown', (ev) => {
     if ($('evm').hidden) return;
