@@ -8,7 +8,7 @@ function navTree() {
   const tree = [{ id: "calendar", icon: "calendar" }];
   if (isAdmin()) tree.push({ grp: "report", icon: "sales", kids: ["photo", "sales"] });
   tree.push({ grp: "team", icon: "people", kids: ["member", "label", "access"] });
-  tree.push({ grp: "settings", icon: "gear", kids: ["profile", "general", "google", ...(isAdmin() ? ["storage", "backup"] : []), "activity"] });
+  tree.push({ grp: "settings", icon: "gear", kids: ["profile", "general", "activity"] });
   return tree;
 }
 // Settings 里这几项不是页面，是打开设置窗口的某一块

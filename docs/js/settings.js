@@ -31,10 +31,10 @@ async function openSettings(sec = "profile") {
         <div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === (me.timezone || tz()) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div></div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
-      <div class="sec" id="s-google" data-sec="google">${state.cals.length > 1 && cal ? `<h3><span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}${tip(t("g_per_cal"))}</h3>` : ""}<div id="g-box"></div></div>
+      <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
-      <div class="sec" data-sec="storage"><div id="st-box">${sk("", "height:46px")}</div></div>
-      <div class="sec" data-sec="backup"><div class="sub" id="bk-info">${t("no_backup")}</div>
+      <div class="sec" data-sec="storage"><h3>${t("nav_storage")}</h3><div id="st-box">${sk("", "height:46px")}</div></div>
+      <div class="sec" data-sec="backup"><h3>${t("nav_backup")}</h3><div class="sub" id="bk-info">${t("no_backup")}</div>
         <div class="lbl" style="margin-top:6px">${t("now_data")}</div>
         <div class="row"><button class="btn sm" data-dl="csv">${t("dl_csv")}</button><button class="btn ghost sm" data-dl="json">${t("dl_json")}</button></div>
         <div id="bk-saved"></div><div class="sub" id="bk-photos"></div></div>
@@ -43,7 +43,9 @@ async function openSettings(sec = "profile") {
       <div class="sec" data-sec="profile"><div class="row"><button class="btn ghost" id="s-logout">${t("logout")}</button></div></div>
     </div></div>`;
   showDlg("#sheet", html, (d) => {
-    $$("[data-sec]", d).forEach((x) => (x.hidden = x.dataset.sec !== sec));
+    // General = 语言 / 外观 / 时区 + Google Sync + Photo Space + Backup
+    const PART = { general: ["general", "google", "storage", "backup"] };
+    $$("[data-sec]", d).forEach((x) => (x.hidden = !(PART[sec] || [sec]).includes(x.dataset.sec)));
     d.addEventListener("click", (e) => {
       const x = e.target.closest("[data-emo],[data-col]"); if (!x || !d.querySelector("#s-prof").contains(x)) return;
       if (x.dataset.emo) p.emoji = x.dataset.emo; else p.color = x.dataset.col;

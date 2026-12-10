@@ -29,7 +29,7 @@ async function boot() {
   if (pendingJoin) { store.set("join", null); await askJoin(pendingJoin); }
   await loadConfig();
   renderApp();
-  if (googleOk) openSettings("google"); else if (location.hash === "#settings") openSettings();
+  if (googleOk) openSettings("general"); else if (location.hash === "#settings") openSettings();
   startLoops();
 }
 async function loadConfig() { state.config = await api("/api/config"); }
