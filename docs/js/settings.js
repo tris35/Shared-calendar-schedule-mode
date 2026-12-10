@@ -204,7 +204,7 @@ async function drawGoogle(d) {
   const linked = cs ? `<div class="g-linked">🔗 ${t("g_linked", { g: cs.gmail, n: cs.by })}</div>` : "";
   // 只有日历的创建者（owner）有同步的按钮，也可以把创建者交给别人
   const owner = state.config?.calendarRole === "owner";
-  const xfer = owner ? `<div class="g-xfer"><div class="row"><button class="btn ghost sm" id="g-xfer">${t("xfer_btn")}</button>${tip(t("xfer_help"))}</div><div id="g-xfer-box" hidden></div></div>` : "";
+  const xfer = ""; // 「交给别人」在 Label & Team ▸ Access
   if (cs && !cs.mine) { box.innerHTML = `${linked}${xfer}`; wireXfer(d, box); return; }
   if (!me.google && !owner) { box.innerHTML = `<p class="sub">${t("g_not_linked")}</p>`; return; }
   if (!me.google) {
@@ -234,7 +234,7 @@ async function drawGoogle(d) {
   };
 }
 // 把日历的创建者（和 Google 同步）交给另一个成员
-function wireXfer(d, box) {
+function wireXfer(d, box) { // d：要关掉的视窗（在 Access 页是 null）
   const b = $("#g-xfer", box); if (!b) return;
   b.onclick = async () => {
     const wrap = $("#g-xfer-box", box);
@@ -243,14 +243,14 @@ function wireXfer(d, box) {
     try { people = (await api("/api/people")).filter((p) => p.id !== state.me.id); } catch (e) { return fail(e); }
     wrap.innerHTML = people.length ? `<div class="row"><select class="input" id="g-xfer-to" aria-label="${t("xfer_btn")}">${people.map((p) => `<option value="${p.id}">${esc((p.emoji || "") + " " + p.name)}</option>`).join("")}</select>
       <button class="btn sm" id="g-xfer-go">${t("xfer_go")}</button></div>` : `<div class="empty">${t("xfer_nobody")}<button class="btn sm" data-goinvite>${t("inv_make")}</button></div>`;
-    $("[data-goinvite]", wrap)?.addEventListener("click", () => { d.close(); go("access"); setTimeout(() => $("#inv-mail")?.focus(), 600); });
+    $("[data-goinvite]", wrap)?.addEventListener("click", () => { d?.close(); go("access"); setTimeout(() => $("#inv-mail")?.focus(), 600); });
     wrap.hidden = false;
     $("#g-xfer-go", wrap)?.addEventListener("click", async () => {
       const sel = $("#g-xfer-to", wrap), name = sel.options[sel.selectedIndex].textContent.trim();
       if (!(await confirmBox({ title: t("cf_xfer", { n: name }), text: t("cf_xfer_t", { n: name }), ok: t("xfer_go") }))) return;
       try {
         await api(`/api/calendars/${state.config.calendarId}/transfer`, { method: "POST", body: { userId: Number(sel.value) } });
-        toast(t("xfer_done", { n: name })); chime("ok"); d.close(); boot();
+        toast(t("xfer_done", { n: name })); chime("ok"); d?.close(); boot();
       } catch (e) { fail(e); }
     });
   };

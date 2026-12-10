@@ -90,7 +90,7 @@ const T = {
   g_linked: ["已同步：<b>{g}</b>", "Synced with <b>{g}</b>"],
   g_linked_other: ["这个日历已经和 Google 日历同步，你不用再连接。", "This calendar is already synced with Google Calendar. You don't need to connect."],
   g_not_linked: ["还没有连接 Google 日历", "Not linked to Google Calendar yet"],
-  xfer_btn: ["交给别人", "Transfer to someone"], xfer_go: ["交出", "Transfer"],
+  xfer_btn: ["交给别人", "Transfer to someone"], xfer_title: ["日历创建者", "Calendar Creator"], xfer_go: ["交出", "Transfer"],
   xfer_help: ["对方会变成这个日历的创建者，并接手 Google 同步（同一个 Gmail 继续同步）。你会变成管理员。", "They become this calendar's creator and take over Google sync (the same Gmail keeps syncing). You become an admin."],
   xfer_nobody: ["还没有其他成员", "No other members yet"],
   cf_xfer: ["交给 {n}？", "Transfer to {n}?"], cf_xfer_t: ["{n} 会变成创建者，Google 同步的设定也会交给 {n}。之后只有 {n} 可以改同步，或再交给别人。", "{n} becomes the creator and takes over the Google sync settings. After this, only {n} can change the sync or transfer it again."],

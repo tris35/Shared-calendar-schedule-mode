@@ -994,3 +994,4 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .ef-top .ticks{margin-top:10px}
 #tpl-box .tp-lab-h{margin:22px 0 10px}
 #fix-tpl > .row{margin-top:16px}
+.xfer-h{display:flex;align-items:center;gap:8px}
