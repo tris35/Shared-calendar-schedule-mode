@@ -954,7 +954,7 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .vcap-blobs{filter:url(#goo);pointer-events:none}
 .vcap-blob,.vcap-lab{position:absolute;top:0;left:0;width:var(--bw);height:100%;border-radius:999px;transform:translateX(var(--x,0px));transition:transform .78s cubic-bezier(.34,1.45,.5,1),opacity .25s}
 .vcap-blob{background:linear-gradient(180deg,var(--glass-a),var(--glass-b));transform:translateX(var(--x,0px)) scale(var(--s,1))}
-.vcap-blob.on{background:linear-gradient(135deg,#2563eb,#0ea5e9)}
+.vcap-blob.on{background:linear-gradient(135deg,#2563eb,#0ea5e9);z-index:1}
 .vcap-lab{all:unset;box-sizing:border-box;position:absolute;top:0;left:0;width:var(--bw);height:100%;border-radius:999px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;
   font-weight:700;font-size:14px;color:var(--glass-ink);transform:translateX(var(--x,0px));transition:transform .78s cubic-bezier(.34,1.45,.5,1),opacity .25s;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px var(--glass-edge)}
