@@ -26,7 +26,7 @@ async function openSettings() {
       </div>
       <div class="sec"><div class="row">
         <div class="field"><label for="s-lang">${t("language")}</label><select class="input" id="s-lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === lang ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-        <div class="field"><span class="lbl">${t("appearance")}</span><div class="seg" role="group" id="s-theme">${["dark", "light"].map((k) => `<button type="button" data-theme-pick="${k}" aria-pressed="${(store.get("theme") === "light" ? "light" : "dark") === k}">${t("theme_" + k)}</button>`).join("")}</div></div>
+        <div class="field"><span class="lbl">${t("appearance")}</span><div class="seg" role="group" id="s-theme">${["dark", "light"].map((k) => `<button type="button" data-theme-pick="${k}" aria-pressed="${(store.get("theme") === "dark" ? "dark" : "light") === k}">${t("theme_" + k)}</button>`).join("")}</div></div>
         <div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === (me.timezone || tz()) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div></div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>

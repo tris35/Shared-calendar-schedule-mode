@@ -397,6 +397,11 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const l = ratesInMonth(m, 'Legends', cat), w = ratesInMonth(m, 'WM', cat);
     if (l.length === 1 && w.length === 1 && l[0].rate === w[0].rate) return [money(l[0].rate), 'Legends + WM'];
     const change = [...l.slice(1).map((x) => `Legends ${fmtDate(x.from)} 起 ${money(x.rate)}`), ...w.slice(1).map((x) => `WM ${fmtDate(x.from)} 起 ${money(x.rate)}`)];
+    // 只有一个品牌设了 Rate：大字只写那个数字，小字写清楚两边（不再写成「1,400 / —」）
+    if (!change.length && l.length <= 1 && w.length <= 1 && (l.length + w.length) === 1) {
+      const lr = l[0]?.rate, wr = w[0]?.rate, side = (r) => (r == null ? '未设定' : 'RM ' + money(r));
+      return [money(lr ?? wr), `Legends ${side(lr)} · WM ${side(wr)}`];
+    }
     return [`${show(l)} / ${show(w)}`, change.length ? change.join('；') : 'Legends / WM'];
   }
   // "17 × RM 1,400" for one rate; "(Legends 17 × RM 1,400) + (WM 13 × RM 1,400)" when there are several
@@ -409,6 +414,8 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     });
     return terms.length > 1 ? terms.map((t) => `(${t})`).join(' + ') : terms[0] || '—';
   };
+  // Rate In Use：数字前面加小字 RM，后面加 per event（「未设定」「按日期」照原样）
+  const rateHtml = (rv) => (/^[\d.,]+$/.test(String(rv)) ? `<small>RM</small>${esc(rv)}<span class="per">per event</span>` : esc(rv));
   const rm = (v) => (v == null ? '未设定' : `<small>RM</small>${esc(money(v))}`);
 
   /* ---------- render ---------- */
@@ -536,11 +543,12 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const f = fx(m).photo || { brand: {}, people: [], rate: {} };
     const bs = brandsNow(), total = r2(bs.reduce((t, b) => t + (Number(f.brand?.[b]) || 0), 0));
     const [rv, rs] = fixedRateKpi(f.rate);
-    $('p-rate').innerHTML = esc(rv); $('p-rate-sub').textContent = rs;
+    $('p-rate').innerHTML = rateHtml(rv); $('p-rate-sub').textContent = rs;
     const rows = (f.people || []).filter((x) => (x.brand ? x.brand === state.brand : state.brand === 'all')).map((x) => ({ person: x.person, amount: Number(x.amount) || 0, n: x.n ?? null }));
     const n = rows.some((r) => r.n != null) ? rows.reduce((t, r) => t + (r.n || 0), 0) : null;
     $('p-non').textContent = n == null ? '—' : int(n);
-    $('p-non-sub').textContent = n == null ? '固定数据 · 没有场次明细' : `${int(n)} Events · 固定数据`;
+    $('p-non-sub').textContent = n == null ? '固定数据 · 没有场次明细' : `${int(n)} events · 固定数据`;
+    $('p-non-bar').style.width = '0%';
     $('p-amt').innerHTML = rm(total);
     $('p-amt-sub').textContent = state.brand === 'all' ? `Legends RM ${money(Number(f.brand?.Legends) || 0)} + WM RM ${money(Number(f.brand?.WM) || 0)}` : '固定数据';
     $('p-norate').hidden = true;
@@ -564,7 +572,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     const total = r2(rows.reduce((t, r) => t + r.amount, 0));
     const byB = (b) => r2((f.people || []).reduce((t, x) => t + (Number(x[b]) || 0), 0));
     const [rv, rs] = fixedRateKpi(f.rate);
-    $('s-rate').innerHTML = esc(rv); $('s-rate-sub').textContent = rs;
+    $('s-rate').innerHTML = rateHtml(rv); $('s-rate-sub').textContent = rs;
     $('s-count').textContent = '—'; $('s-count-sub').textContent = '固定数据 · 没有次数明细';
     $('s-amt').innerHTML = rm(total);
     $('s-amt-sub').textContent = state.brand === 'all' ? `Legends RM ${money(byB('Legends'))} + WM RM ${money(byB('WM'))}` : '固定数据';
@@ -591,9 +599,11 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     $('p-chart-title').textContent = 'Events By Person';
     const c = periodCalc('photo', periodMonths());
     const [rv, rs] = rateKpi('photo', c);
-    $('p-rate').innerHTML = esc(rv); $('p-rate-sub').textContent = rs;
+    $('p-rate').innerHTML = rateHtml(rv); $('p-rate-sub').textContent = rs;
     $('p-non').textContent = int(c.a);
-    $('p-non-sub').textContent = `${c.a + c.b ? Math.round((c.a / (c.a + c.b)) * 100) : 0}% Of ${int(c.a + c.b)} Total Events · ${int(c.b)} All Soft`;
+    const pct = c.a + c.b ? Math.round((c.a / (c.a + c.b)) * 100) : 0;
+    $('p-non-sub').textContent = `of ${int(c.a + c.b)} events · ${pct}%`;
+    $('p-non-bar').style.width = pct + '%';
     $('p-amt').innerHTML = rm(c.amount); $('p-amt-sub').textContent = formula(c) + fixedNote(c);
     $('p-norate').hidden = !c.missing;
     document.querySelectorAll('[data-go-rates]').forEach((b) => { b.hidden = !isAdmin; });
@@ -607,7 +617,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     $('s-h1').textContent = '上门了解'; $('s-h2').textContent = 'VC了解';
     const c = periodCalc('sales', periodMonths());
     const [rv, rs] = rateKpi('sales', c);
-    $('s-rate').innerHTML = esc(rv); $('s-rate-sub').textContent = rs;
+    $('s-rate').innerHTML = rateHtml(rv); $('s-rate-sub').textContent = rs;
     $('s-count').textContent = int(c.a + c.b);
     $('s-count-sub').textContent = `上门了解 ${int(c.a)} + VC了解 ${int(c.b)}`;
     $('s-amt').innerHTML = rm(c.amount); $('s-amt-sub').textContent = formula(c) + fixedNote(c);
