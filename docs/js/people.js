@@ -99,7 +99,7 @@ function drawLabels() {
   };
 }
 
-// 模板弹层：改模板名字 + 新增活动时的预设内容（标题、时长、备注）。保存后关闭
+// 模板弹层：改模板名字、固定栏位的名字，新增 / 删除自己的栏位。保存后关闭
 function openTplDlg(id, done) {
   const x = (state.config.templates || []).find((y) => y.id === id); if (!x) return;
   const fields = TPL_FIELDS[x.kind] || [];
@@ -109,19 +109,52 @@ function openTplDlg(id, done) {
     <div class="dlg-head"><h2>${t("tpl_edit_t")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
       <div class="field"><label for="tp-name">${t("tpl_name")}</label><input class="input" id="tp-name" maxlength="20" value="${esc(x.name)}"></div>
-      ${fields.length ? `<div class="ticks tpl-fields">${fields.map((f) => `<div class="tick-f"><span class="tick-l">${inp(f, "tf-title")} <i>*</i></span>
+      ${fields.length ? `<div class="ticks tpl-fields">${fields.map((f) => `<div class="tick-f"><span class="tick-l">${inp(f, "tf-title")} <i>*</i><span class="xf-lock" title="${t("xf_locked")}" aria-label="${t("xf_locked")}">🔒</span></span>
         ${f === "person" ? `<select class="input" disabled><option>${t("choose_person")}</option></select>` : `<div class="seg tf-opts">${opts(f).map((o) => inp(o, "tf-opt")).join("")}</div>`}</div>`).join("")}</div>`
-        : `<p class="empty">${t("tpl_no_fields")}</p>`}
+        : ""}
+      <div id="xf-list" class="xf-list"></div>
+      <button type="button" class="btn ghost sm" id="xf-add">＋ ${t("xf_add")}</button>
       <p class="err" id="tp-err"></p>
     </div>
     <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>${t("cancel")}</button><button class="btn" type="submit">${t("save")}</button></div>
   </form>`, (d) => {
+    // 自己加的栏位：名字、种类、必填、选项（按钮 / 下拉）；可以新增、删除
+    let xf = (x.fields || []).map((f) => ({ ...f, options: [...(f.options || [])] }));
+    const TYPES = ["text", "buttons", "select", "date", "amount"];
+    const read = () => $$("[data-xi]", d).forEach((row) => {
+      const f = xf[Number(row.dataset.xi)];
+      f.name = $(".xf-name", row).value; f.type = $(".xf-type", row).value; f.required = $(".xf-req", row).checked;
+      f.options = $$(".xf-opt", row).map((o) => o.value);
+    });
+    const drawX = () => {
+      $("#xf-list", d).innerHTML = xf.map((f, i) => `<div class="xf-card" data-xi="${i}">
+        <div class="xf-top"><input class="input xf-name" maxlength="30" placeholder="${t("xf_name")}" aria-label="${t("xf_name")}" value="${esc(f.name || "")}">
+          <select class="input xf-type" aria-label="${t("xf_type")}">${TYPES.map((ty) => `<option value="${ty}"${f.type === ty ? " selected" : ""}>${t("xf_t_" + ty)}</option>`).join("")}</select>
+          <label class="xf-reqw"><input type="checkbox" class="xf-req"${f.required ? " checked" : ""}> ${t("xf_req")}</label>
+          <button type="button" class="icon-btn xf-del" aria-label="${t("xf_del")}" title="${t("xf_del")}">${ICON.trash || "🗑"}</button></div>
+        ${f.type === "buttons" || f.type === "select" ? `<div class="xf-opts">${(f.options.length ? f.options : [""]).map((o, j) => `<span class="xf-optw"><input class="input xf-opt" maxlength="40" placeholder="${t("xf_opt")} ${j + 1}" value="${esc(o)}"><button type="button" class="xf-optx" data-oj="${j}" aria-label="${t("delete")}">✕</button></span>`).join("")}<button type="button" class="btn ghost sm xf-optadd">＋ ${t("xf_opt_add")}</button></div>` : ""}
+      </div>`).join("");
+    };
+    drawX();
+    $("#xf-add", d).onclick = () => { read(); xf.push({ id: "", name: "", type: "text", required: false, options: [] }); drawX(); $$(".xf-name", d).pop()?.focus(); };
+    $("#xf-list", d).addEventListener("change", (e) => { if (e.target.classList.contains("xf-type")) { read(); drawX(); } });
+    $("#xf-list", d).addEventListener("click", (e) => {
+      const row = e.target.closest("[data-xi]"); if (!row) return;
+      const i = Number(row.dataset.xi);
+      if (e.target.closest(".xf-del")) { read(); xf.splice(i, 1); return drawX(); }
+      if (e.target.closest(".xf-optadd")) { read(); xf[i].options.push(""); drawX(); return $$(`[data-xi="${i}"] .xf-opt`, d).pop()?.focus(); }
+      const ox = e.target.closest(".xf-optx"); if (ox) { read(); xf[i].options.splice(Number(ox.dataset.oj), 1); return drawX(); }
+    });
     $("#tpl-form", d).addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = $("#tp-name", d).value.trim();
       if (!name) { $("#tp-err", d).textContent = t("tpl_need_name"); $("#tp-name", d).focus(); return; }
       const labels = {}; $$("[data-fl]", d).forEach((i) => { labels[i.dataset.fl] = i.value.trim(); });
-      const list = state.config.templates.map((y) => (y.id === id ? { ...y, name, labels } : y));
+      read();
+      const fields = xf.map((f) => ({ ...f, name: f.name.trim(), options: f.type === "buttons" || f.type === "select" ? f.options.map((o) => o.trim()).filter(Boolean) : undefined }));
+      const bad = fields.findIndex((f) => !f.name);
+      if (bad >= 0) { $("#tp-err", d).textContent = t("xf_need_name"); $$(".xf-name", d)[bad]?.focus(); return; }
+      const list = state.config.templates.map((y) => (y.id === id ? { ...y, name, labels, fields } : y));
       try {
         const r = await api("/api/event-templates", { method: "PUT", body: { templates: list } });
         state.config.templates = r.templates; d.close(); toast(t("saved")); chime("ok"); done?.();

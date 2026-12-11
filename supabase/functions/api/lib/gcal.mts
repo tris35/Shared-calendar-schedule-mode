@@ -7,7 +7,7 @@ import { Buffer } from "node:buffer";
 import * as db from "./db.mts";
 import { env, apiBase, appUrl } from "./env.mts";
 import { deletePhotoData } from "./photos.mts";
-import { calLabels, labelForGoogleColor } from "./dashboard.mts";
+import { calLabels, labelForGoogleColor, calTemplates, extraLines } from "./dashboard.mts";
 export { deletePhotoData };
 import { getSettings, sign, verify, photoSignature, type Settings } from "./settings.mts";
 import { reminderAt, wallToUtc } from "./time.mts";
@@ -174,6 +174,8 @@ export async function eventDescription(e: any, siteUrl: string, tz: string, html
   // 负责人 = 建立的人
   const owner = e.creator_name || e.member_name;
   if (owner) lines.push(`👤 ${owner}`);
+  // 模板自己加的栏位（例如「地点：KL」）
+  if (e.extra) for (const [k, v] of extraLines(calTemplates(await db.getCalendar(e.calendar_id)).find((t: any) => t.id === e.template_id), e.extra)) lines.push(`${k}：${v}`);
   if (e.notes) lines.push(e.notes);
   const posts = feed.filter((f: any) => f.type !== "log");
   if (posts.length) {

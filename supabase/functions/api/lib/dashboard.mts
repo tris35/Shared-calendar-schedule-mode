@@ -34,7 +34,55 @@ export function cleanTemplates(list: any): any[] {
   return out;
 }
 
-/** 第 2 版：模板固定 3 个（选片 / 了解 / 普通），只能改名字 */
+// ---------- 模板自己加的栏位 ----------
+// 种类：text 打字、buttons 按钮选一个、select 下拉选一个、date 日期、amount 数额
+export const FIELD_TYPES = ["text", "buttons", "select", "date", "amount"];
+export function cleanFields(input: any): any[] {
+  if (input == null) return [];
+  if (!Array.isArray(input)) throw new Error("栏位格式不正确");
+  const out: any[] = [], ids = new Set<string>();
+  for (const f of input.slice(0, 20)) {
+    const name = String(f?.name ?? "").trim().slice(0, 30);
+    if (!name) throw new Error("请填写栏位名称");
+    const type = String(f?.type ?? "");
+    if (!FIELD_TYPES.includes(type)) throw new Error("无效的栏位种类");
+    let id = String(f?.id ?? "").trim().slice(0, 32);
+    if (!/^f[\w-]+$/.test(id) || ids.has(id)) id = `f${Date.now().toString(36)}${out.length}`;
+    ids.add(id);
+    const field: any = { id, name, type, required: !!f?.required };
+    if (type === "buttons" || type === "select") {
+      const opts = [...new Set((Array.isArray(f?.options) ? f.options : []).map((o: any) => String(o ?? "").trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+      if (!opts.length) throw new Error(`「${name}」至少要有一个选项`);
+      field.options = opts;
+    }
+    out.push(field);
+  }
+  return out;
+}
+/** 活动填的自订栏位：只留这个模板的栏位；enforce = 必填的一定要填 */
+export function resolveExtra(b: any, old: any, tpl: any, enforce: boolean) {
+  const fields: any[] = tpl?.fields || [];
+  const src = b.extra && typeof b.extra === "object" ? b.extra : old?.extra || {};
+  const out: Record<string, any> = {};
+  for (const f of fields) {
+    let v = src[f.id];
+    if (v == null || String(v).trim() === "") v = null;
+    else if (f.type === "text") v = String(v).trim().slice(0, 500);
+    else if (f.type === "buttons" || f.type === "select") { v = String(v); if (!f.options.includes(v)) throw new Error(`「${f.name}」的选项不正确`); }
+    else if (f.type === "date") { v = String(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`「${f.name}」的日期不正确`); }
+    else if (f.type === "amount") { const n = Number(String(v).replace(/,/g, "")); if (!Number.isFinite(n)) throw new Error(`「${f.name}」请填数字`); v = Math.round(n * 100) / 100; }
+    if (v == null && f.required && enforce) throw new Error(`请填写「${f.name}」`);
+    if (v != null) out[f.id] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** 显示用：[[栏位名, 值]]（Google 备注、备份） */
+export function extraLines(tpl: any, extra: any): [string, string][] {
+  if (!extra) return [];
+  return (tpl?.fields || []).filter((f: any) => extra[f.id] != null).map((f: any) => [f.name, f.type === "amount" ? Number(extra[f.id]).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) : String(extra[f.id])]);
+}
+
+/** 模板固定 3 个（选片 / 了解 / 普通）：可以改名字、必填栏位的显示名字、自己加栏位 */
 export function renameTemplates(current: any[], input: any): any[] {
   if (!Array.isArray(input)) throw new Error("模板格式不正确");
   const byId = new Map(input.map((t: any) => [String(t?.id ?? ""), t]));
@@ -43,19 +91,14 @@ export function renameTemplates(current: any[], input: any): any[] {
     const t: any = byId.get(d.id);
     const n = t && t.name !== undefined ? String(t.name ?? "").trim().slice(0, 20) : undefined;
     if (n === "") throw new Error("请填写模板名称");
-    // 新增活动时的预设内容：标题、备注、时长（分钟，0 = 不设）
     const pick = (k: string) => (t && t[k] !== undefined ? t[k] : old[k]);
-    const title = String(pick("def_title") ?? "").trim().slice(0, 300);
-    const notes = String(pick("def_notes") ?? "").slice(0, 5000);
-    const mins = Math.round(Number(pick("def_mins") ?? 0));
-    if (!Number.isFinite(mins) || mins < 0 || mins > 1440) throw new Error("时长不正确");
     // 必填栏位的名字（只改显示的字；存的值不变）：品牌 / 类型 / 负责人 和每个选项
     const keys = d.kind === "photo" ? ["brand", "type", "person", "Legends", "WM", "non_all_soft", "all_soft"]
       : d.kind === "sales" ? ["brand", "type", "person", "Legends", "WM", "visit", "vc"] : [];
     const raw = pick("labels") && typeof pick("labels") === "object" ? pick("labels") : {};
     const labels: Record<string, string> = {};
     for (const k of keys) { const v = String(raw[k] ?? "").trim().slice(0, 30); if (v) labels[k] = v; }
-    return { id: d.id, name: n ?? old.name, kind: d.kind, def_title: title, def_notes: notes, def_mins: mins, labels };
+    return { id: d.id, name: n ?? old.name, kind: d.kind, labels, fields: cleanFields(pick("fields")) };
   });
 }
 
@@ -74,7 +117,7 @@ export function cleanLabels(list: any): any[] {
     const name = String(l?.name ?? "").trim().slice(0, 30);
     const color = String(l?.color ?? "");
     if (!name) throw new Error("请填写标签名称");
-    if (!LABELS[color]) throw new Error("无效的颜色标签");
+    if (!LABELS[color] && color !== "0") throw new Error("无效的颜色标签"); // "0" = Default：跟着日历颜色
     let id = String(l?.id ?? "").trim().slice(0, 40) || `l${Date.now().toString(36)}${out.length}`;
     if (!/^[\w-]+$/.test(id) || ids.has(id)) id = `l${Date.now().toString(36)}${out.length}`;
     ids.add(id);
@@ -88,7 +131,7 @@ export function cleanLabels(list: any): any[] {
 
 /** Google 的颜色（colorId 1–11）→ 这个日历里对应的标签（同一个颜色的优先，再来是同步时会变成这个颜色的） */
 export function labelForGoogleColor(labels: any[], colorId: string | null | undefined) {
-  if (!colorId) return null;
+  if (!colorId) return labels.find((l) => String(l.color) === "0") || null; // Google 没设颜色 = Default
   return labels.find((l) => String(l.color) === String(colorId)) || labels.find((l) => (LABELS as any)[l.color]?.google === String(colorId)) || null;
 }
 
@@ -98,7 +141,7 @@ export function applyLabel(b: any, labels: any[]) {
   if (!b.label_id) { b.label = null; b.label_id = null; return; }
   const l = labels.find((x) => x.id === String(b.label_id));
   if (!l) throw new Error("无效的颜色标签");
-  b.label = l.color;
+  b.label = l.color === "0" ? null : l.color; // Default 不设颜色，Google 用日历本身的颜色
   b.label_id = l.id;
 }
 

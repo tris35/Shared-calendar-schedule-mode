@@ -13,7 +13,7 @@ async function ensurePeople(force = false) {
 }
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
 // 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
-const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext"];
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra"];
 const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
 const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
 let draftTimer = null;
@@ -32,9 +32,9 @@ async function openForm(ev, day, hour = null) {
   form = ev ? {
     id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
     template_id: ev.template_id || "", brand: ev.brand || "", soft: ev.soft || "", sales_type: ev.sales_type || "", label_id: ev.label_id || "", notes: ev.notes || "",
-    person_id: ev.person_id ? String(ev.person_id) : "",
+    person_id: ev.person_id ? String(ev.person_id) : "", extra: { ...(ev.extra || {}) },
   } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
-      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "" };
+      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {} };
   form.ptext = ""; form.errs = {};
   form.base = draftSnap(form);
   try {
@@ -42,6 +42,21 @@ async function openForm(ev, day, hour = null) {
     if (d && Date.now() - d.at < 14 * 86400_000 && JSON.stringify(d.v) !== form.base) { Object.assign(form, d.v); form.restored = true; }
   } catch {}
   drawForm();
+}
+// 模板自己加的栏位（打字 / 按钮 / 下拉 / 日期 / 数额）
+const xFields = (f) => tplOf(f.template_id)?.fields || [];
+function extraHtml(f) {
+  const list = xFields(f); if (!list.length) return "";
+  const ex = f.extra || {};
+  const ctl = (x) => {
+    const v = ex[x.id] ?? "", lab = `aria-label="${esc(x.name)}"`;
+    if (x.type === "buttons") return `<div class="seg" role="group" ${lab}>${x.options.map((o) => `<button type="button" data-xb="${esc(x.id)}" data-v="${esc(o)}" aria-pressed="${v === o}">${esc(o)}</button>`).join("")}</div>`;
+    if (x.type === "select") return `<select class="input" data-x="${esc(x.id)}" ${lab}><option value="">${t("xf_pick")}</option>${x.options.map((o) => `<option${v === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+    if (x.type === "date") return `<input class="input" type="date" data-x="${esc(x.id)}" value="${esc(v)}" ${lab}>`;
+    if (x.type === "amount") return `<input class="input" data-x="${esc(x.id)}" inputmode="decimal" placeholder="0.00" value="${esc(v)}" ${lab}>`;
+    return `<input class="input" data-x="${esc(x.id)}" maxlength="500" value="${esc(v)}" ${lab}>`;
+  };
+  return `<div class="ticks">${list.map((x) => `<div class="tick-f${f.miss?.has("x:" + x.id) ? " miss" : ""}" data-req="x:${esc(x.id)}"><span class="tick-l">${esc(x.name)}${x.required ? " <i>*</i>" : ""}</span>${ctl(x)}</div>`).join("")}</div>`;
 }
 function tickHtml(f) {
   const tpl = tplOf(f.template_id);
@@ -68,12 +83,6 @@ const tplName = (x) => `${x.name}${x.kind === "photo" ? " (Photo)" : x.kind === 
 // 标签按钮（全部标签；跟模板无关）
 const labBtns = (f, withAdd) => `<div class="labels">${(state.config.labelList || []).map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}" aria-label="${esc(l.name)}" title="${esc(l.name)}"><i></i></button>`).join("")}
     ${withAdd ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>`;
-// 活动详情补模板：上面「模板」（选了选片 / 了解才出现品牌、类型、负责人），下面另一块「标签」
-function tplPicker(f, withAdd = false) {
-  return `<div class="tp-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="tpl-btn" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
-    ${tickHtml(f)}
-    <h3 class="tp-lab-h">${t("label")}</h3>${labBtns(f, withAdd)}`;
-}
 // 按标签只选标签（跟模板无关）；再按一次取消
 function pickLabel(f, el) {
   f.label_id = f.label_id === el.dataset.lab ? "" : el.dataset.lab;
@@ -91,7 +100,7 @@ function drawForm() {
         <input class="ef-title" id="f-title" maxlength="300" value="${esc(f.title)}" placeholder="${t("add_title")}" aria-label="${t("title")}" aria-describedby="m-title" autocomplete="off" enterkeyhint="done" ${f.errs?.title ? 'aria-invalid="true"' : ""}>
         <p class="f-msg" id="m-title" ${f.errs?.title ? "" : "hidden"}>${esc(f.errs?.title || "")}</p>
         <div class="ef-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="ef-tpl" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
-        ${tickHtml(f)}
+        ${tickHtml(f)}${extraHtml(f)}
         <p class="f-msg" id="m-tpl" ${f.errs?.tpl ? "" : "hidden"}>${esc(f.errs?.tpl || "")}</p>
       <p class="ef-saved" id="f-saved" aria-live="polite">${f.restored ? `${t("draft_restored")} <button type="button" class="linkish" id="f-discard">${t("discard_draft")}</button>` : f.draftSaved ? `✓ ${t("draft_saved")}` : ""}</p>
       </section>
@@ -138,11 +147,12 @@ function drawForm() {
     fm.addEventListener("click", (e) => {
       if (e.target.closest("#f-padd")) { readForm(); queuePost(f); return drawForm(); }
       const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
-      const x = e.target.closest("[data-tpl],[data-tick],[data-lab],#add-lab"); if (!x) return;
+      const x = e.target.closest("[data-tpl],[data-tick],[data-xb],[data-lab],#add-lab"); if (!x) return;
       readForm();
       if (x.id === "add-lab") return openLabelDlg((l) => { if (l) form.label_id = l.id; drawForm(); });
       if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
-      if (x.dataset.tpl) { if (f.template_id === x.dataset.tpl) { f.template_id = ""; f.brand = ""; f.soft = ""; f.sales_type = ""; } else { f.template_id = x.dataset.tpl; applyTplDefaults(f); } }
+      if (x.dataset.tpl) { if (f.template_id === x.dataset.tpl) { f.template_id = ""; f.brand = ""; f.soft = ""; f.sales_type = ""; } else f.template_id = x.dataset.tpl; }
+      if (x.dataset.xb) { f.extra = { ...(f.extra || {}), [x.dataset.xb]: f.extra?.[x.dataset.xb] === x.dataset.v ? "" : x.dataset.v }; f.miss?.delete("x:" + x.dataset.xb); }
       if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
       if (x.dataset.lab) pickLabel(f, x);
       drawForm();
@@ -172,6 +182,7 @@ function readForm() {
   f.notes = $("#f-notes").value;
   if ($("#f-ptext")) f.ptext = $("#f-ptext").value;
   if ($("#f-person")) f.person_id = $("#f-person").value;
+  $$("#ev-form [data-x]").forEach((i) => { f.extra = { ...(f.extra || {}), [i.dataset.x]: i.value.trim() }; });
 }
 async function saveForm() {
   const f = form;
@@ -186,11 +197,12 @@ async function saveForm() {
     et: !f.all_day && f.st && f.et && f.et <= f.st ? t("end_after_start") : "",
   };
   const kind = tplOf(f.template_id)?.kind;
-  const need = kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [];
+  const need = (kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [])
+    .concat(xFields(f).filter((x) => x.required && !String(f.extra?.[x.id] ?? "").trim()).map((x) => "x:" + x.id));
   f.miss = need.length ? new Set(need) : f.miss;
   if (f.errs.title || f.errs.tpl || f.errs.et || need.length) {
     drawForm(); chime("bad");
-    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select");
+    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
     if (!f.errs.title && !f.errs.tpl && !f.errs.et) $("#f-err").textContent = t("need_ticks");
     focusFirst(first);
     return;
@@ -204,6 +216,7 @@ async function saveForm() {
     end: f.all_day ? null : f.et ? wallToIso(f.date, f.et) : null,
     template_id: f.template_id, brand: f.brand || null, soft: f.soft || null, sales_type: f.sales_type || null, label_id: f.label_id || null,
     person_id: f.person_id ? Number(f.person_id) : null,
+    extra: Object.fromEntries(xFields(f).map((x) => [x.id, String(f.extra?.[x.id] ?? "").trim()]).filter(([, v]) => v)),
   };
   try {
     const saved = await api(f.id ? `/api/events/${f.id}` : "/api/events", { method: f.id ? "PATCH" : "POST", body });
@@ -234,7 +247,8 @@ function openLabelDlg(done, edit = null) {
   const draw = () => showDlg("#dlg2", `<form class="dlg" id="lab-form" novalidate>
     <div class="dlg-head"><h2>${edit ? t("edit") : t("new_label")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
-      <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches">${Object.keys(state.config.labels).sort((a, b) => (state.config.labels[a].order || 99) - (state.config.labels[b].order || 99)).map((c) => `<button type="button" class="sw" style="--c:${esc(labelHex(c))}" data-c="${c}" aria-pressed="${c === l.color}" aria-label="${esc(state.config.labels[c].name)}" title="${esc(state.config.labels[c].name)}"></button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches">${["11", "4", "6", "5", "2", "10", "7", "9", "1", "3", "8"].concat(Number(l.color) > 11 ? [l.color] : []).map((c) => `<button type="button" class="sw" style="--c:${esc(labelHex(c))}" data-c="${c}" aria-pressed="${c === l.color}" aria-label="${esc(state.config.labels[c].name)}" title="${esc(state.config.labels[c].name)}"></button>`).join("")}</div>
+        <button type="button" class="sw-def" data-c="0" aria-pressed="${l.color === "0"}"><span class="sw-def-dot" style="--c:${DEFAULT_HEX}">${l.color === "0" ? "✓" : ""}</span>Default</button></div>
       <p class="err" id="l-err"></p>
     </div>
     <div class="dlg-foot">${edit ? `<button type="button" class="btn danger" id="l-del">${t("delete")}</button><span class="spacer"></span>` : ""}<button type="button" class="btn ghost" data-close>${t("cancel")}</button><button type="submit" class="btn">${t("save")}</button></div></form>`,
@@ -253,7 +267,7 @@ function openLabelDlg(done, edit = null) {
     fm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const sb = $("#lab-form [type=submit]", d); if (sb?.disabled) return;
-      l.name = state.config.labels[l.color]?.name || l.name || l.color;
+      l.name = l.color === "0" ? "Default" : state.config.labels[l.color]?.name || l.name || l.color;
       setBusy([sb], true);
       try {
         let r;
@@ -268,13 +282,3 @@ function openLabelDlg(done, edit = null) {
   draw();
 }
 
-// 新增活动时选模板：标题和备注是空的才填进模板的预设；有设时长就把结束时间算好
-function applyTplDefaults(f) {
-  const x = tplOf(f.template_id); if (!x || f.id) return;
-  if (!(f.title || "").trim() && x.def_title) f.title = x.def_title;
-  if (!(f.notes || "").trim() && x.def_notes) f.notes = x.def_notes;
-  if (x.def_mins && !f.all_day && f.st) {
-    const [h, m] = f.st.split(":").map(Number), e = Math.min(h * 60 + m + x.def_mins, 23 * 60 + 59);
-    f.et = `${String(Math.floor(e / 60)).padStart(2, "0")}:${String(e % 60).padStart(2, "0")}`;
-  }
-}

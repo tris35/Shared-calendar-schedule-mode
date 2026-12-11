@@ -9,6 +9,44 @@ async function openDetail(id) {
   pending = [];
   drawDetail();
 }
+// 生日活动：满满的派对插图（彩旗、一堆气球、三层蛋糕、礼物），打开时两边礼炮喷彩纸；
+// 寿星本人打开时，自己的头像从蛋糕后面跳出来
+function bdArt(e) {
+  const mine = e.birthday_user_id && state.me && Number(e.birthday_user_id) === Number(state.me.id);
+  const C = ["#f472b6", "#a78bfa", "#fbbf24", "#60a5fa", "#34d399", "#fb7185", "#f97316"];
+  // 一直飘落的彩纸 + 打开时两边礼炮喷出来的彩纸
+  const fall = Array.from({ length: 34 }, (_, i) => `<i style="--x:${(i * 29) % 100}%;--d:${(i % 7) * .4}s;--c:${C[i % 7]};--r:${(i * 47) % 360}deg;--w:${i % 3 ? 7 : 5}px"></i>`).join("");
+  const pop = Array.from({ length: 36 }, (_, i) => { const L = i % 2 === 0, a = 20 + ((i * 37) % 55); return `<b class="bd-pop ${L ? "l" : "r"}" style="--a:${L ? -a : a}deg;--dist:${150 + ((i * 53) % 140)}px;--c:${C[i % 7]};--d:${(i % 6) * .03}s"></b>`; }).join("");
+  // 气球（颜色、位置、大小）
+  const bal = (x, y, r, c, d) => `<g class="bd-bal" style="animation-delay:${d}s"><path d="M${x} ${y + r * 1.2} q-4 ${30} ${3} ${70}" stroke="#cbd5e1" stroke-width="1.2" fill="none"/><ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 1.2}" fill="${c}"/><path d="M${x - 3} ${y + r * 1.2} l3 -4 3 4z" fill="${c}"/><ellipse cx="${x - r * .35}" cy="${y - r * .4}" rx="${r * .22}" ry="${r * .35}" fill="#fff" opacity=".5"/></g>`;
+  // 彩旗
+  const flags = Array.from({ length: 16 }, (_, i) => { const x = 14 + i * 25, y = 8 + Math.sin(i / 15 * Math.PI) * 14; return `<path class="bd-flag" style="animation-delay:${i * .08}s" d="M${x - 10} ${y} L${x + 10} ${y + 1} L${x} ${y + 20}z" fill="${C[i % 7]}"/>`; }).join("");
+  const spark = (x, y, r, c, d) => `<path class="bd-spark" style="animation-delay:${d}s" d="M${x} ${y - r} Q${x + r * .2} ${y - r * .2} ${x + r} ${y} Q${x + r * .2} ${y + r * .2} ${x} ${y + r} Q${x - r * .2} ${y + r * .2} ${x - r} ${y} Q${x - r * .2} ${y - r * .2} ${x} ${y - r}z" fill="${c}"/>`;
+  const gift = (x, y, w, c, rib) => `<g transform="translate(${x} ${y})"><rect x="${-w / 2}" y="${-w * .8}" width="${w}" height="${w * .8}" rx="3" fill="${c}"/><rect x="${-w / 2 - 2}" y="${-w * .95}" width="${w + 4}" height="${w * .2}" rx="2" fill="${c}" opacity=".85"/><rect x="-3" y="${-w * .95}" width="6" height="${w * .95}" fill="${rib}"/><path d="M0 ${-w * .95} q-12 -14 -14 -2z M0 ${-w * .95} q12 -14 14 -2z" fill="${rib}"/></g>`;
+  return `<div class="bd-art${mine ? " mine" : ""}" aria-hidden="true">
+    <div class="bd-conf">${fall}</div>
+    <svg class="bd-svg" viewBox="0 0 400 210" preserveAspectRatio="xMidYMax meet">
+      <path d="M2 6 Q200 40 398 6" stroke="#f9a8d4" stroke-width="2" fill="none"/>${flags}
+      ${bal(36, 70, 22, "#c084fc", 0)}${bal(70, 52, 18, "#fb7185", -.8)}${bal(98, 84, 15, "#fbbf24", -1.6)}
+      ${bal(300, 60, 20, "#60a5fa", -.4)}${bal(336, 78, 24, "#f472b6", -1.2)}${bal(368, 50, 16, "#34d399", -2)}
+      ${spark(130, 40, 9, "#fbbf24", 0)}${spark(270, 34, 7, "#f472b6", .5)}${spark(20, 130, 6, "#a78bfa", 1)}${spark(386, 128, 8, "#fbbf24", .3)}${spark(160, 92, 5, "#60a5fa", .8)}${spark(242, 96, 6, "#34d399", 1.2)}
+      <!-- 三层蛋糕 -->
+      <g transform="translate(200 0)"><g class="bd-cake">
+        <ellipse cx="0" cy="204" rx="78" ry="6" fill="#000" opacity=".06"/>
+        <rect x="-70" y="194" width="140" height="10" rx="5" fill="#93c5fd"/>
+        <rect x="-58" y="160" width="116" height="36" rx="8" fill="#f9a8d4"/><path d="M-58 166 q7 10 14 0 q7 10 14 0 q7 10 14 0 q7 10 14 0 q7 10 14 0 q7 10 14 0 q7 10 14 0 q7 10 14 0 v-8 h-116z" fill="#fff"/>
+        ${Array.from({ length: 7 }, (_, i) => `<circle cx="${-48 + i * 16}" cy="184" r="3" fill="${C[i]}"/>`).join("")}
+        <rect x="-42" y="130" width="84" height="32" rx="8" fill="#c4b5fd"/><path d="M-42 136 q7 9 14 0 q7 9 14 0 q7 9 14 0 q7 9 14 0 q7 9 14 0 q7 9 14 0 v-7 h-84z" fill="#fff"/>
+        <rect x="-28" y="104" width="56" height="28" rx="7" fill="#fde68a"/><path d="M-28 110 q7 8 14 0 q7 8 14 0 q7 8 14 0 q7 8 14 0 v-6 h-56z" fill="#fff"/>
+        ${[-16, 0, 16].map((x, i) => `<rect x="${x - 2}" y="86" width="4" height="18" rx="2" fill="${C[i + 3]}"/><path class="bd-flame" style="animation-delay:${i * .15}s" d="M${x} 72 q7 9 0 14 q-7 -5 0 -14z" fill="#fbbf24"/>`).join("")}
+      </g></g>
+      ${gift(118, 204, 30, "#60a5fa", "#fde047")}${gift(150, 204, 20, "#f472b6", "#fff")}${gift(256, 204, 24, "#34d399", "#f472b6")}${gift(286, 204, 32, "#a78bfa", "#fbbf24")}
+      <g class="bd-hb"><path d="M120 22 h160 l-10 14 10 14 h-160 l10 -14z" fill="#ec4899"/><text x="200" y="41" text-anchor="middle" font-size="17" font-weight="800" fill="#fff" font-family="'Baloo 2','Comic Sans MS','Noto Sans SC',sans-serif">Happy Birthday!</text></g>
+    </svg>
+    <div class="bd-cannons"><span class="bd-can l">🎉</span><span class="bd-can r">🎉</span>${pop}</div>
+    ${mine ? `<div class="bd-me">${avatar(state.me.emoji, state.me.color, "bd-av", state.me.photo)}<b>${esc(t("bd_wish", { n: state.me.name || "" }))}</b></div>` : ""}
+  </div>`;
+}
 function drawDetail() {
   const e = detail, tpl = tplOf(e.template_id), lab = labelOf(e);
   const tickTxt = tpl && tpl.kind !== "normal" ? [e.brand && tplLabel(tpl, e.brand), tpl.kind === "photo" ? e.soft && tplLabel(tpl, e.soft) : e.sales_type && tplLabel(tpl, e.sales_type)].filter(Boolean).join(" · ") : "";
@@ -29,12 +67,14 @@ function drawDetail() {
   showDlg("#dlg", `<div class="dlg">
     <div class="dlg-head evd-head">${dlgBack ? `<button type="button" class="btn ghost sm evd-back" data-close>‹ ${t("back")}</button>` : "<span></span>"}<button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
+      ${e.birthday_user_id ? bdArt(e) : ""}
       <div class="evd-hero"><span class="evd-sq" style="--c:${esc(lab ? labelHex(lab.color) : evColor(e))}"></span>
         <div><h2 class="evd-title raw">${esc(e.title)}</h2><div class="evd-when">${esc(day)}<span>${esc(time)}</span></div></div></div>
       <div class="evd-rows">
         ${lab ? evRow(ICON.rates, `<span class="evd-dot" style="--c:${esc(labelHex(lab.color))}" title="${esc(lab.name)}"></span>`, t("label")) : ""}
         ${tpl ? evRow(tpl.kind === "photo" ? ICON.photo : tpl.kind === "sales" ? ICON.sales : ICON.calendar, esc(tplName(tpl)) + (tickTxt ? ` · ${esc(tickTxt)}` : ""), t("template")) : e.birthday_user_id ? "" : evRow(ICON.calendar, t("untagged_title"), t("template"), true)}
         ${e.person_name ? evRow(ICON.people, `${esc(e.person_emoji || "")} ${esc(e.person_name)}`, t("person_ic")) : tpl && tpl.kind !== "normal" ? evRow(ICON.people, t("need_person"), t("person_ic"), true) : ""}
+        ${(tpl?.fields || []).filter((x) => e.extra?.[x.id] != null && e.extra[x.id] !== "").map((x) => evRow(ICON.note, esc(x.type === "amount" ? Number(e.extra[x.id]).toLocaleString(undefined, { maximumFractionDigits: 2 }) : x.type === "date" ? fmtDay(e.extra[x.id], { year: "numeric", month: "short", day: "numeric" }) : e.extra[x.id]), esc(x.name))).join("")}
         ${e.notes ? evRow(ICON.note, `<span class="notes">${esc(e.notes)}</span>`, t("notes")) : ""}
         ${e.creator_name ? evRow(PEN_I, `${esc(e.creator_emoji || "")} ${esc(e.creator_name)}`, t("ev_created")) : ""}
       </div>
@@ -77,6 +117,8 @@ function drawDetail() {
       } catch (er) { fail(er); ev.target.disabled = false; }
     });
   });
+  // 寿星本人第一次打开：轻轻「叮」一声
+  if (e.birthday_user_id && state.me && Number(e.birthday_user_id) === Number(state.me.id) && !e._bd) { e._bd = 1; setTimeout(() => chime("saved"), 500); }
 }
 async function shrink(file) {
   try {
