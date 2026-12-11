@@ -151,12 +151,7 @@ export async function handleApi(req: Request): Promise<Response> {
       if (write && roleIn(e.calendar_id) === "viewer") throw new HttpError(403, "你只能查看这个日历");
       return e;
     };
-    // WhatsApp 已经不用了：客户电话 / 讯息等栏位一律不接受
-    const eventInput = async () => {
-      const b = await body();
-      for (const k of ["customer_phone", "customer_note", "customer_auto", "customer_name", "customer_send_at"]) delete b[k];
-      return b;
-    };
+    const eventInput = () => body();
     // 负责人（Person in charge）：选片 / 了解 一定要选；只能选这个日历里的人（包括管理员）
     const resolvePerson = async (b: any, old: any, ticks: any, creating = false) => {
       const tid = ticks ? ticks.template_id : old?.template_id;
@@ -267,9 +262,10 @@ export async function handleApi(req: Request): Promise<Response> {
           const b = await eventInput();
           const ticks = dash.resolveTicks(b, null, templates, true); // 一定要选模板；选片 / 了解要勾选
           const person = await resolvePerson(b, null, ticks, true);
+          const extra = dash.resolveExtra(b, null, templates.find((x: any) => x.id === ticks?.template_id), true); // 模板自己加的栏位
           dash.applyLabel(b, labelList);
           const e = await db.createEvent({ ...b, calendar_id: calId }, who);
-          await db.setEventExtra(e.id, { ...ticks, ...person, ...("label_id" in b ? { label_id: b.label_id } : {}), created_by_id: me.id });
+          await db.setEventExtra(e.id, { ...ticks, ...person, extra, ...("label_id" in b ? { label_id: b.label_id } : {}), created_by_id: me.id });
           await act("event_created", e.title, e.id);
           sync(e.id);
           return Response.json(await db.getEvent(e.id));
@@ -316,11 +312,6 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json({ before });
       }
       if (seg[1]) await needEvent(id, method !== "GET"); // 只能看 / 改自己日历里的行程
-      // 任务清单：打勾完成（只在 App 里）
-      if (seg[2] === "done" && method === "POST") {
-        if (!(await db.setEventDone(id, !!(await body()).done, who))) notFound();
-        return Response.json(await db.getEvent(id));
-      }
       // 在时间线发文：文字 + 照片（可只有其中一个）
       if (seg[2] === "posts" && method === "POST") {
         if (!(await db.getEvent(id))) notFound();
@@ -342,12 +333,16 @@ export async function handleApi(req: Request): Promise<Response> {
           if (!old) notFound();
           const ticks = dash.resolveTicks(b, old, templates); // 只有送了模板 / 勾选才检查
           const person = await resolvePerson(b, old, ticks);
+          // 自订栏位：送了栏位或换了模板才检查（只改标题时，不会因为模板后来加了必填栏位而存不了）
+          const tid = ticks ? ticks.template_id : old.template_id;
+          const exChk = "extra" in b || (ticks && ticks.template_id !== old.template_id);
+          const extra = exChk ? { extra: dash.resolveExtra(b, old, templates.find((x: any) => x.id === tid), true) } : {};
           dash.applyLabel(b, labelList);
           const e = await db.updateEvent(id, b, who);
           if (!e) notFound();
           // 从 Google 同步进来的行程没有负责人：第一个在网站里选模板的人就是负责人
           const owner = !old.created_by_id && ticks?.template_id ? { created_by_id: me.id } : {};
-          await db.setEventExtra(id, { ...(ticks || {}), ...person, ...("label_id" in b ? { label_id: b.label_id } : {}), ...owner });
+          await db.setEventExtra(id, { ...(ticks || {}), ...person, ...extra, ...("label_id" in b ? { label_id: b.label_id } : {}), ...owner });
           // 选了 / 换了模板 → 最新动态
           if (ticks?.template_id && ticks.template_id !== old.template_id) await act("event_template", `${e.title} → ${templates.find((t: any) => t.id === ticks.template_id)?.name || ""}`, id);
           sync(id);
@@ -462,17 +457,6 @@ export async function handleApi(req: Request): Promise<Response> {
       return Response.json({ labelList: list, label: list[list.length - 1] });
     }
 
-    // ---------- 颜色标签的名称（所有人共用） ----------
-    if (r === "labels" && seg[1] && method === "PUT") {
-      const id = seg[1];
-      if (!db.LABELS[id]) notFound();
-      mustEdit();
-      const name = String((await body()).name ?? "").trim().slice(0, 30);
-      const names = { ...(cur.label_names || {}) }; // 每个日历自己的标签名称
-      if (name) names[id] = name; else delete names[id];
-      await db.setCalendarLabelNames(calId, names);
-      return Response.json({ labelNames: names });
-    }
 
     // ---------- 日历：我的日历清单、改名、成员、邀请连结 ----------
     if (r === "calendars") {
@@ -722,13 +706,6 @@ export async function handleApi(req: Request): Promise<Response> {
     // ---------- 管理员 ----------
     if (r === "admin") {
       mustCalAdmin();
-      // 给客户的讯息：自己写的开头 / 结尾
-      // 新行程「给客户的讯息」的默认内容
-      if (seg[1] === "wa-text" && method === "GET") return Response.json({ text: (await getSettings()).waDefault || "" });
-      if (seg[1] === "wa-text" && method === "PUT") {
-        await saveSettings({ waDefault: String((await body()).text ?? "").slice(0, 2000), waIntro: "", waOutro: "" });
-        return Response.json({ ok: true });
-      }
       // 申请成为这个日历的管理员：创建者批准 / 拒绝
       if (seg[1] === "requests" && !seg[2] && method === "GET") return Response.json(await withAvatar(await db.listAdminRequests(calId), "user_id"));
       if (seg[1] === "requests" && seg[2] && method === "POST") {

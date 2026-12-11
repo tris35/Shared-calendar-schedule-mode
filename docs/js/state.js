@@ -37,11 +37,13 @@ const clearPops = () => $$(".pop").forEach((x) => x.remove());
 const canEdit = () => state.config?.calendarRole !== "viewer";
 // 这个日历里的管理员权力：管理员或这个日历的创建者（Reports、Rate、模板、标签…）
 const calAdmin = () => isAdmin();
-const labelHex = (color) => state.config?.labels?.[color]?.hex || "#3b82f6";
+// "0" = Default：不设颜色，跟 Google 一样用日历本身的颜色（紫色）
+const DEFAULT_HEX = "#a479e2";
+const labelHex = (color) => (String(color) === "0" ? DEFAULT_HEX : state.config?.labels?.[color]?.hex || "#3b82f6");
 // 实心颜色上的字：浅色（例如 Banana）用深色字，深色（例如 Grape）用白字
 const inkOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "")); if (!m) return "#fff"; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? "#10131f" : "#fff"; };
 const labelOf = (e) => (state.config?.labelList || []).find((l) => l.id === e.label_id);
-const evColor = (e) => (e.label && state.config?.labels?.[e.label] ? labelHex(e.label) : e.color || "#3b82f6");
+const evColor = (e) => (e.label && state.config?.labels?.[e.label] ? labelHex(e.label) : labelOf(e)?.color === "0" ? DEFAULT_HEX : e.color || "#3b82f6");
 const tplOf = (id) => (state.config?.templates || []).find((x) => x.id === id);
 // 头像：有上传照片就用照片，不然用 emoji + 颜色
 // ⓘ 提示气泡：默认不显示，点 ⓘ 才打开

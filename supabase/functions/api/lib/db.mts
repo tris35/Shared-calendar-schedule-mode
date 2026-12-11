@@ -55,11 +55,8 @@ function outEvent(e: any) {
   return {
     ...e, start: iso(e.start), end: iso(e.end), created_at: iso(e.created_at),
     all_day: e.all_day ? 1 : 0, remind: e.remind ? 1 : 0,
-    customer_auto: e.customer_auto === false ? 0 : 1, customer_sent_at: iso(e.customer_sent_at), done_at: iso(e.done_at),
     color: e.label && LABELS[e.label] ? LABELS[e.label].hex : e.source_color || null, // 自己的颜色，或 Google 日历的颜色
     photo_count: Number(e.photo_count ?? 0), memo_count: Number(e.memo_count ?? 0),
-    amount_total: e.amount_total == null ? null : Number(e.amount_total), amount_paid: e.amount_paid == null ? null : Number(e.amount_paid),
-   
   };
 }
 const outRow = (r: any) => (r ? { ...r, created_at: iso(r.created_at) } : r);
@@ -100,32 +97,17 @@ export async function createEvent(e: any, author?: string | null) {
   const start = toIso(e.start), end = toIso(e.end);
   if (!start) throw new Error("请填写开始时间");
   if (end && end < start) throw new Error("结束时间不能早于开始时间");
-  const [r] = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, customer_phone, customer_note, customer_auto, customer_name, customer_send_at, stage, amount_total, amount_paid, calendar_id)
+  const [r] = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id)
     VALUES (${title}, ${start}, ${end}, ${!!e.all_day}, ${clean(e.notes, 5000)}, ${checkLabel(e.label)},
-            ${e.member_id ?? null}, ${e.remind === undefined ? true : !!e.remind}, ${clean(author, 60)},
-            ${clean(e.customer_phone, 40)}, ${clean(e.customer_note, 2000)}, ${e.customer_auto === undefined ? true : !!e.customer_auto}, ${clean(e.customer_name, 80)}, ${e.customer_send_at ? toIso(e.customer_send_at) : null},
-            ${cleanStage(e.stage)}, ${money(e.amount_total)}, ${money(e.amount_paid)}, ${e.calendar_id ?? null})
+            ${e.member_id ?? null}, ${e.remind === undefined ? true : !!e.remind}, ${clean(author, 60)}, ${e.calendar_id ?? null})
     RETURNING id`;
   await logEvent(r.id, author, "created");
   return getEvent(r.id);
 }
 
 // 变更纪录存代码（"updated:title,time"），显示时依各人的语言翻译
-const FIELD_CODES: Record<string, string> = { title: "title", start: "time", end: "time", all_day: "time", notes: "notes", label: "label", member_id: "member", remind: "remind",
-  customer_phone: "customer", customer_note: "customer", customer_auto: "customer_auto",
-  stage: "stage", amount_total: "payment", amount_paid: "payment", customer_name: "customer", customer_send_at: "customer" };
-export const STAGES = ["enquiry", "booked", "shoot", "editing", "delivered"];
-const cleanStage = (v: any) => (STAGES.includes(String(v)) ? String(v) : "booked");
-const money = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
+const FIELD_CODES: Record<string, string> = { title: "title", start: "time", end: "time", all_day: "time", notes: "notes", label: "label", member_id: "member", remind: "remind" };
 
-/** WhatsApp Schedule：把已发送的讯息从清单拿掉 */
-/** 任务清单：打勾 / 取消打勾（只在 App 里） */
-export async function setEventDone(id: number, done: boolean, who: string | null) {
-  const r = await sql`UPDATE events SET done_at = ${done ? new Date().toISOString() : null}, done_by = ${done ? who : null} WHERE id = ${id} RETURNING id`;
-  if (r.length) await logEvent(id, who, done ? "done" : "undone");
-  return r.length > 0;
-}
-/** WhatsApp 摘要也算进每个月的用量（event_id 为空） */
 export async function updateEvent(id: number, e: any, author?: string | null) {
   const old = await getEvent(id);
   if (!old) return null;
@@ -138,32 +120,16 @@ export async function updateEvent(id: number, e: any, author?: string | null) {
     label: e.label !== undefined ? checkLabel(e.label) : old.label,
     member_id: e.member_id !== undefined ? e.member_id : old.member_id,
     remind: e.remind !== undefined ? !!e.remind : !!old.remind,
-    customer_phone: e.customer_phone !== undefined ? clean(e.customer_phone, 40) : old.customer_phone,
-    // 员工自己改了电话 → 以后不再自动从通讯录覆盖
-    customer_source: e.customer_phone !== undefined && clean(e.customer_phone, 40) !== old.customer_phone ? "manual" : old.customer_source ?? null,
-    customer_name: e.customer_name !== undefined ? clean(e.customer_name, 80) : old.customer_name,
-    customer_send_at: e.customer_send_at !== undefined ? (e.customer_send_at ? toIso(e.customer_send_at) : null) : iso(old.customer_send_at),
-    stage: e.stage !== undefined ? cleanStage(e.stage) : old.stage,
-    amount_total: e.amount_total !== undefined ? money(e.amount_total) : money(old.amount_total),
-    amount_paid: e.amount_paid !== undefined ? money(e.amount_paid) : money(old.amount_paid),
-    customer_note: e.customer_note !== undefined ? clean(e.customer_note, 2000) : old.customer_note,
-    customer_auto: e.customer_auto !== undefined ? !!e.customer_auto : old.customer_auto !== 0,
   };
   if (!next.title) throw new Error("请填写标题");
   if (!next.start) throw new Error("请填写开始时间");
   if (next.end && next.end < next.start) throw new Error("结束时间不能早于开始时间");
   await sql`UPDATE events SET title = ${next.title}, start = ${next.start}, "end" = ${next.end}, all_day = ${next.all_day},
-    notes = ${next.notes}, label = ${next.label}, member_id = ${next.member_id}, remind = ${next.remind},
-    customer_phone = ${next.customer_phone}, customer_note = ${next.customer_note}, customer_auto = ${next.customer_auto}, customer_name = ${next.customer_name}, customer_send_at = ${next.customer_send_at},
-    customer_source = ${next.customer_source},
-    stage = ${next.stage}, amount_total = ${next.amount_total}, amount_paid = ${next.amount_paid} WHERE id = ${id}`;
+    notes = ${next.notes}, label = ${next.label}, member_id = ${next.member_id}, remind = ${next.remind} WHERE id = ${id}`;
   // 变更纪录：「修改了标题、时间」
-  const prev: any = { ...old, all_day: !!old.all_day, remind: !!old.remind, customer_auto: old.customer_auto !== 0 };
-  // 电话、讯息或日期改了 → 之后会再发一次新的
-  if (next.customer_phone !== old.customer_phone || next.customer_note !== old.customer_note || next.start !== old.start || next.customer_send_at !== iso(old.customer_send_at) || (next.customer_auto && !prev.customer_auto))
-    await sql`UPDATE events SET customer_sent_at = NULL, customer_error = NULL WHERE id = ${id}`;
-  // 用一样的格式比较（日期、金额），只记录看得懂的栏位；没变就不记录
-  const norm = (k: string, v: any) => (v == null || v === "" ? null : k === "customer_send_at" ? iso(v) : k === "amount_total" || k === "amount_paid" ? money(v) : v);
+  const prev: any = { ...old, all_day: !!old.all_day, remind: !!old.remind };
+  // 只记录看得懂的栏位；没变就不记录
+  const norm = (_k: string, v: any) => (v == null || v === "" ? null : v);
   const changed = [...new Set(Object.keys(next).filter((k) => norm(k, next[k]) !== norm(k, prev[k])).map((k) => FIELD_CODES[k]).filter(Boolean))];
   if (changed.length) await logEvent(id, author, `updated:${changed.join(",")}`);
   return getEvent(id);
@@ -232,9 +198,6 @@ export async function createUser(u: { email: string; name: string; password_hash
 export async function setUserLang(id: number, lang: string) {
   await sql`UPDATE users SET lang = ${lang} WHERE id = ${id} OR link_owner = ${id}`;
 }
-export async function setUserName(id: number, name: string) {
-  await sql`UPDATE users SET name = ${name} WHERE id = ${id}`;
-}
 export async function setUserPassword(id: number, hash: string) {
   await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${id}`;
 }
@@ -293,10 +256,6 @@ export async function listFailedSyncs(userId: number | null, limit = 10) {
   return userId == null
     ? sql`SELECT event_id, user_id FROM event_google WHERE error IS NOT NULL ORDER BY event_id LIMIT ${limit}`
     : sql`SELECT event_id, user_id FROM event_google WHERE error IS NOT NULL AND user_id = ${userId} ORDER BY event_id LIMIT ${limit}`;
-}
-export async function findEventGoogle(userId: number, googleEventId: string, calendarId: string) {
-  return (await sql`SELECT * FROM event_google WHERE user_id = ${userId} AND google_event_id = ${googleEventId}
-    AND COALESCE(calendar_id, (SELECT calendar_id FROM google_links WHERE user_id = ${userId})) = ${calendarId}`)[0] ?? null;
 }
 
 /** 这本 Google 日历读进来的所有行程（google 活动 ID → App 行程） */
@@ -358,9 +317,6 @@ export async function eventsFromCalendar(userId: number, calendarId: string) {
 export async function hasCalWatch(userId: number, channel: string) {
   return (await sql`SELECT 1 FROM google_calendars WHERE user_id = ${userId} AND watch_id = ${channel}`).length > 0;
 }
-export async function deleteEventGoogle(eventId: number, userId: number) {
-  await sql`DELETE FROM event_google WHERE event_id = ${eventId} AND user_id = ${userId}`;
-}
 export async function setLinkSync(userId: number, f: { sync_token?: string | null; pulled?: boolean }) {
   if (f.sync_token !== undefined) await sql`UPDATE google_links SET sync_token = ${f.sync_token} WHERE user_id = ${userId}`;
   if (f.pulled) await sql`UPDATE google_links SET last_pull_at = NOW() WHERE user_id = ${userId}`;
@@ -400,15 +356,6 @@ export async function addTwin(userId: number, calendarId: string, googleEventId:
 }
 export async function removeTwin(userId: number, calendarId: string, googleEventId: string) {
   await sql`DELETE FROM google_twins WHERE user_id = ${userId} AND calendar_id = ${calendarId} AND google_event_id = ${googleEventId}`;
-}
-/** App 里已经有一样的活动（同标题、同开始和结束），而且来自这个人另一个 Google 日历 → 回传那一笔 */
-export async function findTwinEvent(userId: number, calendarId: string, appCalendarId: number, g: { title: string; start: string; end: string | null; all_day: boolean }) {
-  const [r] = await sql`SELECT e.id FROM events e JOIN event_google eg ON eg.event_id = e.id AND eg.user_id = ${userId}
-    WHERE e.deleted_at IS NULL AND e.calendar_id = ${appCalendarId} AND btrim(e.title) = btrim(${g.title}) AND e.start = ${g.start}::timestamptz
-      AND e."end" IS NOT DISTINCT FROM ${g.end}::timestamptz AND e.all_day = ${g.all_day}
-      AND COALESCE(eg.calendar_id, (SELECT calendar_id FROM google_links WHERE user_id = ${userId})) <> ${calendarId}
-    ORDER BY e.id LIMIT 1`;
-  return r || null;
 }
 /** 双胞胎还一样吗（标题、时间） */
 export async function sameAsEvent(eventId: number, g: { title: string; start: string; end: string | null; all_day: boolean }) {
@@ -515,10 +462,6 @@ export async function addPhoto(p: { event_id?: number | null; blob_key: string; 
     VALUES (${p.event_id ?? null}, ${p.blob_key}, ${p.mime}, ${clean(p.caption, 500)}, ${clean(p.author, 60)}, ${p.size ?? null}) RETURNING *`;
   return outRow(r);
 }
-export async function listPhotos(eventId: number) {
-  return (await sql`SELECT p.*, (SELECT COUNT(*) FROM comments c WHERE c.photo_id = p.id)::int AS comment_count
-    FROM photos p WHERE p.event_id = ${eventId} ORDER BY p.id`).map(outRow);
-}
 export async function getPhoto(id: number) {
   return outRow((await sql`SELECT * FROM photos WHERE id = ${id}`)[0]) ?? null;
 }
@@ -611,9 +554,6 @@ export async function renameCalendar(id: number, name: string) {
   if (!n) throw new Error("请填写日历名称");
   await sql`UPDATE calendars SET name = ${n} WHERE id = ${id}`;
 }
-export async function setCalendarLabelNames(id: number, names: Record<string, string>) {
-  await sql`UPDATE calendars SET label_names = ${JSON.stringify(names)}::jsonb WHERE id = ${id}`;
-}
 // ---------- Dashboard ----------
 export async function setCalendarTemplates(id: number, list: any[]) {
   await sql`UPDATE calendars SET event_templates = ${JSON.stringify(list)}::jsonb WHERE id = ${id}`;
@@ -622,12 +562,13 @@ export async function setCalendarLabels(id: number, list: any[]) {
   await sql`UPDATE calendars SET labels = ${JSON.stringify(list)}::jsonb WHERE id = ${id}`;
 }
 /** 存模板、勾选、自订标签、负责人（只改有给的栏位） */
-export async function setEventExtra(id: number, f: { template_id?: string | null; brand?: string | null; soft?: string | null; sales_type?: string | null; label_id?: string | null; created_by_id?: number | null; person_id?: number | null }) {
-  const [old] = await sql`SELECT template_id, brand, soft, sales_type, label_id, created_by_id, person_id FROM events WHERE id = ${id}`;
+export async function setEventExtra(id: number, f: { extra?: any; template_id?: string | null; brand?: string | null; soft?: string | null; sales_type?: string | null; label_id?: string | null; created_by_id?: number | null; person_id?: number | null }) {
+  const [old] = await sql`SELECT template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra FROM events WHERE id = ${id}`;
   if (!old) return;
   const v = (k: string) => (k in f ? (f as any)[k] : old[k]);
+  const ex = v("extra");
   await sql`UPDATE events SET template_id = ${v("template_id")}, brand = ${v("brand")}, soft = ${v("soft")}, sales_type = ${v("sales_type")},
-    label_id = ${v("label_id")}, created_by_id = ${v("created_by_id")}, person_id = ${v("person_id")} WHERE id = ${id}`;
+    label_id = ${v("label_id")}, created_by_id = ${v("created_by_id")}, person_id = ${v("person_id")}, extra = ${ex == null ? null : JSON.stringify(ex)}::jsonb WHERE id = ${id}`;
 }
 /** 管理员在 Dashboard 排除 / 加回这个活动（只影响分析） */
 export async function setDashExcluded(id: number, excluded: boolean) {
@@ -663,10 +604,6 @@ export async function listCalendarPeople(id: number) {
 /** 这个日历的管理员（创建者一定算） */
 export async function setCalendarAdmin(id: number, userId: number, on: boolean) {
   return (await sql`UPDATE calendar_members SET is_admin = ${on} WHERE calendar_id = ${id} AND user_id = ${userId} RETURNING user_id`).length > 0;
-}
-export async function calendarAdminIds(id: number) {
-  return (await sql`SELECT cm.user_id FROM calendar_members cm JOIN users u ON u.id = cm.user_id
-    WHERE cm.calendar_id = ${id} AND (cm.is_admin OR cm.role = 'owner') AND u.removed_at IS NULL`).map((r: any) => r.user_id as number);
 }
 export async function setCalendarTz(id: number, tz: string) {
   await sql`UPDATE calendars SET timezone = ${tz} WHERE id = ${id}`;
@@ -794,10 +731,6 @@ async function ensureLinkUser(ownerId: number, calendarId: number) {
     ON CONFLICT (email) DO UPDATE SET link_owner = EXCLUDED.link_owner RETURNING id`;
   return Number(u.id);
 }
-/** 这个人的同步帐号（取消连接 / 移除人员时一起停） */
-export async function linkUsersOf(ownerId: number) {
-  return (await sql`SELECT id FROM users WHERE link_owner = ${ownerId}`).map((r: any) => Number(r.id));
-}
 /**
  * 把日历的「创建者」交给另一个成员：对方变成 owner，原本的人变成 editor（管理员身份另外保留）。
  * 原本的人如果有这个日历的 Google 同步，也一起交给对方（同一个 Gmail 继续同步，不用重新连接、不会重复）。
@@ -846,29 +779,7 @@ export async function clearAvatar(userId: number) {
 export async function getAvatar(userId: number) {
   return (await sql`SELECT a.data, a.mime FROM user_avatars a JOIN users u ON u.id = a.user_id WHERE a.user_id = ${userId} AND u.removed_at IS NULL`)[0] ?? null;
 }
-export async function activeUsers() {
-  return sql`SELECT * FROM users WHERE removed_at IS NULL AND link_owner IS NULL ORDER BY id`;
-}
 
-/** 离职：名字变成「未知用户」，他建立的资料都保留；Gmail 空出来（以后可以重新注册）；不能再登录 */
-export async function removeUser(id: number) {
-  const [u] = await sql`SELECT id, name FROM users WHERE id = ${id} AND removed_at IS NULL`;
-  if (!u) return false;
-  const cals = (await sql`SELECT calendar_id FROM calendar_members WHERE user_id = ${id}`).map((r: any) => r.calendar_id);
-  await sql`UPDATE events SET created_by = ${UNKNOWN_USER} WHERE created_by_id = ${id} OR (created_by = ${u.name} AND calendar_id = ANY(${cals}::int[]))`;
-  await sql`UPDATE comments SET author = ${UNKNOWN_USER} WHERE author = ${u.name} AND (event_id IN (SELECT id FROM events WHERE calendar_id = ANY(${cals}::int[]))
-    OR photo_id IN (SELECT p.id FROM photos p JOIN events e ON e.id = p.event_id WHERE e.calendar_id = ANY(${cals}::int[])))`;
-  await sql`UPDATE photos SET author = ${UNKNOWN_USER} WHERE author = ${u.name} AND event_id IN (SELECT id FROM events WHERE calendar_id = ANY(${cals}::int[]))`;
-  await sql`UPDATE event_log SET author = ${UNKNOWN_USER} WHERE author = ${u.name} AND event_id IN (SELECT id FROM events WHERE calendar_id = ANY(${cals}::int[]))`;
-  await sql`UPDATE members SET name = ${UNKNOWN_USER} WHERE name = ${u.name} AND calendar_id = ANY(${cals}::int[])`;
-  await sql`UPDATE users SET removed_at = NOW(), name = ${UNKNOWN_USER}, email = ${`removed-${id}@removed.invalid`}, password_hash = '!', emoji = NULL, color = NULL,
-    birth_month = NULL, birth_day = NULL WHERE id = ${id}`;
-  await sql`DELETE FROM user_avatars WHERE user_id = ${id}`;
-  await sql`UPDATE users SET avatar_v = NULL WHERE id = ${id}`;
-  await sql`DELETE FROM calendar_members WHERE user_id = ${id}`;
-  await sql`DELETE FROM admin_requests WHERE user_id = ${id} AND status = 'pending'`;
-  return true;
-}
 
 // ---- 生日：每年一笔全天行程（今年和明年；每天的排程会补上下一年） ----
 /** 这个人以后的生日行程（改生日、改名字时先删掉再重建）→ 回传要从 Google 删掉的对应 */

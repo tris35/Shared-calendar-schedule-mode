@@ -1031,3 +1031,49 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 @keyframes utbar{to{transform:scaleX(0)}}
 @media (max-width:760px){.ut-toast{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:16px;right:16px;width:auto}}
 .evd-back{justify-self:start;font-weight:700}
+
+/* 模板自己加的栏位 */
+.xf-lock{margin-left:6px;font-size:12px;opacity:.7}
+.xf-list{display:grid;gap:10px;margin:12px 0}
+.xf-card{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;background:var(--panel)}
+.xf-top{display:grid;grid-template-columns:minmax(0,1fr) 130px auto auto;gap:8px;align-items:center}
+.xf-reqw{display:flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.xf-opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.xf-optw{display:inline-flex;align-items:center;gap:4px}
+.xf-optw .input{width:140px}
+.xf-optx{all:unset;cursor:pointer;color:var(--muted);padding:2px 6px}
+@media (max-width:560px){.xf-top{grid-template-columns:minmax(0,1fr) auto}.xf-top .xf-type{grid-column:1}}
+
+/* 标签颜色：Google 的 11 种 + Default（跟着日历颜色） */
+.swatches{grid-template-columns:repeat(11,minmax(0,1fr))}
+.sw-def{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px;padding:10px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600}
+.sw-def[aria-pressed="true"]{border-color:var(--c,#a479e2);box-shadow:0 0 0 2px #a479e266}
+.sw-def:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.sw-def-dot{width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:13px}
+
+/* 生日活动的插图：气球飘、彩纸落；寿星本人打开时头像跳出来 */
+.bd-art{position:relative;overflow:hidden;margin:-14px -20px 14px;height:170px;border-radius:16px 16px 0 0;background:linear-gradient(180deg,#fdf2f8,#fce7f3)}
+[data-theme="dark"] .bd-art{background:linear-gradient(180deg,#3b1d3a,#2a1630)}
+.bd-svg{position:absolute;inset:auto 0 0 0;width:100%;height:150px}
+.bd-bal{animation:bdFloat 4s ease-in-out infinite;transform-box:fill-box}
+.bd-bal.b2{animation-delay:-1.3s}.bd-bal.b3{animation-delay:-2.4s}
+.bd-star{animation:bdSpin 6s linear infinite;transform-origin:30px 112px}
+.bd-flame{animation:bdFlick .5s ease-in-out infinite alternate;transform-origin:200px 74px;transform-box:view-box}
+.bd-conf i{position:absolute;top:-12px;left:var(--x);width:7px;height:12px;border-radius:2px;background:var(--c);transform:rotate(var(--r));animation:bdFall 3.6s linear var(--d) infinite;opacity:.85}
+.bd-me{position:absolute;left:50%;top:18px;transform:translate(-50%,40px) scale(.3);opacity:0;display:flex;flex-direction:column;align-items:center;gap:6px;animation:bdPop .9s cubic-bezier(.34,1.56,.5,1) .5s forwards;z-index:2}
+.bd-me .bd-av{width:62px;height:62px;font-size:32px;box-shadow:0 0 0 4px #fff,0 8px 20px #db277744}
+.bd-me b{background:#fff;color:#be185d;padding:4px 12px;border-radius:999px;font-size:14px;box-shadow:0 4px 12px #db277733;white-space:nowrap}
+.bd-art.mine .bd-cake{animation:bdShake .5s ease .3s 2}
+.bd-art.mine .bd-conf i{animation-duration:2.4s}
+@keyframes bdFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes bdSpin{to{transform:rotate(360deg)}}
+@keyframes bdFlick{to{transform:scale(1.15,.9)}}
+@keyframes bdFall{to{transform:translateY(190px) rotate(calc(var(--r) + 540deg))}}
+@keyframes bdPop{to{transform:translate(-50%,0) scale(1);opacity:1}}
+@keyframes bdShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+@media (prefers-reduced-motion:reduce){.bd-art *{animation:none!important}.bd-me{transform:translate(-50%,0);opacity:1}}
+.dlg:has(.bd-art){position:relative}
+.dlg:has(.bd-art) .evd-head{position:absolute;inset:0 0 auto 0;z-index:3;background:none;border:0}
+.dlg:has(.bd-art) .dlg-body{padding-top:0}
+.dlg:has(.bd-art) .bd-art{margin-top:0;height:190px}
+.dlg:has(.bd-art) .bd-svg{height:160px}

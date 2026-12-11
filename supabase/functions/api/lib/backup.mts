@@ -4,7 +4,7 @@
 import { env } from "./env.mts";
 import * as db from "./db.mts";
 import { getSettings, saveSettings } from "./settings.mts";
-import { calTemplates, calLabels } from "./dashboard.mts";
+import { calTemplates, calLabels, extraLines } from "./dashboard.mts";
 
 const TABLES: [string, string][] = [
   ["calendars", "SELECT id, name, owner_id, label_names, event_templates, labels, timezone, created_at FROM calendars ORDER BY id"],
@@ -57,13 +57,13 @@ export async function buildBackup(calendarId: number) {
   const d = (iso: any) => new Date(iso).toLocaleDateString("en-CA", { timeZone: tz });
   const tm = (iso: any) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
   const TICK: Record<string, string> = { non_all_soft: "Non-All Soft", all_soft: "All Soft", visit: "上门了解", vc: "VC了解" };
-  const rows = [["日期 Date", "开始 Start", "结束 End", "全天 All day", "标题 Title", "模板 Template", "品牌 Brand", "勾选 Tick", "标签 Label", "负责人 Owner", "日历 Calendar", "备注 Notes", "在回收站 In bin"]];
+  const rows = [["日期 Date", "开始 Start", "结束 End", "全天 All day", "标题 Title", "模板 Template", "品牌 Brand", "勾选 Tick", "标签 Label", "负责人 Owner", "日历 Calendar", "备注 Notes", "栏位 Fields", "在回收站 In bin"]];
   for (const e of data.events) {
     const cal: any = cals.get(e.calendar_id);
     const tpl = calTemplates(cal).find((t: any) => t.id === e.template_id);
     const lab = calLabels(cal).find((l: any) => l.id === e.label_id);
     rows.push([d(e.start), e.all_day ? "" : tm(e.start), e.end && !e.all_day ? tm(e.end) : "", e.all_day ? "Y" : "", e.title, tpl?.name || "",
-      e.brand || "", TICK[e.soft || e.sales_type] || "", lab?.name || "", (users.get(e.created_by_id) as any)?.name || e.created_by || "", cal?.name || "", e.notes || "", e.deleted_at ? "Y" : ""]);
+      e.brand || "", TICK[e.soft || e.sales_type] || "", lab?.name || "", (users.get(e.created_by_id) as any)?.name || e.created_by || "", cal?.name || "", e.notes || "", extraLines(tpl, e.extra).map(([k, v]) => `${k}: ${v}`).join("; "), e.deleted_at ? "Y" : ""]);
   }
   rows.sort((a, b) => (a === rows[0] ? -1 : b === rows[0] ? 1 : (a[0] + a[1]).localeCompare(b[0] + b[1])));
   const csv = "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"); // ﻿：Excel 才会正确显示中文
