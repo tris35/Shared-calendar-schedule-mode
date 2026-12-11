@@ -1051,29 +1051,38 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .sw-def:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .sw-def-dot{width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:13px}
 
-/* 生日活动的插图：气球飘、彩纸落；寿星本人打开时头像跳出来 */
-.bd-art{position:relative;overflow:hidden;margin:-14px -20px 14px;height:170px;border-radius:16px 16px 0 0;background:linear-gradient(180deg,#fdf2f8,#fce7f3)}
-[data-theme="dark"] .bd-art{background:linear-gradient(180deg,#3b1d3a,#2a1630)}
-.bd-svg{position:absolute;inset:auto 0 0 0;width:100%;height:150px}
-.bd-bal{animation:bdFloat 4s ease-in-out infinite;transform-box:fill-box}
-.bd-bal.b2{animation-delay:-1.3s}.bd-bal.b3{animation-delay:-2.4s}
-.bd-star{animation:bdSpin 6s linear infinite;transform-origin:30px 112px}
-.bd-flame{animation:bdFlick .5s ease-in-out infinite alternate;transform-origin:200px 74px;transform-box:view-box}
-.bd-conf i{position:absolute;top:-12px;left:var(--x);width:7px;height:12px;border-radius:2px;background:var(--c);transform:rotate(var(--r));animation:bdFall 3.6s linear var(--d) infinite;opacity:.85}
-.bd-me{position:absolute;left:50%;top:18px;transform:translate(-50%,40px) scale(.3);opacity:0;display:flex;flex-direction:column;align-items:center;gap:6px;animation:bdPop .9s cubic-bezier(.34,1.56,.5,1) .5s forwards;z-index:2}
-.bd-me .bd-av{width:62px;height:62px;font-size:32px;box-shadow:0 0 0 4px #fff,0 8px 20px #db277744}
-.bd-me b{background:#fff;color:#be185d;padding:4px 12px;border-radius:999px;font-size:14px;box-shadow:0 4px 12px #db277733;white-space:nowrap}
-.bd-art.mine .bd-cake{animation:bdShake .5s ease .3s 2}
-.bd-art.mine .bd-conf i{animation-duration:2.4s}
-@keyframes bdFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-@keyframes bdSpin{to{transform:rotate(360deg)}}
-@keyframes bdFlick{to{transform:scale(1.15,.9)}}
-@keyframes bdFall{to{transform:translateY(190px) rotate(calc(var(--r) + 540deg))}}
-@keyframes bdPop{to{transform:translate(-50%,0) scale(1);opacity:1}}
-@keyframes bdShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
-@media (prefers-reduced-motion:reduce){.bd-art *{animation:none!important}.bd-me{transform:translate(-50%,0);opacity:1}}
+/* 生日活动：满满的派对；打开时两边礼炮喷彩纸；寿星本人打开时头像跳出来 */
+.bd-art{position:relative;overflow:hidden;margin:0 -20px 14px;height:230px;border-radius:16px 16px 0 0;background:radial-gradient(circle at 50% 110%,#fff7ed 0,#fdf2f8 45%,#fce7f3 100%)}
+[data-theme="dark"] .bd-art{background:radial-gradient(circle at 50% 110%,#4a1d3f 0,#2e1533 60%,#21102a 100%)}
+.bd-svg{position:absolute;inset:0;width:100%;height:100%}
+.bd-bal{animation:bdFloat 3.6s ease-in-out infinite}
+.bd-kid{animation:bdJump 1.1s ease-in-out infinite;transform-box:fill-box}
+.bd-flag{animation:bdWave 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:top center}
+.bd-spark{animation:bdTw 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.bd-flame{animation:bdFlick .45s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom center}
+.bd-hb{animation:bdHb .8s cubic-bezier(.34,1.56,.5,1) .2s both;transform-box:fill-box;transform-origin:center}
+.bd-cake{animation:bdCake .7s cubic-bezier(.34,1.56,.5,1) both;transform-box:fill-box;transform-origin:bottom center}
+.bd-conf i{position:absolute;top:-14px;left:var(--x);width:var(--w);height:12px;border-radius:2px;background:var(--c);transform:rotate(var(--r));animation:bdFall 3.2s linear var(--d) infinite;opacity:.9}
+.bd-cannons{position:absolute;inset:0;pointer-events:none}
+.bd-can{position:absolute;bottom:6px;font-size:30px;animation:bdCan .6s ease-out both}
+.bd-can.l{left:6px;transform:rotate(-10deg)}.bd-can.r{right:6px;transform:scaleX(-1) rotate(-10deg)}
+.bd-pop{position:absolute;bottom:26px;width:8px;height:12px;border-radius:2px;background:var(--c);opacity:0;animation:bdPop 1.6s cubic-bezier(.15,.7,.3,1) var(--d) both}
+.bd-pop.l{left:22px}.bd-pop.r{right:22px}
+.bd-me{position:absolute;left:50%;top:64px;transform:translate(-50%,60px) scale(.2);opacity:0;display:flex;flex-direction:column;align-items:center;gap:6px;animation:bdMe 1s cubic-bezier(.34,1.56,.5,1) .7s forwards;z-index:2}
+.bd-me .bd-av{width:66px;height:66px;font-size:34px;box-shadow:0 0 0 4px #fff,0 0 0 8px #f472b6,0 10px 24px #db277755}
+.bd-me b{background:#fff;color:#be185d;padding:4px 14px;border-radius:999px;font-size:15px;box-shadow:0 4px 12px #db277733;white-space:nowrap}
+@keyframes bdFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes bdJump{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes bdWave{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes bdTw{0%,100%{opacity:.2;transform:scale(.5)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes bdFlick{to{transform:scale(1.2,.85)}}
+@keyframes bdHb{from{transform:scale(0) rotate(-8deg)}}
+@keyframes bdCake{from{transform:translateY(60px) scale(.6)}}
+@keyframes bdFall{to{transform:translateY(250px) rotate(calc(var(--r) + 600deg))}}
+@keyframes bdCan{0%{transform:scale(.4)}60%{transform:scale(1.25)}}
+@keyframes bdPop{0%{opacity:1;transform:rotate(var(--a)) translateY(0)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--dist) * -1)) rotate(540deg)}}
+@keyframes bdMe{to{transform:translate(-50%,0) scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.bd-art *{animation:none!important}.bd-me{transform:translate(-50%,0);opacity:1}.bd-pop{display:none}}
 .dlg:has(.bd-art){position:relative}
 .dlg:has(.bd-art) .evd-head{position:absolute;inset:0 0 auto 0;z-index:3;background:none;border:0}
 .dlg:has(.bd-art) .dlg-body{padding-top:0}
-.dlg:has(.bd-art) .bd-art{margin-top:0;height:190px}
-.dlg:has(.bd-art) .bd-svg{height:160px}
