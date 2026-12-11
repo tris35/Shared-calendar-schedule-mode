@@ -9,7 +9,7 @@ import * as dash from "./lib/dashboard.mts";
 import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from "./lib/settings.mts";
 import { buildBackup } from "./lib/backup.mts";
 import { chat, claudeEnabled } from "./lib/claude.mts";
-import { syncEvent, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "./lib/gcal.mts";
+import { syncEvent, syncQueue, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "./lib/gcal.mts";
 import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "./lib/auth.mts";
 import { tr, langFrom, normLang, LANG_CODES, desc } from "./lib/i18n.mts";
 
@@ -283,7 +283,7 @@ export async function handleApi(req: Request): Promise<Response> {
         if (!items.length) throw new Error("请选择活动");
         const restore = !!b.restore;
         const pplIds = restore ? new Set((await db.listCalendarPeople(calId)).map((u: any) => u.id)) : null;
-        const before: any[] = [];
+        const before: any[] = [], ids: number[] = [];
         for (const it of items) {
           const eid = Number(it?.id);
           if (!Number.isInteger(eid)) throw new Error("无效的活动");
@@ -304,8 +304,11 @@ export async function handleApi(req: Request): Promise<Response> {
             const owner = !old.created_by_id ? { created_by_id: me.id } : {};
             await db.setEventExtra(eid, { ...ticks, ...person, ...owner });
           }
-          sync(eid);
+          ids.push(eid);
         }
+        // Google：不要一下子全部送出去（Google 会拒绝），排队一个一个同步
+        await db.markSyncPending(ids);
+        later(syncQueue(ids, siteUrl));
         if (!restore) {
           const tn = templates.find((t: any) => t.id === items[0].template_id)?.name || "";
           await act("event_template", `${before.length} 个活动 → ${tn}`);

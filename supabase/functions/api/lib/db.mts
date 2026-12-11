@@ -283,6 +283,11 @@ export async function setEventGoogle(eventId: number, userId: number, f: { googl
       synced_at = COALESCE(EXCLUDED.synced_at, event_google.synced_at), error = EXCLUDED.error,
       etag = COALESCE(EXCLUDED.etag, event_google.etag)`;
 }
+/** 一次改很多活动：先全部标成「等待同步」，慢慢一个一个同步；没做完的由自动重试接手 */
+export async function markSyncPending(eventIds: number[]) {
+  if (eventIds.length) await sql`UPDATE event_google g SET error = '等待同步' FROM events e, google_links l
+    WHERE g.event_id = ANY(${eventIds}::int[]) AND e.id = g.event_id AND l.user_id = g.user_id AND l.app_calendar_id = e.calendar_id`;
+}
 /** 同步到 Google 失败的行程（自动重试用） */
 export async function listFailedSyncs(userId: number | null, limit = 10) {
   return userId == null

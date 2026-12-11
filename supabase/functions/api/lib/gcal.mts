@@ -265,7 +265,8 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
     const error = String(err?.message || err);
     await db.setEventGoogle(e.id, l.user_id, { google_event_id: gid, error }).catch(() => {});
     console.error(`[Google 日历] 行程 #${e.id} → ${l.gmail} 同步失败：${error}`);
-    await reportSyncError(l, `「${e.title}」${error}`);
+    // Google 说「太多请求」：之后会自动再试，不用通知
+    if (!/rate ?limit|quota/i.test(error)) await reportSyncError(l, `「${e.title}」${error}`);
     return { ok: false, error };
   }
 }
@@ -643,6 +644,14 @@ async function pullCalendar(ctx: any, cal: any) {
 }
 
 /** 自动重试：之前同步到 Google 失败的行程再试一次 */
+/** 一次同步很多活动：一个一个来，每个之间停一下，Google 才不会说「太多请求」；时间到了没做完的会由自动重试接手 */
+export async function syncQueue(eventIds: number[], siteUrl: string, deadline = Date.now() + 120_000) {
+  for (const id of eventIds) {
+    if (Date.now() > deadline) break;
+    await syncEvent(id, siteUrl).catch((e) => console.error(e));
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
 export async function retryFailedSyncs(siteUrl: string, userId: number | null = null, deadline = Date.now() + 10_000) {
   let fixed = 0;
   for (const m of await db.listFailedSyncs(userId)) {
