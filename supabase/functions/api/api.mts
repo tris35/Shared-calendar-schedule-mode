@@ -405,6 +405,7 @@ export async function handleApi(req: Request): Promise<Response> {
 
     // ---------- Dashboard：所有登录的人都能看；Rate 只有管理员能改 ----------
     if (r === "dashboard") {
+      mustCalAdmin(); // Reports（金额）只给创建者和管理员看
       if (!seg[1] && method === "GET") {
         const tz = await tzOf();
         const [rows, manual, rates, fixedAll] = await Promise.all([db.dashEvents(calId, dash.DASH_START, tz), db.dashManual(calId), db.dashRates(calId), db.getKv("dash_fixed")]);
@@ -524,7 +525,7 @@ export async function handleApi(req: Request): Promise<Response> {
         if (role === "viewer") throw new HttpError(403, "你只能查看这个日历");
         const b = await body();
         const email = String(b.email || "").trim().toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("请输入正确的 Gmail 地址");
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("请输入正确的 Email 地址");
         if ((await db.listCalendarPeople(cid)).some((u: any) => String(u.email).toLowerCase() === email)) throw new Error("这个人已经在日历里了");
         const ir = b.role === "viewer" ? "viewer" : "editor";
         const token = crypto.randomUUID().replace(/-/g, "");

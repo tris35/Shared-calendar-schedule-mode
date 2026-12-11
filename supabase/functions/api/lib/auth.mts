@@ -51,7 +51,7 @@ export async function signup(body: any) {
   if (!EMAIL_RE.test(email)) throw new AuthError("请输入正确的 Email 地址", 400);
   if (!name) throw new AuthError("请输入你的名字", 400);
   if (!passwordOk(password)) throw new AuthError(PW_RULE, 400);
-  if (await db.getUserByEmail(email)) throw new AuthError("这个 Gmail 已经注册过了，请直接登录", 400);
+  if (await db.getUserByEmail(email)) throw new AuthError("这个 Email 已经注册过了，请直接登录", 400);
   const user = await db.createUser({ email, name, password_hash: await hashPassword(password), lang: normLang(body.lang) });
   // 日历在第一次登录的步骤里建立或加入
   return { token: await makeToken(user), user: publicUser(user) };
@@ -121,7 +121,7 @@ export async function login(body: any, ip = "") {
   if (!user || !(await checkPassword(String(body.password || ""), user.password_hash))) {
     await db.addLoginFailure(email || "", ip);
     await delay(800); // 减慢猜密码
-    throw new AuthError("Gmail 或密码不正确");
+    throw new AuthError("Email 或密码不正确");
   }
   await db.clearLoginFailures(email || "");
   return { token: await makeToken(user), user: publicUser(user) };
