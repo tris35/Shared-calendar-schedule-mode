@@ -1,7 +1,7 @@
 // Service worker: makes the site installable as an app.
 // Network-first for the page files (always shows the newest design when online);
 // falls back to the saved copy when offline. API, photos and calendar feeds are never cached.
-const CACHE = "the-legend-v281";
+const CACHE = "the-legend-v282";
 // 相对路径：网站放在子资料夹（例如 GitHub Pages 的 /Shared-calendar/）也能用
 const SHELL = ["./", "index.html", "v2.css", "js/search-bridge.js", "js/utils.js", "js/i18n.js", "js/time.js", "js/api.js", "js/ui-effects.js", "js/state.js", "js/boot.js", "js/auth.js", "js/onboarding.js", "js/app-shell.js", "js/calendar.js", "js/day-timeline.js", "js/trash.js", "js/event-search.js", "js/dialogs.js", "js/event-form.js", "js/event-detail.js", "js/people.js", "js/activity.js", "js/settings.js", "js/notifications.js", "js/main.js", "search.js", "vendor/pinyin-pro.js", "theme.js", "dashboard.html", "dash-head.js", "dashboard.js", "config.js", "manifest.json", "icons/icon-192.png", "icons/favicon-64.png", "icons/logo-mark.png", "icons/logo-full.jpg"];
 
