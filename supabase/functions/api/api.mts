@@ -130,7 +130,7 @@ export async function handleApi(req: Request): Promise<Response> {
     const mustCalAdmin = () => { if (!calAdmin()) throw new HttpError(403, "只有管理员或日历创建者可以设定"); };
     const mustAdmin = mustCalAdmin;
     const mustOwner = () => { if (cur.role !== "owner") throw new HttpError(403, "只有日历创建者可以设定"); };
-    const act = (action: string, title: string | null = null, eventId: number | null = null, cid: number | null = calId || null) => db.logActivity(cid, me.id, action, title, eventId);
+    const act = (action: string, title: string | null = null, eventId: number | null = null, cid: number | null = calId || null, eventIds: number[] | null = null) => db.logActivity(cid, me.id, action, title, eventId, eventIds);
     const tzOf = async () => cur.timezone || (await getSettings()).timezone || "Asia/Kuala_Lumpur";
     // 生日：在每个日历用名字是「生日」的标签
     const birthdayLabel = (cals: any[]) => (cid: number) => {
@@ -287,7 +287,7 @@ export async function handleApi(req: Request): Promise<Response> {
         for (const it of items) {
           const eid = Number(it?.id);
           if (!Number.isInteger(eid)) throw new Error("无效的活动");
-          await needEvent(eid, true);
+          if ((await needEvent(eid, true)).calendar_id !== calId) throw new Error("只能改这个日历里的活动");
         }
         for (const it of items) {
           const eid = Number(it.id);
@@ -311,7 +311,7 @@ export async function handleApi(req: Request): Promise<Response> {
         later(syncQueue(ids, siteUrl));
         if (!restore) {
           const tn = templates.find((t: any) => t.id === items[0].template_id)?.name || "";
-          await act("event_template", `${before.length} 个活动 → ${tn}`);
+          await act("event_template", `${before.length} 个活动 → ${tn}`, null, calId || null, ids);
         }
         return Response.json({ before });
       }
@@ -419,7 +419,7 @@ export async function handleApi(req: Request): Promise<Response> {
         mustCalAdmin();
         const b = await body();
         const eid = Number(b.id);
-        await needEvent(eid, false);
+        if ((await needEvent(eid, false)).calendar_id !== calId) notFound();
         await db.setDashExcluded(eid, !!b.excluded);
         return Response.json({ ok: true, id: eid, excluded: !!b.excluded });
       }
@@ -643,6 +643,7 @@ export async function handleApi(req: Request): Promise<Response> {
     // 最新动态（所有人）
     if (r === "activity" && seg[1] === "unread" && method === "GET") return Response.json({ unread: await db.activityUnread(me.id, [calId]) });
     if (r === "activity" && seg[1] === "seen" && method === "POST") { await db.setActivitySeen(me.id, Math.floor(Number((await body()).upTo) || 0)); return Response.json({ ok: true }); }
+    if (r === "activity" && seg[1] && seg[2] === "events" && method === "GET") return Response.json(await db.activityEvents(Number(seg[1]), [calId]));
     if (r === "activity" && !seg[1] && method === "GET") {
       const before = Number(url.searchParams.get("before")) || null;
       return Response.json(await withAvatar(await db.listActivity([calId], before), "user_id"));
