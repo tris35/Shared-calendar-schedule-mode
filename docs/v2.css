@@ -1009,3 +1009,25 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 [aria-expanded="true"] > .act-chev{transform:rotate(90deg)}
 .act-sub{margin:4px 0 8px 46px;display:grid;gap:6px;max-height:420px;overflow:auto}
 .act-sub .act-ev{padding:8px 12px}
+
+/* 日历「未选模板」弹窗：搜索、勾选、批量选模板 */
+.ut-top{display:flex;gap:8px;margin-bottom:12px;position:sticky;top:0;z-index:2}
+.ut-top .ut-q{flex:1}
+.ut-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
+.ut-ck{width:20px;height:20px;accent-color:var(--accent);cursor:pointer}
+.ut-set{position:sticky;bottom:-1px;margin-top:12px;padding:14px;border-radius:14px;background:var(--panel-solid);border:1px solid var(--line);box-shadow:0 -10px 30px rgba(0,0,0,.18);display:grid;gap:10px}
+.ut-n{font-weight:700}
+.ut-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ut-line .tick-l{min-width:70px}
+.ut-line .ut-person{max-width:260px}
+.ut-apply{justify-self:start}
+.ut-toast{position:fixed;z-index:200;top:20px;right:20px;width:360px;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:10px;padding:14px 14px 16px;border-radius:14px;background:var(--panel-solid);border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.25);overflow:hidden}
+.ut-toast.in{animation:pop .25s ease}
+.ut-ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--ok,#22c55e);color:#fff;font-weight:800;flex:none}
+.ut-msg{flex:1;font-weight:600}
+.ut-undo{all:unset;cursor:pointer;color:var(--accent);font-weight:700}
+.ut-x{all:unset;cursor:pointer;color:var(--muted);padding:2px 4px}
+.ut-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--accent);transform-origin:left;animation:utbar 20s linear forwards}
+@keyframes utbar{to{transform:scaleX(0)}}
+@media (max-width:760px){.ut-toast{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:16px;right:16px;width:auto}}
+.evd-back{justify-self:start;font-weight:700}
