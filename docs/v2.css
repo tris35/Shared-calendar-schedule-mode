@@ -1030,3 +1030,4 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .ut-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--accent);transform-origin:left;animation:utbar 20s linear forwards}
 @keyframes utbar{to{transform:scaleX(0)}}
 @media (max-width:760px){.ut-toast{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:16px;right:16px;width:auto}}
+.evd-back{justify-self:start;font-weight:700}

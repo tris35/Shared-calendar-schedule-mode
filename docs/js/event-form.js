@@ -223,7 +223,7 @@ async function saveForm() {
     if (f.id) { toast(t("saved")); chime("ok"); } else celebrate();
     state.sel = f.date; state.cursor = f.date.slice(0, 7);
     if (state.page === "calendar") renderCalendar();
-    if (f.id) { await openDetail(saved.id); dlgBack = back; }
+    if (f.id) { await openDetail(saved.id); dlgBack = back; if (back) drawDetail(); } // 重画一次，详情才有「返回」
   } catch (e) { err(e.message); }
   finally { f.saving = false; if (document.contains(btns[0])) setBusy(btns, false); }
 }

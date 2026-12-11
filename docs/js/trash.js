@@ -25,24 +25,31 @@ async function openTrash() {
 
 // 日历上「N 个活动未选模板」：搜索、勾选、全选，一次帮很多活动选模板（跟 Reports 的列表一样）
 const ut = { q: "", sel: new Set(), tid: "", brand: "", tick: "", person: "", busy: false };
-function openUntagged() {
-  ut.q = ""; ut.sel.clear(); ut.tid = ut.brand = ut.tick = ut.person = ""; ut.busy = false;
+// keep = 从活动详情按「返回」回来：保留搜索、勾选和捲动位置
+function openUntagged(keep = false, scroll = 0) {
+  dlgBack = null;
+  if (!keep) { ut.q = ""; ut.sel.clear(); ut.tid = ut.brand = ut.tick = ut.person = ""; }
+  ut.busy = false;
   const can = canEdit();
   if (can && !calPeople) api("/api/people").then((p) => { calPeople = p; utDraw(); }).catch(() => {});
   showDlg("#dlg", `<div class="dlg"><div class="dlg-head"><h2 id="ut-h"></h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
-    <div class="dlg-body">${can ? `<div class="ut-top"><input class="input ut-q" type="search" placeholder="${t("ut_search")}" aria-label="${t("ut_search")}"><button type="button" class="btn ghost sm ut-all"></button></div>` : ""}
-    <div class="day-list" id="ut-list"></div>${can ? '<div class="ut-set" id="ut-set"></div>' : ""}</div></div>`,
+    <div class="dlg-body">${can ? `<div class="ut-top"><input class="input ut-q" type="search" placeholder="${t("ut_search")}" aria-label="${t("ut_search")}" value="${esc(ut.q)}"><button type="button" class="btn ghost sm ut-all"></button></div>` : ""}
+    <div class="day-list" id="ut-list"></div>${can ? '<div class="ut-set" id="ut-set" hidden></div>' : ""}</div></div>`,
   (d) => {
+    const box = d.firstElementChild; // 每次打开都是新的，监听不会重复
     d.querySelector("#ut-list").onclick = (e) => {
       if (e.target.closest(".ut-ck")) return;
-      const r = e.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev));
+      const r = e.target.closest("[data-ev]"); if (!r) return;
+      const sc = $(".dlg-body", d).scrollTop;
+      dlgBack = () => openUntagged(true, sc); // 详情按「返回」→ 回到这个清单
+      openDetail(Number(r.dataset.ev));
     };
-    d.addEventListener("change", (e) => {
+    box.addEventListener("change", (e) => {
       if (e.target.classList.contains("ut-ck")) { const id = e.target.dataset.id; if (e.target.checked) ut.sel.add(id); else ut.sel.delete(id); utDraw(false); }
       else if (e.target.classList.contains("ut-person")) { ut.person = e.target.value; utDraw(false); }
     });
-    d.addEventListener("input", (e) => { if (e.target.classList.contains("ut-q")) { ut.q = e.target.value.trim().toLowerCase(); utDraw(); } });
-    d.addEventListener("click", (e) => {
+    box.addEventListener("input", (e) => { if (e.target.classList.contains("ut-q")) { ut.q = e.target.value.trim().toLowerCase(); utDraw(); } });
+    box.addEventListener("click", (e) => {
       const b = e.target.closest(".ut-all,[data-ut],.ut-apply"); if (!b) return;
       if (b.classList.contains("ut-apply")) return utApply();
       if (b.classList.contains("ut-all")) {
@@ -52,13 +59,14 @@ function openUntagged() {
       chime("tap"); utDraw(false);
     });
     utDraw();
+    if (scroll) $(".dlg-body", d).scrollTop = scroll;
   });
 }
 const utVisible = () => state.untagged.filter((e) => !ut.q || String(e.title || "").toLowerCase().includes(ut.q));
 const utTpl = () => tplOf(ut.tid);
 const utReady = () => { const k = utTpl()?.kind; return ut.sel.size && k && (k === "normal" || (ut.brand && ut.tick && ut.person)); };
 function utDraw(list = true) {
-  const d = $("#dlg"); if (!d?.open || !$("#ut-list", d)) return;
+  const d = $("#dlg"); if (!$("#ut-list", d)) return;
   const ids = new Set(state.untagged.map((e) => String(e.id)));
   [...ut.sel].forEach((id) => { if (!ids.has(id)) ut.sel.delete(id); });
   $("#ut-h", d).textContent = t("untagged", { n: state.untagged.length });
