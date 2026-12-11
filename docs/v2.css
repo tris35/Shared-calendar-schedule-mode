@@ -1003,3 +1003,9 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .tpl-fields .tick-l .tf-title{display:inline-block;width:auto;min-width:0;max-width:200px;padding:6px 10px;font-weight:700}
 .tf-opts{display:flex;gap:6px;flex-wrap:wrap;padding:4px}
 .tf-opts .tf-opt{width:150px;padding:7px 10px;text-align:center}
+
+/* 最新动态：一次改很多活动 → 展开看是哪几个 */
+.act-chev{transition:transform .2s}
+[aria-expanded="true"] > .act-chev{transform:rotate(90deg)}
+.act-sub{margin:4px 0 8px 46px;display:grid;gap:6px;max-height:420px;overflow:auto}
+.act-sub .act-ev{padding:8px 12px}

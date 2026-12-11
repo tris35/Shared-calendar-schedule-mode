@@ -940,8 +940,14 @@ export async function readNotifications(userId: number, upTo: number) {
 }
 
 // ---- 最新动态 ----
-export async function logActivity(calendarId: number | null, userId: number | null, action: string, title: string | null = null, eventId: number | null = null) {
-  await sql`INSERT INTO activity (calendar_id, user_id, action, title, event_id) VALUES (${calendarId}, ${userId}, ${action}, ${clean(title, 300)}, ${eventId})`;
+export async function logActivity(calendarId: number | null, userId: number | null, action: string, title: string | null = null, eventId: number | null = null, eventIds: number[] | null = null) {
+  await sql`INSERT INTO activity (calendar_id, user_id, action, title, event_id, event_ids) VALUES (${calendarId}, ${userId}, ${action}, ${clean(title, 300)}, ${eventId}, ${eventIds && eventIds.length ? eventIds : null})`;
+}
+/** 最新动态里一次改了很多活动的那一笔：列出是哪几个活动 */
+export async function activityEvents(activityId: number, calendarIds: number[]) {
+  return (await q(`SELECT e.id, e.title, e.start, e.all_day, (e.deleted_at IS NOT NULL) AS deleted
+    FROM activity a JOIN events e ON e.id = ANY(a.event_ids)
+    WHERE a.id = $1 AND a.calendar_id = ANY($2::int[]) ORDER BY e.start`, [activityId, calendarIds])).map(outRow);
 }
 /** 最新动态：别人做的、我还没看的有几笔（加入之前的不算） */
 export async function activityUnread(userId: number, calendarIds: number[]) {
@@ -955,7 +961,7 @@ export async function setActivitySeen(userId: number, upTo: number) {
 }
 export async function listActivity(calendarIds: number[], before: number | null, limit = 50) {
   // 连同活动的日期，和这个活动现在还在不在（在回收站 / 已经删掉），App 点一下可以打开
-  return (await q(`SELECT a.id, a.action, a.title, a.event_id, a.created_at, a.user_id,
+  return (await q(`SELECT a.id, a.action, a.title, a.event_id, a.created_at, a.user_id, COALESCE(cardinality(a.event_ids), 0) AS n_events,
       COALESCE(u.name, $3) AS name, u.emoji, u.color, u.avatar_v,
       e.start AS ev_start, e.all_day AS ev_all_day, (e.id IS NOT NULL) AS ev_exists, (e.deleted_at IS NOT NULL) AS ev_deleted
     FROM activity a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN events e ON e.id = a.event_id
