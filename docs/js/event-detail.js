@@ -9,53 +9,7 @@ async function openDetail(id) {
   pending = [];
   drawDetail();
 }
-// 原创毛茸茸小怪兽：圆滚滚的毛毛身体、大眼睛、小角、小手小脚
-function fluffPath(r, n = 22, amp = .12) {
-  let d = "";
-  for (let i = 0; i <= n; i++) {
-    const a = i / n * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r;
-    if (!i) { d = `M${x.toFixed(1)} ${y.toFixed(1)}`; continue; }
-    const m = (i - .5) / n * Math.PI * 2, R = r * (1 + amp);
-    d += ` Q${(Math.cos(m) * R).toFixed(1)} ${(Math.sin(m) * R).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
-  }
-  return d + "z";
-}
-const FUR = fluffPath(30), FUR_IN = fluffPath(19, 14, .1);
-function monster({ x, y, s = 1, fur = "#a78bfa", belly = "#ede9fe", hat = "", hold = "", flip = false, horns = "nub", one = false, d = 0 }) {
-  const dark = "#1f2937";
-  const hornSvg = horns === "antenna"
-    ? `<path d="M-8 -28 q-4 -12 -10 -14" stroke="${fur}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="-19" cy="-43" r="4" fill="#fde047"/><path d="M8 -28 q4 -12 10 -14" stroke="${fur}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="19" cy="-43" r="4" fill="#fde047"/>`
-    : horns === "ears"
-      ? `<ellipse cx="-18" cy="-28" rx="7" ry="10" fill="${fur}" transform="rotate(-25 -18 -28)"/><ellipse cx="18" cy="-28" rx="7" ry="10" fill="${fur}" transform="rotate(25 18 -28)"/><ellipse cx="-18" cy="-27" rx="3.5" ry="6" fill="${belly}" transform="rotate(-25 -18 -27)"/><ellipse cx="18" cy="-27" rx="3.5" ry="6" fill="${belly}" transform="rotate(25 18 -27)"/>`
-      : `<path d="M-14 -26 q-2 -12 -8 -14 q8 2 12 10z" fill="#fef3c7"/><path d="M14 -26 q2 -12 8 -14 q-8 2 -12 10z" fill="#fef3c7"/>`;
-  const hats = {
-    party: `<g transform="translate(0 -30)"><path d="M-11 0 L0 -28 L11 0 Z" fill="#f472b6"/><path d="M-7 -8 h14 M-3 -17 h6" stroke="#fff" stroke-width="3"/><circle cy="-29" r="4.5" fill="#fde047"/></g>`,
-    santa: `<g transform="translate(0 -22)"><path d="M-20 2 Q-4 -34 24 -12 Q16 -6 13 0 Z" fill="#ef4444"/><rect x="-22" y="-3" width="44" height="9" rx="4.5" fill="#fff"/><circle cx="25" cy="-12" r="6" fill="#fff"/></g>`,
-    cny: `<g transform="translate(0 -28)"><path d="M-18 2 Q0 -16 18 2 Z" fill="#dc2626"/><circle cy="-13" r="4.5" fill="#fbbf24"/></g>`,
-    bow: `<g transform="translate(14 -28)"><path d="M0 0 l12 -7 v14 z M0 0 l-11 -8 v15 z" fill="#ec4899"/><circle r="3.5" fill="#be185d"/></g>`,
-  };
-  const holds = {
-    cake: `<g transform="translate(0 26)"><rect x="-12" y="-6" width="24" height="13" rx="3" fill="#f9a8d4"/><path d="M-12 -4 q3 4 6 0 q3 4 6 0 q3 4 6 0 q3 4 6 0 v-3 h-24z" fill="#fff"/><rect x="-1.5" y="-15" width="3" height="9" fill="#60a5fa"/><path class="tw" d="M0 -23 q4 5 0 8 q-4 -3 0 -8z" fill="#fbbf24"/></g>`,
-    gift: `<g transform="translate(0 26)"><rect x="-11" y="-9" width="22" height="18" rx="3" fill="#22c55e"/><rect x="-2.5" y="-9" width="5" height="18" fill="#fde047"/><rect x="-11" y="-2.5" width="22" height="5" fill="#fde047"/><path d="M0 -9 q-8 -9 -10 -2z M0 -9 q8 -9 10 -2z" fill="#ef4444"/></g>`,
-    orange: `<g transform="translate(0 24)"><circle r="10" fill="#fb923c"/><path d="M0 -10 q5 -6 9 -3 q-5 3 -9 3z" fill="#16a34a"/><circle cx="-4" cy="-4" r="2.6" fill="#fff" opacity=".5"/></g>`,
-    heart: `<g transform="translate(0 22)"><path d="M0 12 C-20 -1 -11 -18 0 -7 C11 -18 20 -1 0 12z" fill="#f43f5e"/><circle cx="-6" cy="-5" r="2.6" fill="#fff" opacity=".6"/></g>`,
-  };
-  const eyes = one
-    ? `<circle cx="0" cy="-8" r="11" fill="#fff"/><circle cx="1" cy="-7" r="6.5" fill="${dark}"/><circle cx="3.5" cy="-10" r="2.4" fill="#fff"/>`
-    : `<circle cx="-10" cy="-8" r="8" fill="#fff"/><circle cx="10" cy="-8" r="8" fill="#fff"/><circle cx="-9" cy="-7" r="4.6" fill="${dark}"/><circle cx="11" cy="-7" r="4.6" fill="${dark}"/><circle cx="-7.4" cy="-9" r="1.8" fill="#fff"/><circle cx="12.6" cy="-9" r="1.8" fill="#fff"/>`;
-  return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})"><g class="mon" style="animation-delay:${d}s">
-    <ellipse cx="-11" cy="30" rx="8" ry="5" fill="${fur}"/><ellipse cx="11" cy="30" rx="8" ry="5" fill="${fur}"/>
-    ${hornSvg}
-    <path d="${FUR}" fill="${fur}"/>
-    <path d="${FUR_IN}" transform="translate(0 9)" fill="${belly}" opacity=".9"/>
-    <path d="M-27 4 q-12 -6 -12 -16" stroke="${fur}" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M27 4 q12 -6 12 -16" stroke="${fur}" stroke-width="8" fill="none" stroke-linecap="round"/>
-    ${eyes}
-    <ellipse cx="-18" cy="3" rx="4.5" ry="2.6" fill="#fb7185" opacity=".6"/><ellipse cx="18" cy="3" rx="4.5" ry="2.6" fill="#fb7185" opacity=".6"/>
-    <path d="M-6 4 Q0 11 6 4z" fill="#9f1239"/><path d="M-3 4 v3 M3 4 v3" stroke="#fff" stroke-width="2"/>
-    ${hats[hat] || ""}${holds[hold] || ""}
-  </g></g>`;
-}
-// 生日活动：满满的派对插图（彩旗、一堆气球、三层蛋糕、礼物、毛茸茸小怪兽），打开时两边礼炮喷彩纸；
+// 生日活动：满满的派对插图（彩旗、一堆气球、三层蛋糕、礼物），打开时两边礼炮喷彩纸；
 // 寿星本人打开时，自己的头像从蛋糕后面跳出来
 function bdArt(e) {
   const mine = e.birthday_user_id && state.me && Number(e.birthday_user_id) === Number(state.me.id);
@@ -87,8 +41,6 @@ function bdArt(e) {
         ${[-16, 0, 16].map((x, i) => `<rect x="${x - 2}" y="86" width="4" height="18" rx="2" fill="${C[i + 3]}"/><path class="bd-flame" style="animation-delay:${i * .15}s" d="M${x} 72 q7 9 0 14 q-7 -5 0 -14z" fill="#fbbf24"/>`).join("")}
       </g></g>
       ${gift(118, 204, 30, "#60a5fa", "#fde047")}${gift(150, 204, 20, "#f472b6", "#fff")}${gift(256, 204, 24, "#34d399", "#f472b6")}${gift(286, 204, 32, "#a78bfa", "#fbbf24")}
-      ${monster({ x: 42, y: 170, s: .78, fur: "#c084fc", belly: "#f5d0fe", horns: "antenna", hat: "party" })}${monster({ x: 86, y: 182, s: .62, fur: "#7dd3fc", belly: "#e0f2fe", one: true, d: -.4 })}
-      ${monster({ x: 316, y: 182, s: .62, fur: "#fb923c", belly: "#ffedd5", horns: "nub", flip: true, d: -.2 })}${monster({ x: 360, y: 170, s: .78, fur: "#f9a8d4", belly: "#fff1f2", horns: "ears", hat: "bow", flip: true, d: -.6 })}
       <g class="bd-hb"><path d="M120 22 h160 l-10 14 10 14 h-160 l10 -14z" fill="#ec4899"/><text x="200" y="41" text-anchor="middle" font-size="17" font-weight="800" fill="#fff" font-family="'Baloo 2','Comic Sans MS','Noto Sans SC',sans-serif">Happy Birthday!</text></g>
     </svg>
     <div class="bd-cannons"><span class="bd-can l">🎉</span><span class="bd-can r">🎉</span>${pop}</div>
