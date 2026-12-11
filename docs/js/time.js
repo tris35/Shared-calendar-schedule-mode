@@ -3,7 +3,8 @@
 'use strict';
 
 // ---------------- 时间（用自己的时区） ----------------
-const tz = () => state.me?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kuala_Lumpur";
+// 时区跟着日历走（只有日历创建者可以改）
+const tz = () => state.config?.timezone || state.me?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kuala_Lumpur";
 const ymdIn = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: tz() });
 const hmIn = (d) => new Date(d).toLocaleTimeString("en-GB", { timeZone: tz(), hour: "2-digit", minute: "2-digit", hour12: false });
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { timeZone: tz(), hour: "numeric", minute: "2-digit", hour12: true });

@@ -10,7 +10,7 @@ import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from
 import { buildBackup } from "./lib/backup.mts";
 import { chat, claudeEnabled } from "./lib/claude.mts";
 import { syncEvent, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "./lib/gcal.mts";
-import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser, isAdmin, fixedAdmins, isTopAdmin, topAdminEmails } from "./lib/auth.mts";
+import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "./lib/auth.mts";
 import { tr, langFrom, normLang, LANG_CODES, desc } from "./lib/i18n.mts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -33,7 +33,7 @@ async function warnSpace() {
   const { bytes } = await db.photoBytes(), pct = bytes / photoLimit();
   if (pct < 0.8) return;
   const level = pct >= 0.95 ? 95 : 80;
-  const tops = (await db.activeUsers()).filter((u: any) => isTopAdmin(u)).map((u: any) => u.id);
+  const tops = await db.calendarOwnerIds();
   await db.notify(tops, "storage", `照片空间已用 ${Math.round(pct * 100)}%（${mb(bytes)} MB / ${mb(photoLimit())} MB）`, `storage:${level}`, level === 95 ? 24 : 24 * 7);
 }
 async function savePhotos(files: File[], eventId: number | null, author: string | null) {
@@ -124,20 +124,14 @@ export async function handleApi(req: Request): Promise<Response> {
     const cur: any = myCals.find((c) => c.id === wantCal) || myCals[0] || { id: 0, role: "viewer" };
     const calId: number = cur.id;
     const templates = dash.calTemplates(cur), labelList = dash.calLabels(cur); // 这个日历的模板和标签
-    const mustAdmin = () => { if (!isAdmin(me)) throw new HttpError(403, "只有管理员可以设定"); };
-    // 这个日历里的管理员权力：管理员，或这个日历的创建者（只限这个日历的东西；备份、照片空间、批准管理员、时区还是只有管理员）
-    const calAdmin = () => isAdmin(me) || cur.role === "owner";
+    // 每个日历自己管理：创建者 = 老板（什么都可以）；管理员由创建者在这个日历里选
+    const adminIn = (cid: number | null) => { const c = myCals.find((x) => x.id === cid); return !!c && (c.role === "owner" || !!c.is_admin); };
+    const calAdmin = () => adminIn(calId);
     const mustCalAdmin = () => { if (!calAdmin()) throw new HttpError(403, "只有管理员或日历创建者可以设定"); };
-    const topIds = async () => (await db.activeUsers()).filter((u: any) => isTopAdmin(u)).map((u: any) => u.id);
-    // 把一些 Gmail 拿掉 Top Admin（取消 / 移除管理员 / 移除员工）：至少要留 1 位还在的 Top Admin
-    const dropTop = async (emails: string[]) => {
-      const left = topAdminEmails().filter((e) => !emails.includes(e));
-      const active = new Set((await db.activeUsers()).filter((u: any) => isAdmin(u)).map((u: any) => String(u.email).toLowerCase()));
-      if (!left.some((e) => active.has(e))) throw new Error("至少要有一位 Top Admin");
-      if (left.length !== topAdminEmails().length) await saveSettings({ topAdmins: left });
-    };
+    const mustAdmin = mustCalAdmin;
+    const mustOwner = () => { if (cur.role !== "owner") throw new HttpError(403, "只有日历创建者可以设定"); };
     const act = (action: string, title: string | null = null, eventId: number | null = null, cid: number | null = calId || null) => db.logActivity(cid, me.id, action, title, eventId);
-    const tzOf = async () => (await getSettings()).timezone || "Asia/Kuala_Lumpur";
+    const tzOf = async () => cur.timezone || (await getSettings()).timezone || "Asia/Kuala_Lumpur";
     // 生日：在每个日历用名字是「生日」的标签
     const birthdayLabel = (cals: any[]) => (cid: number) => {
       const c = cals.find((x: any) => x.id === cid);
@@ -261,7 +255,7 @@ export async function handleApi(req: Request): Promise<Response> {
 
     if (r === "config" && method === "GET") {
       const s = await getSettings();
-      return Response.json({ admin: isAdmin(me), calAdmin: calAdmin(), calendarName: cur.name || "", claude: claudeEnabled(), timezone: s.timezone, labels: db.LABELS, labelNames: cur.label_names || {}, labelList, templates, calendarId: calId, calendarRole: cur.role, googleLoginReady: !!clientCredentials(), siteUrl: mainUrl(siteUrl), googleRedirectUri: redirectUri() });
+      return Response.json({ admin: calAdmin(), calAdmin: calAdmin(), calendarName: cur.name || "", claude: claudeEnabled(), timezone: cur.timezone || s.timezone, labels: db.LABELS, labelNames: cur.label_names || {}, labelList, templates, calendarId: calId, calendarRole: cur.role, googleLoginReady: !!clientCredentials(), siteUrl: mainUrl(siteUrl), googleRedirectUri: redirectUri() });
     }
 
     // ---------- 行程 ----------
@@ -375,7 +369,7 @@ export async function handleApi(req: Request): Promise<Response> {
       if (!p) notFound();
       // 照片要属于你能看到的日历；还没放进活动的照片（例如 AI 助手对话上传的）：只有上传的人和管理员能碰
       if (p.event_id) await needEvent(p.event_id, method !== "GET");
-      else if (p.author !== who && !isAdmin(me)) notFound();
+      else if (p.author !== who && !calAdmin()) notFound();
       if (seg[2] === "file" && method === "GET") {
         const data = await getPhotoData(p.blob_key);
         if (!data) notFound();
@@ -400,7 +394,7 @@ export async function handleApi(req: Request): Promise<Response> {
       const ph: any = !c.event_id && c.photo_id ? await db.getPhoto(c.photo_id) : null;
       const evId = c.event_id || ph?.event_id;
       if (evId) await needEvent(evId, true);
-      else if (c.author !== who && !isAdmin(me)) notFound();
+      else if (c.author !== who && !calAdmin()) notFound();
       const ok = await db.deleteComment(id);
       if (c) sync(c.event_id);
       return Response.json({ ok });
@@ -409,7 +403,7 @@ export async function handleApi(req: Request): Promise<Response> {
     // ---------- Dashboard：所有登录的人都能看；Rate 只有管理员能改 ----------
     if (r === "dashboard") {
       if (!seg[1] && method === "GET") {
-        const tz = (await getSettings()).timezone || "Asia/Kuala_Lumpur";
+        const tz = await tzOf();
         const [rows, manual, rates, fixedAll] = await Promise.all([db.dashEvents(calId, dash.DASH_START, tz), db.dashManual(calId), db.dashRates(calId), db.getKv("dash_fixed")]);
         // 固定数据（例如 2026 年 10、11 月）：只能在资料库改，App 里没有人能改；那几个月不算行程
         const fixed = ((fixedAll as any) || {})[String(calId)] || {};
@@ -499,13 +493,13 @@ export async function handleApi(req: Request): Promise<Response> {
         const target: any = (await db.listCalendarPeople(cid)).find((u: any) => u.id === to);
         if (!target || to === me.id) throw new Error("请选择这个日历里的另一个人");
         const moved = await db.transferCalendar(cid, me.id, to);
-        if (!isAdmin(me)) await saveSettings({ adminEmails: [...new Set([...((await getSettings()).adminEmails || []), String(me.email).toLowerCase()])] });
+        await db.setCalendarAdmin(cid, me.id, true); // 交出去以后自己还是这个日历的管理员
         if (moved) later(ensureWatch(moved, siteUrl));
         await db.notify([to], "transfer", `${me.name} 把「${(myCals.find((c) => c.id === cid) || {}).name || ""}」的创建者${moved ? "和 Google 同步" : ""}交给了你`, `transfer:${cid}`);
         await db.logActivity(cid, me.id, "calendar_transferred", target.name, null);
         return Response.json({ ok: true, google: !!moved });
       }
-      if (seg[2] === "people" && method === "GET") return Response.json((await db.listCalendarPeople(cid)).map((u: any) => ({ ...u, admin: isAdmin(u) })));
+      if (seg[2] === "people" && method === "GET") return Response.json(await db.listCalendarPeople(cid));
       if (seg[2] === "people" && seg[3] && method === "PATCH") {
         ownerOnly();
         const nr = (await body()).role === "viewer" ? "viewer" : "editor";
@@ -513,12 +507,16 @@ export async function handleApi(req: Request): Promise<Response> {
       }
       if (seg[2] === "people" && seg[3] && method === "DELETE") {
         const uid = Number(seg[3]);
-        if (uid !== me.id) ownerOnly(); // 自己可以离开；踢别人要是拥有者
+        if (uid !== me.id) { // 自己可以离开；移除别人：创建者，或管理员（管理员不能移除其他管理员）
+          if (!adminIn(cid)) throw new HttpError(403, "只有管理员或日历创建者可以移除");
+          const u: any = (await db.listCalendarPeople(cid)).find((x: any) => x.id === uid);
+          if (u?.admin && role !== "owner") throw new HttpError(403, "只有日历创建者可以移除管理员");
+        }
         return Response.json({ ok: await db.removeCalendarMember(cid, uid) });
       }
       // 邀请连结（可以编辑 / 只能查看）：只有管理员可以产生，3 天有效；管理员可以让旧连结全部失效
       // 邀请：可以编辑的人都可以（只能查看的不行）；只给一个 Gmail 用
-      const canManage = role === "owner" || isAdmin(me); // 创建者和管理员一样
+      const canManage = adminIn(cid); // 创建者和这个日历的管理员
       if (seg[2] === "invite" && method === "POST") {
         if (role === "viewer") throw new HttpError(403, "你只能查看这个日历");
         const b = await body();
@@ -541,7 +539,7 @@ export async function handleApi(req: Request): Promise<Response> {
         if (!row || !(canManage || row.created_by === me.id)) notFound();
         return Response.json({ ok: await db.cancelInvite(cid, seg[3]) });
       }
-      if (seg[2] === "invite" && method === "DELETE") { if (!(isAdmin(me) || role === "owner")) throw new HttpError(403, "只有管理员或日历创建者可以设定"); await db.revokeInvites(cid); return Response.json({ ok: true }); }
+      if (seg[2] === "invite" && method === "DELETE") { if (!adminIn(cid)) throw new HttpError(403, "只有管理员或日历创建者可以设定"); await db.revokeInvites(cid); return Response.json({ ok: true }); }
     }
     // 用邀请连结加入
     if (r === "join") {
@@ -580,10 +578,10 @@ export async function handleApi(req: Request): Promise<Response> {
     // 备份：管理员随时下载（events.csv / backup.json）；Top Admin 可以马上寄一次
     if (r === "admin" && seg[1] === "backup") {
       mustAdmin();
-      if (seg[2] === "info" && method === "GET") return Response.json({ lastBackup: (await getSettings()).lastBackup || null, saved: (await db.listBackups()).map((x: any) => ({ id: x.id, stamp: x.stamp, at: x.created_at, events: x.counts?.events ?? null })), photoBackup: await db.photoBackupStats() });
+      if (seg[2] === "info" && method === "GET") return Response.json({ lastBackup: (await getSettings()).lastBackup || null, saved: (await db.listBackups(calId)).map((x: any) => ({ id: x.id, stamp: x.stamp, at: x.created_at, events: x.counts?.events ?? null })), photoBackup: await db.photoBackupStats() });
       // 每周存下来的备份：下载其中一份
       if (seg[2] === "saved" && seg[3] && method === "GET") {
-        const b: any = await db.getBackup(Number(seg[3]));
+        const b: any = await db.getBackup(Number(seg[3]), calId);
         if (!b) notFound();
         const csv = url.searchParams.get("format") === "csv";
         return new Response(csv ? b.csv : b.json, { headers: {
@@ -591,7 +589,7 @@ export async function handleApi(req: Request): Promise<Response> {
           "Content-Disposition": `attachment; filename="the-legend-${csv ? "events" : "backup"}-${b.stamp}.${csv ? "csv" : "json"}"` } });
       }
       if (!seg[2] && method === "GET") {
-        const b = await buildBackup();
+        const b = await buildBackup(calId);
         const csv = url.searchParams.get("format") === "csv";
         return new Response(csv ? b.csv : b.json, { headers: {
           "Content-Type": csv ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
@@ -601,40 +599,37 @@ export async function handleApi(req: Request): Promise<Response> {
     // 照片空间（管理员看）
     if (r === "admin" && seg[1] === "storage" && method === "GET") {
       mustAdmin();
-      const u = await db.photoBytes();
-      return Response.json({ bytes: u.bytes, count: u.count, limit: photoLimit() });
+      const u = await db.photoBytes(calId), all = await db.photoBytes();
+      return Response.json({ bytes: u.bytes, count: u.count, limit: photoLimit(), allBytes: all.bytes });
     }
 
     // ---------- 第 2 版：Label & People、申请管理员、通知、最新动态 ----------
     // People：日历里的人（emoji、颜色、名字、生日）；管理员可以移除（离职 → 名字变成「未知用户」，资料保留）
     if (r === "people") {
-      if (!seg[1] && method === "GET") return Response.json(await withAvatar((await db.listCalendarPeople(calId)).map((u: any) => ({ ...u, admin: isAdmin(u) }))));
+      if (!seg[1] && method === "GET") return Response.json(await withAvatar(await db.listCalendarPeople(calId)));
       if (seg[1] && method === "DELETE") {
-        if (!(isAdmin(me) || cur.role === "owner")) throw new HttpError(403, "只有创建者和管理员可以移除");
+        mustCalAdmin();
         const uid = Number(seg[1]);
         if (uid === me.id) throw new Error("不能移除自己");
-        const u: any = await db.getUser(uid);
-        if (!u || !(await db.listCalendarPeople(calId)).some((x: any) => x.id === uid)) notFound();
-        if (fixedAdmins().includes(String(u.email).toLowerCase())) throw new Error("不能移除第一批管理员");
-        await dropTop([String(u.email).toLowerCase()]);
-        // 停止他的 Google 同步（Google 日历上的内容不动）；以后的生日行程删掉
-        for (const x of [uid, ...(await db.linkUsersOf(uid))]) await disconnect(x).catch((e) => console.error(e));
-        later(deleteGoogleEvents((await db.deleteFutureBirthdays(uid)) as any));
-        const extra = ((await getSettings()).adminEmails || []).filter((x) => x !== String(u.email).toLowerCase());
-        await saveSettings({ adminEmails: extra });
-        await db.removeUser(uid);
+        const u: any = (await db.listCalendarPeople(calId)).find((x: any) => x.id === uid);
+        if (!u) notFound();
+        if (u.role === "owner") throw new Error("不能移除日历创建者");
+        if (u.admin && cur.role !== "owner") throw new HttpError(403, "只有日历创建者可以移除管理员");
+        // 只移出这个日历：帐号还在，其他日历不受影响；他写过的活动、留言都留着
+        await db.removeCalendarMember(calId, uid);
         await act("person_removed", u.name);
         return Response.json({ ok: true });
       }
     }
     // 员工申请成为管理员（要先注册、登录）→ 通知所有管理员
     if (r === "admin-request") {
-      if (method === "GET") return Response.json({ admin: isAdmin(me), request: await db.myAdminRequest(me.id) });
+      if (method === "GET") return Response.json({ admin: calAdmin(), request: calId ? await db.myAdminRequest(me.id, calId) : null });
       if (method === "POST") {
-        if (isAdmin(me)) return Response.json({ admin: true });
-        const rid = await db.createAdminRequest(me.id);
-        if (rid) await db.notify(await topIds(), "admin_request", `${me.name}（${me.email}）申请成为管理员`, `admin_request:${rid}`);
-        return Response.json({ admin: false, request: await db.myAdminRequest(me.id) });
+        if (calAdmin()) return Response.json({ admin: true });
+        if (!calId) throw new Error("请先建立或加入日历");
+        const rid = await db.createAdminRequest(me.id, calId);
+        if (rid) await db.notify([cur.owner_id].filter(Boolean), "admin_request", `${me.name}（${me.email}）申请成为「${cur.name || ""}」的管理员`, `admin_request:${rid}`);
+        return Response.json({ admin: false, request: await db.myAdminRequest(me.id, calId) });
       }
     }
     // 通知（弹出 + 声音）
@@ -721,7 +716,7 @@ export async function handleApi(req: Request): Promise<Response> {
 
     // ---------- 管理员 ----------
     if (r === "admin") {
-      if (!isAdmin(me)) throw new HttpError(403, "只有管理员可以设定");
+      mustCalAdmin();
       // 给客户的讯息：自己写的开头 / 结尾
       // 新行程「给客户的讯息」的默认内容
       if (seg[1] === "wa-text" && method === "GET") return Response.json({ text: (await getSettings()).waDefault || "" });
@@ -729,52 +724,35 @@ export async function handleApi(req: Request): Promise<Response> {
         await saveSettings({ waDefault: String((await body()).text ?? "").slice(0, 2000), waIntro: "", waOutro: "" });
         return Response.json({ ok: true });
       }
-      // 申请成为管理员：批准 / 拒绝
-      if (seg[1] === "requests" && !seg[2] && method === "GET") return Response.json(await withAvatar(await db.listAdminRequests(), "user_id"));
+      // 申请成为这个日历的管理员：创建者批准 / 拒绝
+      if (seg[1] === "requests" && !seg[2] && method === "GET") return Response.json(await withAvatar(await db.listAdminRequests(calId), "user_id"));
       if (seg[1] === "requests" && seg[2] && method === "POST") {
-        if (!isTopAdmin(me)) throw new HttpError(403, "只有 Top Admin 可以批准");
+        mustOwner();
         const approve = !!(await body()).approve;
-        const d: any = await db.decideAdminRequest(Number(seg[2]), approve, me.id);
+        const d: any = await db.decideAdminRequest(Number(seg[2]), approve, me.id, calId);
         if (!d) notFound();
         if (approve) {
-          const u: any = await db.getUser(d.user_id);
-          const extra = [...new Set([...((await getSettings()).adminEmails || []), String(u.email).toLowerCase()])];
-          await saveSettings({ adminEmails: extra });
-          await act("admin_added", u.name, null, null);
+          await db.setCalendarAdmin(calId, d.user_id, true);
+          await act("admin_added", (await db.getUser(d.user_id))?.name || "");
         }
         await db.readNotificationsByRef(`admin_request:${seg[2]}`);
-        return Response.json({ ok: true, requests: await withAvatar(await db.listAdminRequests(), "user_id") });
+        return Response.json({ ok: true, requests: await withAvatar(await db.listAdminRequests(calId), "user_id") });
       }
-      // 管理员名单（第一批管理员不能移除）
-      if (seg[1] === "list" && method === "GET") {
-        return Response.json(await withAvatar((await db.activeUsers()).filter((u: any) => isAdmin(u))
-          .map((u: any) => ({ id: u.id, name: u.name, email: u.email, emoji: u.emoji, color: u.color, avatar_v: u.avatar_v, fixed: fixedAdmins().includes(String(u.email).toLowerCase()), top: isTopAdmin(u) }))));
+      // 管理员名单 = 这个日历里的创建者 + 管理员
+      if (seg[1] === "list" && !seg[2] && method === "GET") {
+        return Response.json(await withAvatar((await db.listCalendarPeople(calId)).filter((u: any) => u.admin)
+          .map((u: any) => ({ id: u.id, name: u.name, email: u.email, emoji: u.emoji, color: u.color, avatar_v: u.avatar_v, owner: u.role === "owner" }))));
       }
-      // 设定 / 取消 Top Admin（所有管理员都可以；至少要留 1 位）
-      if (seg[1] === "list" && seg[2] && seg[3] === "top" && method === "PUT") {
-        const u: any = await db.getUser(Number(seg[2]));
-        if (!u || !isAdmin(u)) notFound();
-        const email = String(u.email).toLowerCase();
-        if ((await body()).top) { if (!topAdminEmails().includes(email)) await saveSettings({ topAdmins: [...topAdminEmails(), email] }); }
-        else await dropTop([email]);
-        await act(isTopAdmin(u) ? "top_added" : "top_removed", u.name, null, null);
+      // 创建者设定 / 取消管理员
+      if (seg[1] === "list" && seg[2] && (method === "PUT" || method === "DELETE")) {
+        mustOwner();
+        const uid = Number(seg[2]);
+        const u: any = (await db.listCalendarPeople(calId)).find((x: any) => x.id === uid);
+        if (!u || u.role === "owner") notFound();
+        const on = method === "PUT";
+        await db.setCalendarAdmin(calId, uid, on);
+        await act(on ? "admin_added" : "admin_removed", u.name);
         return Response.json({ ok: true });
-      }
-      if (seg[1] === "list" && seg[2] && method === "DELETE") {
-        const u: any = await db.getUser(Number(seg[2]));
-        if (!u) notFound();
-        if (fixedAdmins().includes(String(u.email).toLowerCase())) throw new Error("不能移除第一批管理员");
-        await dropTop([String(u.email).toLowerCase()]);
-        await saveSettings({ adminEmails: ((await getSettings()).adminEmails || []).filter((x) => x !== String(u.email).toLowerCase()) });
-        return Response.json({ ok: true });
-      }
-      // 管理员名单：固定的（Supabase 密钥）＋ App 里加的
-      if (seg[1] === "admins" && method === "GET") return Response.json({ fixed: fixedAdmins(), extra: (await getSettings()).adminEmails || [] });
-      if (seg[1] === "admins" && method === "PUT") {
-        const emails = [...new Set(String((await body()).emails ?? "").toLowerCase().split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))]
-          .filter((x) => !fixedAdmins().includes(x)).slice(0, 20);
-        await saveSettings({ adminEmails: emails });
-        return Response.json({ fixed: fixedAdmins(), extra: emails });
       }
     }
 
@@ -782,13 +760,13 @@ export async function handleApi(req: Request): Promise<Response> {
     if (r === "settings") {
       if (method === "GET" && !seg[1]) {
         const s = await getSettings();
-        return Response.json({ timezone: s.timezone, icsUrl: `${apiBase()}/api/cal/${await sign("ics")}.ics?lang=${encodeURIComponent(normLang(me.lang))}` });
+        return Response.json({ timezone: cur.timezone || s.timezone, icsUrl: `${apiBase()}/api/cal/${await sign("ics")}.ics?lang=${encodeURIComponent(normLang(me.lang))}` });
       }
       if (seg[1] === "timezone" && method === "PUT") {
-        mustAdmin();
+        mustOwner(); // 时区只有日历创建者可以改（只改这个日历）
         const tz = String((await body()).timezone || "");
         try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { throw new Error("无效的时区"); }
-        await saveSettings({ timezone: tz });
+        await db.setCalendarTz(calId, tz);
         return Response.json({ ok: true, timezone: tz });
       }
     }

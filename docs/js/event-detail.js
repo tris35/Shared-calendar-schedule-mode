@@ -11,9 +11,7 @@ async function openDetail(id) {
 }
 function drawDetail() {
   const e = detail, tpl = tplOf(e.template_id), lab = labelOf(e);
-  const tickTxt = tpl && tpl.kind !== "normal" ? [e.brand, tpl.kind === "photo" ? { non_all_soft: "Non-All Soft", all_soft: "All Soft" }[e.soft] : { visit: t("visit"), vc: t("vc") }[e.sales_type]].filter(Boolean).join(" · ") : "";
-  const needTpl = untaggedEv(e) && canEdit();
-  if (needTpl) form = { template_id: "", brand: "", soft: "", sales_type: "", label_id: e.label_id || "", person_id: e.person_id ? String(e.person_id) : "" };
+  const tickTxt = tpl && tpl.kind !== "normal" ? [e.brand && tplLabel(tpl, e.brand), tpl.kind === "photo" ? e.soft && tplLabel(tpl, e.soft) : e.sales_type && tplLabel(tpl, e.sales_type)].filter(Boolean).join(" · ") : "";
   const posts = (e.feed || []).map((f) => {
     if (f.type === "log") return "";
     const head = `<div class="post-who"><b>${esc(f.author || "—")}</b> · ${esc(ago(f.created_at))}</div>`;
@@ -34,13 +32,12 @@ function drawDetail() {
       <div class="evd-hero"><span class="evd-sq" style="--c:${esc(lab ? labelHex(lab.color) : evColor(e))}"></span>
         <div><h2 class="evd-title raw">${esc(e.title)}</h2><div class="evd-when">${esc(day)}<span>${esc(time)}</span></div></div></div>
       <div class="evd-rows">
-        ${lab ? evRow(ICON.rates, `<span class="evd-dot" style="--c:${esc(labelHex(lab.color))}"></span>${esc(lab.name)}`, t("label")) : ""}
+        ${lab ? evRow(ICON.rates, `<span class="evd-dot" style="--c:${esc(labelHex(lab.color))}" title="${esc(lab.name)}"></span>`, t("label")) : ""}
         ${tpl ? evRow(tpl.kind === "photo" ? ICON.photo : tpl.kind === "sales" ? ICON.sales : ICON.calendar, esc(tplName(tpl)) + (tickTxt ? ` · ${esc(tickTxt)}` : ""), t("template")) : e.birthday_user_id ? "" : evRow(ICON.calendar, t("untagged_title"), t("template"), true)}
         ${e.person_name ? evRow(ICON.people, `${esc(e.person_emoji || "")} ${esc(e.person_name)}`, t("person_ic")) : tpl && tpl.kind !== "normal" ? evRow(ICON.people, t("need_person"), t("person_ic"), true) : ""}
         ${e.notes ? evRow(ICON.note, `<span class="notes">${esc(e.notes)}</span>`, t("notes")) : ""}
         ${e.creator_name ? evRow(PEN_I, `${esc(e.creator_emoji || "")} ${esc(e.creator_name)}`, t("ev_created")) : ""}
       </div>
-      ${needTpl ? `<div class="sec" id="fix-tpl"><h3>${t("template")}</h3><div id="tpl-box">${tplPicker(form)}</div><div class="row"><button class="btn sm" id="tpl-save">${t("save")}</button><p class="err" id="tpl-err"></p></div></div>` : ""}
       <div class="feed">${posts}</div>
       ${canEdit() ? `<div class="composer"><textarea class="input" id="p-text" placeholder="${t("post_ph")}" style="min-height:64px"></textarea>
         <div class="thumbs" id="p-thumbs"></div>
@@ -52,24 +49,6 @@ function drawDetail() {
     $("#d-del", d)?.addEventListener("click", async () => {
       if (!(await confirmBox({ title: t("cf_event"), text: t("cf_event_t", { n: e.title }), ok: t("delete") }))) return;
       try { await api(`/api/events/${e.id}`, { method: "DELETE" }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
-    });
-    $("#fix-tpl", d)?.addEventListener("click", (ev) => {
-      const x = ev.target.closest("[data-tpl],[data-tick],[data-lab]"); if (!x) return;
-      if (x.dataset.lab) pickLabel(form, x); else if (x.dataset.tpl) form.template_id = x.dataset.tpl; else form[x.dataset.tick] = x.dataset.v;
-      $("#tpl-box", d).innerHTML = tplPicker(form);
-    });
-    $("#tpl-save", d)?.addEventListener("click", async () => {
-      if (!form.template_id) { $("#tpl-err").textContent = t("need_tpl"); return; }
-      const k = tplOf(form.template_id)?.kind;
-      if ((k === "photo" || k === "sales") && !form.person_id) { $("#tpl-err").textContent = t("need_person"); return; }
-      try {
-        await api(`/api/events/${e.id}`, { method: "PATCH", body: { template_id: form.template_id, brand: form.brand || null, soft: form.soft || null, sales_type: form.sales_type || null, person_id: form.person_id ? Number(form.person_id) : null, ...(form.label_id ? { label_id: form.label_id } : {}) } });
-        chime("ok"); toast(t("saved"));
-        refreshCalendar();
-        // 还有其他未选模板的活动 → 回到清单，继续下一个
-        await loadUntagged();
-        if (state.untagged.length) openUntagged(); else openDetail(e.id);
-      } catch (er) { $("#tpl-err").textContent = er.message; chime("bad"); }
     });
     d.querySelector(".feed").onclick = async (ev) => {
       const c = ev.target.closest("[data-del-comment]"), p = ev.target.closest("[data-del-photo]");

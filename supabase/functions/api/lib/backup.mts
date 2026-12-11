@@ -4,11 +4,10 @@
 import { env } from "./env.mts";
 import * as db from "./db.mts";
 import { getSettings, saveSettings } from "./settings.mts";
-import { isTopAdmin } from "./auth.mts";
 import { calTemplates, calLabels } from "./dashboard.mts";
 
 const TABLES: [string, string][] = [
-  ["calendars", "SELECT id, name, owner_id, label_names, event_templates, labels, created_at FROM calendars ORDER BY id"],
+  ["calendars", "SELECT id, name, owner_id, label_names, event_templates, labels, timezone, created_at FROM calendars ORDER BY id"],
   ["users", "SELECT id, email, name, emoji, color, birth_month, birth_day, lang, timezone, onboarded, removed_at, created_at FROM users ORDER BY id"],
   ["calendar_members", "SELECT * FROM calendar_members ORDER BY calendar_id, user_id"],
   ["members", "SELECT * FROM members ORDER BY id"],
@@ -29,12 +28,26 @@ const csvCell = (v: any) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export async function buildBackup() {
+/** 一个日历的备份：只有这个日历的活动、成员、照片资料…… */
+export async function buildBackup(calendarId: number) {
   const s = await getSettings();
-  const tz = s.timezone || "Asia/Kuala_Lumpur";
   const data: Record<string, any[]> = {};
   for (const [name, query] of TABLES) data[name] = await db.rawQuery(query);
-  const settings = { timezone: s.timezone, adminEmails: s.adminEmails || [], topAdmins: s.topAdmins || null };
+  const cid = Number(calendarId);
+  const eq = (v: any) => Number(v) === cid;
+  data.calendars = data.calendars.filter((c: any) => eq(c.id));
+  const tz = data.calendars[0]?.timezone || s.timezone || "Asia/Kuala_Lumpur";
+  data.calendar_members = data.calendar_members.filter((m: any) => eq(m.calendar_id));
+  const uids = new Set(data.calendar_members.map((m: any) => m.user_id));
+  data.users = data.users.filter((u: any) => uids.has(u.id));
+  data.events = data.events.filter((e: any) => eq(e.calendar_id));
+  const eids = new Set(data.events.map((e: any) => e.id));
+  data.photos = data.photos.filter((p: any) => eids.has(p.event_id));
+  const pids = new Set(data.photos.map((p: any) => p.id));
+  data.comments = data.comments.filter((c: any) => eids.has(c.event_id) || pids.has(c.photo_id));
+  data.event_log = data.event_log.filter((x: any) => eids.has(x.event_id));
+  for (const k of ["members", "activity", "dash_rates", "dash_manual", "admin_requests"]) data[k] = (data[k] || []).filter((x: any) => "calendar_id" in x ? eq(x.calendar_id) : "event_id" in x ? eids.has(x.event_id) : false);
+  const settings = { timezone: tz };
   const now = new Date();
   const json = JSON.stringify({ app: "the-legend-calendar", version: 2, exported_at: now.toISOString(), timezone: tz, settings, tables: data }, null, 1);
 
@@ -61,38 +74,13 @@ export async function buildBackup() {
 const KEEP = 1; // 只留最新一份：每星期覆盖上星期的
 /** 每周备份：存在网站里（不寄信），只保留最近 8 份 */
 export async function saveBackup() {
-  const b = await buildBackup();
-  await db.saveBackupRow(b.stamp, b.csv, b.json, b.counts);
-  await db.trimBackups(KEEP);
-  await saveSettings({ lastBackup: new Date().toISOString() } as any);
-  return { ok: true, stamp: b.stamp, counts: b.counts };
-}
-/** （不再使用）寄备份给 Top Admin；没有设定 Gmail 就在网站里通知 */
-export async function sendBackup() {
-  const tops = (await db.activeUsers()).filter((u: any) => isTopAdmin(u));
-  if (!tops.length) return { ok: false, error: "没有 Top Admin" };
-  const b = await buildBackup();
-  const gUser = (env("GMAIL_USER") || "").trim(), gPass = (env("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
-  const ids = tops.map((u: any) => u.id);
-  if (!gUser || !gPass) {
-    await db.notify(ids, "backup", "每周备份没有寄出：还没设定寄信用的 Gmail（GMAIL_USER、GMAIL_APP_PASSWORD）。可以先在「设置」下载备份。", "backup:nomail", 24 * 6);
-    return { ok: false, error: "no gmail" };
-  }
-  const nodemailer = (await import("nodemailer")).default;
-  const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gUser, pass: gPass } });
-  const n = b.counts.events, text = `The Legend Wedding 网站每周备份（${b.stamp}）\n\n活动 ${n} 个、照片资料 ${b.counts.photos} 笔、成员 ${b.counts.users} 位。\n\n` +
-    `events.csv：每个活动一行，可以用 Excel 打开。\nbackup.json：网站全部资料，需要复原时交给负责维护的人。\n照片档案本身留在 Supabase，没有放进这封信。\n\n请把这封信保存好（例如放进公司的 Google Drive）。`;
-  try {
-    await t.sendMail({
-      from: `"The Legend Wedding" <${gUser}>`, to: tops.map((u: any) => u.email).join(", "),
-      subject: `The Legend 网站备份 ${b.stamp}`, text,
-      attachments: [{ filename: `the-legend-events-${b.stamp}.csv`, content: b.csv }, { filename: `the-legend-backup-${b.stamp}.json`, content: b.json }],
-    });
-  } catch (e: any) {
-    console.error("[备份]", e?.message || e);
-    await db.notify(ids, "backup", `每周备份寄信失败：${String(e?.message || e).slice(0, 200)}`, "backup:fail", 24 * 6);
-    return { ok: false, error: String(e?.message || e) };
+  const counts: any = {};
+  for (const c of await db.listAllCalendars()) {
+    const b = await buildBackup(c.id);
+    await db.saveBackupRow(b.stamp, b.csv, b.json, b.counts, c.id);
+    await db.trimBackups(KEEP, c.id);
+    counts[c.id] = b.counts;
   }
   await saveSettings({ lastBackup: new Date().toISOString() } as any);
-  return { ok: true, to: tops.length, counts: b.counts };
+  return { ok: true, counts };
 }

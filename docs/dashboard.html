@@ -5,10 +5,10 @@
 <!-- 安全政策（CSP）：只准载入这个网站自己的程式、Google 字体，和后端（Supabase）。换后端网址时，这里也要一起改（index.html、dashboard.html、privacy.html） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://nfgurpefaszqymudfiop.supabase.co; connect-src 'self' https://nfgurpefaszqymudfiop.supabase.co; frame-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script src="theme.js?v=279"></script>
+<script src="theme.js?v=280"></script>
 <title>Dashboard</title>
 <script src="config.js"></script>
-<script src="dash-head.js?v=279"></script>
+<script src="dash-head.js?v=280"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap">
@@ -273,7 +273,15 @@ body{background:#050b18}
 .app .ub-l{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
 .app .ub-person{min-width:150px}
 .app .ub-apply[disabled]{opacity:.45;cursor:default;box-shadow:none}
-.ub-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;padding:12px 18px;border-radius:14px;background:#0f172a;color:#fff;font-size:14px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+.ub-toast{position:fixed;top:20px;right:20px;z-index:60;display:flex;gap:12px;align-items:center;width:min(360px,calc(100vw - 32px));box-sizing:border-box;padding:14px 14px 16px 16px;border-radius:16px;overflow:hidden;background:rgba(15,23,42,.94);color:#f1f5f9;font-size:14px;font-weight:600;border:1px solid rgba(148,163,184,.25);box-shadow:0 18px 40px rgba(2,6,23,.35);backdrop-filter:blur(14px)}
+[data-theme="light"] .ub-toast{background:rgba(255,255,255,.96);color:#0f172a;border-color:rgba(15,23,42,.1);box-shadow:0 18px 40px rgba(15,23,42,.16)}
+.ub-toast.in{animation:ubIn .35s cubic-bezier(.2,.9,.3,1.2)}@keyframes ubIn{from{opacity:0;transform:translateX(40px)}}
+.ub-ic{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#22c55e;color:#fff;font-size:14px}.ub-ic.bad{background:#ef4444}
+.ub-msg{flex:1;min-width:0}
+.ub-toast .ub-undo{flex:none;padding:7px 14px;border-radius:10px;border:0;background:#2563eb;color:#fff;font:inherit;font-size:13px;cursor:pointer}
+.ub-x{flex:none;border:0;background:none;color:inherit;opacity:.55;font-size:14px;cursor:pointer;padding:4px}.ub-x:hover{opacity:1}
+.ub-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#2563eb;transform-origin:left;animation:ubBar 20s linear forwards}@keyframes ubBar{to{transform:scaleX(0)}}
+@media (max-width:640px){.ub-toast{top:auto;bottom:16px;right:16px}}
 .ub-toast[hidden]{display:none}
 .ub-undo{all:unset;cursor:pointer;color:#7dd3fc;font-weight:800}
 .ub-undo:focus-visible{outline:2px solid #7dd3fc;outline-offset:3px;border-radius:4px}
@@ -617,6 +625,6 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
   </div>
 </div></div>
 
-<script src="dashboard.js?v=279"></script>
+<script src="dashboard.js?v=280"></script>
 </body>
 </html>

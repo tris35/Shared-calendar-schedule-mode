@@ -51,14 +51,22 @@ function tickHtml(f) {
   const req = (k, label, inner) => `<div class="tick-f${f.miss?.has(k) ? " miss" : ""}" data-req="${k}"><span class="tick-l">${label} <i>*</i></span>${inner}</div>`;
   const personSel = `<select class="input" id="f-person" data-person aria-label="${t("person_ic")}">
     <option value="">${t("choose_person")}</option>${ppl.map((u) => `<option value="${u.id}"${String(f.person_id || "") === String(u.id) ? " selected" : ""}>${esc((u.emoji ? u.emoji + " " : "") + u.name)}</option>`).join("")}</select>`;
-  return `<div class="ticks">${req("brand", t("brand"), seg("brand", [["Legends", "Legends"], ["WM", "WM"]]))}
-    ${tpl.kind === "photo" ? req("soft", t("tick_type"), seg("soft", [["non_all_soft", "Non-All Soft"], ["all_soft", "All Soft"]])) : req("sales_type", t("tick_type"), seg("sales_type", [["visit", t("visit")], ["vc", t("vc")]]))}
-    ${req("person_id", t("person_ic"), personSel)}</div>`;
+  const L = (k) => tplLabel(tpl, k);
+  return `<div class="ticks">${req("brand", esc(L("brand")), seg("brand", [["Legends", L("Legends")], ["WM", L("WM")]]))}
+    ${tpl.kind === "photo" ? req("soft", esc(L("type")), seg("soft", [["non_all_soft", L("non_all_soft")], ["all_soft", L("all_soft")]])) : req("sales_type", esc(L("type")), seg("sales_type", [["visit", L("visit")], ["vc", L("vc")]]))}
+    ${req("person_id", esc(L("person")), personSel)}</div>`;
+}
+// 必填栏位的名字：模板里改过就用改过的，没改用默认
+const TPL_FIELDS = { photo: ["brand", "type", "person"], sales: ["brand", "type", "person"] };
+const TPL_OPTS = { brand: ["Legends", "WM"], type: { photo: ["non_all_soft", "all_soft"], sales: ["visit", "vc"] } };
+function tplLabel(tpl, k) {
+  const def = { brand: t("brand"), type: t("tick_type"), person: t("person_ic"), Legends: "Legends", WM: "WM", non_all_soft: "Non-All Soft", all_soft: "All Soft", visit: t("visit"), vc: t("vc") };
+  return (tpl?.labels && tpl.labels[k]) || def[k] || k;
 }
 // 模板写清楚是做什么的：选片 (Photo Selection)、了解 (Sales)、普通（下面列出它的标签）
 const tplName = (x) => `${x.name}${x.kind === "photo" ? " (Photo)" : x.kind === "sales" ? " (Sales)" : ""}`; // 选片 (Photo)、了解 (Sales)
 // 标签按钮（全部标签；跟模板无关）
-const labBtns = (f, withAdd) => `<div class="labels">${(state.config.labelList || []).map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}"><i></i>${esc(l.name)}</button>`).join("")}
+const labBtns = (f, withAdd) => `<div class="labels">${(state.config.labelList || []).map((l) => `<button type="button" class="lab" data-lab="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" aria-pressed="${f.label_id === l.id}" aria-label="${esc(l.name)}" title="${esc(l.name)}"><i></i></button>`).join("")}
     ${withAdd ? `<button type="button" class="lab add" id="add-lab" aria-label="${t("new_label")}" title="${t("new_label")}">+</button>` : ""}</div>`;
 // 活动详情补模板：上面「模板」（选了选片 / 了解才出现品牌、类型、负责人），下面另一块「标签」
 function tplPicker(f, withAdd = false) {
@@ -134,7 +142,7 @@ function drawForm() {
       readForm();
       if (x.id === "add-lab") return openLabelDlg((l) => { if (l) form.label_id = l.id; drawForm(); });
       if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
-      if (x.dataset.tpl) { if (f.template_id !== x.dataset.tpl) { f.template_id = x.dataset.tpl; applyTplDefaults(f); } }
+      if (x.dataset.tpl) { if (f.template_id === x.dataset.tpl) { f.template_id = ""; f.brand = ""; f.soft = ""; f.sales_type = ""; } else { f.template_id = x.dataset.tpl; applyTplDefaults(f); } }
       if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
       if (x.dataset.lab) pickLabel(f, x);
       drawForm();
@@ -174,7 +182,7 @@ async function saveForm() {
   // 检查：错误放在那一格下面，跳到第一个错的地方（填好的都保留）
   f.errs = {
     title: f.title.trim() ? "" : t("need_title"),
-    tpl: f.template_id ? "" : t("need_tpl"),
+    tpl: f.template_id || f.id ? "" : t("need_tpl"),
     et: !f.all_day && f.st && f.et && f.et <= f.st ? t("end_after_start") : "",
   };
   const kind = tplOf(f.template_id)?.kind;
@@ -226,7 +234,6 @@ function openLabelDlg(done, edit = null) {
   const draw = () => showDlg("#dlg2", `<form class="dlg" id="lab-form" novalidate>
     <div class="dlg-head"><h2>${edit ? t("edit") : t("new_label")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
-      <div class="field"><label for="l-name">${t("label_name")}</label><input class="input" id="l-name" maxlength="30" value="${esc(l.name)}"></div>
       <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches">${Object.keys(state.config.labels).sort((a, b) => (state.config.labels[a].order || 99) - (state.config.labels[b].order || 99)).map((c) => `<button type="button" class="sw" style="--c:${esc(labelHex(c))}" data-c="${c}" aria-pressed="${c === l.color}" aria-label="${esc(state.config.labels[c].name)}" title="${esc(state.config.labels[c].name)}"></button>`).join("")}</div></div>
       <p class="err" id="l-err"></p>
     </div>
@@ -235,7 +242,6 @@ function openLabelDlg(done, edit = null) {
     const fm = $("#lab-form", d);
     fm.addEventListener("click", (e) => {
       const x = e.target.closest("[data-c],[data-t]"); if (!x) return;
-      l.name = $("#l-name").value;
       if (x.dataset.c) l.color = x.dataset.c; else l.template_id = x.dataset.t;
       draw();
     });
@@ -244,12 +250,10 @@ function openLabelDlg(done, edit = null) {
       try { const r = await api("/api/label-list", { method: "PUT", body: { labels: state.config.labelList.filter((x) => x.id !== edit.id) } }); state.config.labelList = r.labelList; d.close(); done?.(null); }
       catch (er) { fail(er); }
     });
-    if (!PHONE() && !edit) setTimeout(() => $("#l-name", d)?.focus(), 30);
     fm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const sb = $("#lab-form [type=submit]", d); if (sb?.disabled) return;
-      l.name = $("#l-name").value.trim();
-      if (!l.name) { $("#l-err").textContent = t("label_name"); return focusFirst($("#l-name", d)); }
+      l.name = state.config.labels[l.color]?.name || l.name || l.color;
       setBusy([sb], true);
       try {
         let r;

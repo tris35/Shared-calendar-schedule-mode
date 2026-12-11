@@ -92,7 +92,7 @@ async function renderPeople(sec = "member") {
 }
 function drawLabels() {
   const box = $("#lab-list"); if (!box) return;
-  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${calAdmin() ? "" : "disabled"}><i></i>${esc(l.name)}</button>`).join("");
+  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${calAdmin() ? "" : "disabled"} aria-label="${esc(l.name)}" title="${esc(l.name)}"><i></i></button>`).join("");
   box.onclick = (e) => {
     const b = e.target.closest("[data-l]"); if (!b || !calAdmin()) return;
     openLabelDlg(() => drawLabels(), state.config.labelList.find((x) => x.id === b.dataset.l));
@@ -102,15 +102,16 @@ function drawLabels() {
 // 模板弹层：改模板名字 + 新增活动时的预设内容（标题、时长、备注）。保存后关闭
 function openTplDlg(id, done) {
   const x = (state.config.templates || []).find((y) => y.id === id); if (!x) return;
-  const durs = [0, 30, 60, 90, 120, 180, 240, 480];
-  const durTxt = (m) => (!m ? t("tpl_no_dur") : m % 60 ? `${Math.floor(m / 60) ? Math.floor(m / 60) + "h " : ""}${m % 60}m` : `${m / 60}h`);
+  const fields = TPL_FIELDS[x.kind] || [];
+  const inp = (k, cls = "") => `<input class="input ${cls}" data-fl="${k}" maxlength="30" value="${esc(tplLabel(x, k))}" aria-label="${esc(tplLabel(x, k))}">`;
+  const opts = (f) => (f === "brand" ? TPL_OPTS.brand : f === "type" ? TPL_OPTS.type[x.kind] : []);
   showDlg("#dlg2", `<form class="dlg" id="tpl-form" novalidate>
     <div class="dlg-head"><h2>${t("tpl_edit_t")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
       <div class="field"><label for="tp-name">${t("tpl_name")}</label><input class="input" id="tp-name" maxlength="20" value="${esc(x.name)}"></div>
-      <div class="field"><label for="tp-title">${t("tpl_def_title")}</label><input class="input" id="tp-title" maxlength="300" value="${esc(x.def_title || "")}" placeholder="${t("add_title")}"></div>
-      <div class="field"><label for="tp-mins">${t("tpl_def_dur")}</label><select class="input" id="tp-mins">${[...new Set([...durs, x.def_mins || 0])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${m === (x.def_mins || 0) ? "selected" : ""}>${durTxt(m)}</option>`).join("")}</select></div>
-      <div class="field"><label for="tp-notes">${t("tpl_def_notes")}</label><textarea class="input" id="tp-notes" rows="6" maxlength="5000" placeholder="${t("notes")}">${esc(x.def_notes || "")}</textarea></div>
+      ${fields.length ? `<div class="ticks tpl-fields">${fields.map((f) => `<div class="tick-f"><span class="tick-l">${inp(f, "tf-title")} <i>*</i></span>
+        ${f === "person" ? `<select class="input" disabled><option>${t("choose_person")}</option></select>` : `<div class="seg tf-opts">${opts(f).map((o) => inp(o, "tf-opt")).join("")}</div>`}</div>`).join("")}</div>`
+        : `<p class="empty">${t("tpl_no_fields")}</p>`}
       <p class="err" id="tp-err"></p>
     </div>
     <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>${t("cancel")}</button><button class="btn" type="submit">${t("save")}</button></div>
@@ -119,7 +120,8 @@ function openTplDlg(id, done) {
       e.preventDefault();
       const name = $("#tp-name", d).value.trim();
       if (!name) { $("#tp-err", d).textContent = t("tpl_need_name"); $("#tp-name", d).focus(); return; }
-      const list = state.config.templates.map((y) => (y.id === id ? { ...y, name, def_title: $("#tp-title", d).value, def_mins: Number($("#tp-mins", d).value), def_notes: $("#tp-notes", d).value } : y));
+      const labels = {}; $$("[data-fl]", d).forEach((i) => { labels[i.dataset.fl] = i.value.trim(); });
+      const list = state.config.templates.map((y) => (y.id === id ? { ...y, name, labels } : y));
       try {
         const r = await api("/api/event-templates", { method: "PUT", body: { templates: list } });
         state.config.templates = r.templates; d.close(); toast(t("saved")); chime("ok"); done?.();

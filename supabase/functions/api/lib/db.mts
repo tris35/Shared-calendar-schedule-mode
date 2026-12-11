@@ -499,8 +499,10 @@ export async function deleteMember(id: number) {
 
 // ---------- 照片 ----------
 /** 照片空间用了多少（bytes） */
-export async function photoBytes() {
-  const [r] = await sql`SELECT COALESCE(SUM(size), 0)::bigint AS n, COUNT(*)::int AS c FROM photos`;
+export async function photoBytes(calendarId: number | null = null) {
+  const [r] = calendarId
+    ? await sql`SELECT COALESCE(SUM(p.size), 0)::bigint AS n, COUNT(*)::int AS c FROM photos p JOIN events e ON e.id = p.event_id WHERE e.calendar_id = ${calendarId}`
+    : await sql`SELECT COALESCE(SUM(size), 0)::bigint AS n, COUNT(*)::int AS c FROM photos`;
   return { bytes: Number(r.n), count: r.c };
 }
 export async function addPhoto(p: { event_id?: number | null; blob_key: string; mime: string; caption?: string | null; author?: string | null; size?: number | null }) {
@@ -561,24 +563,24 @@ export async function setKv(key: string, value: any) {
 
 // ---------- 日历（每个帐号自己的 + 一起编辑的） ----------
 export async function listMyCalendars(userId: number) {
-  return sql`SELECT c.id, c.name, c.color, c.owner_id, c.label_names, c.event_templates, c.labels, cm.role,
+  return sql`SELECT c.id, c.name, c.color, c.owner_id, c.label_names, c.event_templates, c.labels, c.timezone, cm.role, cm.is_admin,
       (SELECT COUNT(*) FROM calendar_members x WHERE x.calendar_id = c.id)::int AS member_count
     FROM calendar_members cm JOIN calendars c ON c.id = cm.calendar_id
     WHERE cm.user_id = ${userId} ORDER BY (cm.role = 'owner') DESC, c.id`;
 }
 /** 备份用：执行固定的查询（不接受外面的输入） */
 // ---------- 每周备份（存在网站里） ----------
-export async function saveBackupRow(stamp: string, csv: string, json: string, counts: any) {
-  await sql`INSERT INTO saved_backups (stamp, csv, json, counts) VALUES (${stamp}, ${csv}, ${json}, ${JSON.stringify(counts)}::jsonb)`;
+export async function saveBackupRow(stamp: string, csv: string, json: string, counts: any, calendarId: number) {
+  await sql`INSERT INTO saved_backups (stamp, csv, json, counts, calendar_id) VALUES (${stamp}, ${csv}, ${json}, ${JSON.stringify(counts)}::jsonb, ${calendarId})`;
 }
-export async function trimBackups(keep: number) {
-  await sql`DELETE FROM saved_backups WHERE id NOT IN (SELECT id FROM saved_backups ORDER BY created_at DESC LIMIT ${keep})`;
+export async function trimBackups(keep: number, calendarId: number) {
+  await sql`DELETE FROM saved_backups WHERE (calendar_id = ${calendarId} AND id NOT IN (SELECT id FROM saved_backups WHERE calendar_id = ${calendarId} ORDER BY created_at DESC LIMIT ${keep})) OR calendar_id IS NULL`;
 }
-export async function listBackups() {
-  return sql`SELECT id, created_at, stamp, counts FROM saved_backups ORDER BY created_at DESC`;
+export async function listBackups(calendarId: number) {
+  return sql`SELECT id, created_at, stamp, counts FROM saved_backups WHERE calendar_id = ${calendarId} ORDER BY created_at DESC`;
 }
-export async function getBackup(id: number) {
-  const [r] = await sql`SELECT stamp, csv, json FROM saved_backups WHERE id = ${id}`;
+export async function getBackup(id: number, calendarId: number) {
+  const [r] = await sql`SELECT stamp, csv, json FROM saved_backups WHERE id = ${id} AND calendar_id = ${calendarId}`;
   return r || null;
 }
 export async function rawQuery(text: string) {
@@ -650,8 +652,26 @@ export async function deleteDashRate(calendarId: number, brand: string, cat: str
 }
 
 export async function listCalendarPeople(id: number) {
-  return sql`SELECT u.id, u.name, u.email, u.emoji, u.color, u.avatar_v, u.birth_month, u.birth_day, cm.role, cm.created_at AS joined_at FROM calendar_members cm JOIN users u ON u.id = cm.user_id
+  return sql`SELECT u.id, u.name, u.email, u.emoji, u.color, u.avatar_v, u.birth_month, u.birth_day, cm.role, (cm.is_admin OR cm.role = 'owner') AS admin, cm.created_at AS joined_at FROM calendar_members cm JOIN users u ON u.id = cm.user_id
     WHERE cm.calendar_id = ${id} ORDER BY (cm.role = 'owner') DESC, u.name`;
+}
+/** 这个日历的管理员（创建者一定算） */
+export async function setCalendarAdmin(id: number, userId: number, on: boolean) {
+  return (await sql`UPDATE calendar_members SET is_admin = ${on} WHERE calendar_id = ${id} AND user_id = ${userId} RETURNING user_id`).length > 0;
+}
+export async function calendarAdminIds(id: number) {
+  return (await sql`SELECT cm.user_id FROM calendar_members cm JOIN users u ON u.id = cm.user_id
+    WHERE cm.calendar_id = ${id} AND (cm.is_admin OR cm.role = 'owner') AND u.removed_at IS NULL`).map((r: any) => r.user_id as number);
+}
+export async function setCalendarTz(id: number, tz: string) {
+  await sql`UPDATE calendars SET timezone = ${tz} WHERE id = ${id}`;
+}
+export async function calendarTz(id: number | null) {
+  if (!id) return null;
+  return ((await sql`SELECT timezone FROM calendars WHERE id = ${id}`)[0]?.timezone as string) || null;
+}
+export async function calendarOwnerIds() {
+  return (await sql`SELECT DISTINCT c.owner_id FROM calendars c JOIN users u ON u.id = c.owner_id WHERE u.removed_at IS NULL`).map((r: any) => r.owner_id as number);
 }
 export async function setCalendarRole(id: number, userId: number, role: string) {
   return (await sql`UPDATE calendar_members SET role = ${role} WHERE calendar_id = ${id} AND user_id = ${userId} AND role <> 'owner' RETURNING user_id`).length > 0;
@@ -878,20 +898,21 @@ export async function ensureBirthdays(tz: string, labelFor: (calendarId: number)
 }
 
 // ---- 申请管理员 ----
-export async function createAdminRequest(userId: number) {
-  const r = await sql`INSERT INTO admin_requests (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING RETURNING id`;
+export async function createAdminRequest(userId: number, calendarId: number) {
+  const r = await sql`INSERT INTO admin_requests (user_id, calendar_id) VALUES (${userId}, ${calendarId}) ON CONFLICT DO NOTHING RETURNING id`;
   return r[0]?.id ?? null;
 }
-export async function myAdminRequest(userId: number) {
-  return (await sql`SELECT id, status, created_at FROM admin_requests WHERE user_id = ${userId} ORDER BY id DESC LIMIT 1`)[0] ?? null;
+export async function myAdminRequest(userId: number, calendarId: number) {
+  return (await sql`SELECT id, status, created_at FROM admin_requests WHERE user_id = ${userId} AND calendar_id = ${calendarId} ORDER BY id DESC LIMIT 1`)[0] ?? null;
 }
-export async function listAdminRequests() {
+export async function listAdminRequests(calendarId: number) {
   return (await sql`SELECT r.id, r.created_at, u.id AS user_id, u.name, u.email, u.emoji, u.color, u.avatar_v FROM admin_requests r JOIN users u ON u.id = r.user_id
-    WHERE r.status = 'pending' AND u.removed_at IS NULL ORDER BY r.id`).map(outRow);
+    JOIN calendar_members m ON m.calendar_id = r.calendar_id AND m.user_id = r.user_id
+    WHERE r.status = 'pending' AND r.calendar_id = ${calendarId} AND u.removed_at IS NULL ORDER BY r.id`).map(outRow);
 }
-export async function decideAdminRequest(id: number, approve: boolean, by: number) {
+export async function decideAdminRequest(id: number, approve: boolean, by: number, calendarId: number) {
   return (await sql`UPDATE admin_requests SET status = ${approve ? "approved" : "rejected"}, decided_by = ${by}, decided_at = NOW()
-    WHERE id = ${id} AND status = 'pending' RETURNING user_id`)[0] ?? null;
+    WHERE id = ${id} AND calendar_id = ${calendarId} AND status = 'pending' RETURNING user_id`)[0] ?? null;
 }
 
 // ---- 通知（给管理员；同一件事 6 小时内只通知一次） ----

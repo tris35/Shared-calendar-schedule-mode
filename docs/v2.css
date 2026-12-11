@@ -995,3 +995,11 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 #tpl-box .tp-lab-h{margin:22px 0 10px}
 #fix-tpl > .row{margin-top:16px}
 .xfer-h{display:flex;align-items:center;gap:8px}
+/* 标签只显示颜色，不显示名字 */
+.lab:not(.add){width:34px;height:34px;padding:0;justify-content:center;border-radius:50%}
+.lab:not(.add)[aria-pressed="true"]{outline:2px solid var(--c);outline-offset:3px}
+
+/* 模板设定：跟日历那边一样的必填栏位，标题和选项可以改 */
+.tpl-fields .tick-l .tf-title{display:inline-block;width:auto;min-width:0;max-width:200px;padding:6px 10px;font-weight:700}
+.tf-opts{display:flex;gap:6px;flex-wrap:wrap;padding:4px}
+.tf-opts .tf-opt{width:150px;padding:7px 10px;text-align:center}

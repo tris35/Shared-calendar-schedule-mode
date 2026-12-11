@@ -49,7 +49,13 @@ export function renameTemplates(current: any[], input: any): any[] {
     const notes = String(pick("def_notes") ?? "").slice(0, 5000);
     const mins = Math.round(Number(pick("def_mins") ?? 0));
     if (!Number.isFinite(mins) || mins < 0 || mins > 1440) throw new Error("时长不正确");
-    return { id: d.id, name: n ?? old.name, kind: d.kind, def_title: title, def_notes: notes, def_mins: mins };
+    // 必填栏位的名字（只改显示的字；存的值不变）：品牌 / 类型 / 负责人 和每个选项
+    const keys = d.kind === "photo" ? ["brand", "type", "person", "Legends", "WM", "non_all_soft", "all_soft"]
+      : d.kind === "sales" ? ["brand", "type", "person", "Legends", "WM", "visit", "vc"] : [];
+    const raw = pick("labels") && typeof pick("labels") === "object" ? pick("labels") : {};
+    const labels: Record<string, string> = {};
+    for (const k of keys) { const v = String(raw[k] ?? "").trim().slice(0, 30); if (v) labels[k] = v; }
+    return { id: d.id, name: n ?? old.name, kind: d.kind, def_title: title, def_notes: notes, def_mins: mins, labels };
   });
 }
 

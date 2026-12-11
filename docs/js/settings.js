@@ -7,7 +7,7 @@
 async function openSettings(sec = "profile") {
   try { history.replaceState(null, "", "#" + state.page); } catch {}
   const me = state.me;
-  const tzs = [...new Set([me.timezone || tz(), "Asia/Kuala_Lumpur", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Shanghai", "Asia/Jakarta", "Asia/Bangkok", "Asia/Tokyo", "Australia/Sydney", "Europe/London", "America/Los_Angeles", "America/New_York"])];
+  const tzs = [...new Set([tz(), "Asia/Kuala_Lumpur", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Shanghai", "Asia/Jakarta", "Asia/Bangkok", "Asia/Tokyo", "Australia/Sydney", "Europe/London", "America/Los_Angeles", "America/New_York"])];
   const p = { emoji: me.emoji, color: me.color };
   const cal = state.cals.find((c) => String(c.id) === store.get("cal"));
   const html = `<div class="dlg">
@@ -28,7 +28,7 @@ async function openSettings(sec = "profile") {
       <div class="sec" data-sec="general"><div class="row">
         <div class="field"><label for="s-lang">${t("language")}</label><select class="input" id="s-lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === lang ? "selected" : ""}>${v}</option>`).join("")}</select></div>
         <div class="field"><span class="lbl">${t("appearance")}</span><div class="seg" role="group" id="s-theme">${["dark", "light"].map((k) => `<button type="button" data-theme-pick="${k}" aria-pressed="${(store.get("theme") === "dark" ? "dark" : "light") === k}">${t("theme_" + k)}</button>`).join("")}</div></div>
-        <div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === (me.timezone || tz()) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div></div>
+        ${isTop() ? `<div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === tz() ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>` : ""}</div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
       <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
@@ -105,8 +105,8 @@ async function openSettings(sec = "profile") {
       try { await api("/api/auth/me", { method: "PATCH", body: { lang } }); } catch {}
       d.close(); renderApp(); openSettings("general");
     };
-    $("#s-tz", d).onchange = async (e) => {
-      try { state.me = { ...state.me, ...(await api("/api/auth/me", { method: "PATCH", body: { timezone: e.target.value } })) }; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
+    if ($("#s-tz", d)) $("#s-tz", d).onchange = async (e) => {
+      try { const r = await api("/api/settings/timezone", { method: "PUT", body: { timezone: e.target.value } }); state.config.timezone = r.timezone; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
     };
     $("#s-cal", d)?.addEventListener("change", async (e) => { d.close(); await useCalendar(e.target.value); });
     $("#s-logout", d).onclick = async () => { if (!(await confirmBox({ title: t("cf_logout"), text: oqCount ? t("cf_logout_pending", { n: oqCount }) : t("cf_logout_t"), ok: t("logout"), danger: !!oqCount }))) return; await clearDataCache(); store.set("token", null); store.set("cal", null); d.close(); Object.assign(ob, { step: 0, emoji: null }); boot(); };
@@ -175,21 +175,20 @@ async function drawAdmins(d) {
   const box = $("#adm-list", d);
   if (!box.children.length) box.innerHTML = skRows(2, 58);
   try {
-    const list = await api("/api/admin/list");
-    box.innerHTML = list.map((a) => `<div class="item">${avatar(a.emoji, a.color, "sm", a.avatar)}<div class="grow"><b>${esc(a.name)}</b> ${a.top ? `<span class="tag ok">${t("top_admin")}</span>` : ""}<div class="sub raw">${esc(a.email)}</div></div>
-      <button class="btn ghost sm" data-top="${a.id}" data-v="${a.top ? "" : "1"}">${a.top ? t("unmake_top") : t("make_top")}</button>
-      ${a.fixed ? `<span class="tag">${t("fixed")}</span>` : `<button class="btn danger sm" data-unadmin="${a.id}">${t("remove")}</button>`}</div>`).join("");
+    const [list, people] = await Promise.all([api("/api/admin/list"), isTop() ? api("/api/people") : []]);
+    const tag = (k) => `<span class="tag role-${k}">${t(k === "owner" ? "role_owner" : "admin")}</span>`;
+    const others = people.filter((p) => !p.admin && p.role !== "viewer");
+    box.innerHTML = list.map((a, i) => `<div class="person rise" style="--i:${i}">${avatar(a.emoji, a.color, "", a.avatar)}
+      <div class="grow"><div class="person-name">${esc(a.name)}${a.id === state.me.id ? ` <span class="you">${t("you")}</span>` : ""}</div><div class="person-sub raw">${esc(a.email)}</div></div>
+      <div class="row tags">${tag(a.owner ? "owner" : "admin")}${isTop() && !a.owner ? `<button class="btn danger sm" data-unadmin="${a.id}">${t("remove")}</button>` : ""}</div></div>`).join("")
+      + (isTop() && others.length ? `<div class="row adm-add"><select class="input" id="adm-pick" aria-label="${t("make_admin")}">${others.map((p) => `<option value="${p.id}">${esc((p.emoji ? p.emoji + " " : "") + p.name)}</option>`).join("")}</select><button class="btn sm" id="adm-make">${t("make_admin")}</button></div>` : "");
     box.onclick = async (e) => {
-      const tb = e.target.closest("[data-top]");
-      if (tb) {
-        try {
-          await api(`/api/admin/list/${tb.dataset.top}/top`, { method: "PUT", body: { top: !!tb.dataset.v } });
-          state.me = { ...state.me, ...(await api("/api/auth/me")) }; chime("ok"); drawAdmins(d); drawRequests(d);
-        } catch (er) { fail(er); }
+      if (e.target.closest("#adm-make")) {
+        try { await api(`/api/admin/list/${$("#adm-pick", box).value}`, { method: "PUT" }); chime("ok"); toast(t("saved")); drawAdmins(d); } catch (er) { fail(er); }
         return;
       }
       const b = e.target.closest("[data-unadmin]"); if (!b) return;
-      const who = b.closest(".row,div")?.querySelector("b")?.textContent || "";
+      const who = b.closest(".person")?.querySelector(".person-name")?.firstChild?.textContent || "";
       if (!(await confirmBox({ title: t("cf_admin", { n: who }), text: t("cf_admin_t"), ok: t("remove") }))) return;
       try { await api(`/api/admin/list/${b.dataset.unadmin}`, { method: "DELETE" }); drawAdmins(d); } catch (er) { fail(er); }
     };

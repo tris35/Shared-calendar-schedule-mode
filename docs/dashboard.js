@@ -459,10 +459,12 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   let ubToastT = null;
   function ubToast(text, undo) {
     let t = document.querySelector('.ub-toast');
-    if (!t) { t = document.createElement('div'); t.className = 'ub-toast app'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-    t.dataset.t = state.brand;
-    t.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" class="ub-undo">复原</button>' : ''}`;
-    t.hidden = false; clearTimeout(ubToastT); ubToastT = setTimeout(() => { t.hidden = true; }, 10000);
+    if (!t) { t = document.createElement('div'); t.className = 'ub-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    const ok = !/失败/.test(text);
+    t.innerHTML = `<span class="ub-ic${ok ? '' : ' bad'}" aria-hidden="true">${ok ? '✓' : '!'}</span><span class="ub-msg">${esc(text)}</span>${undo ? '<button type="button" class="ub-undo">复原</button>' : ''}<button type="button" class="ub-x" aria-label="关闭">✕</button><i class="ub-bar"></i>`;
+    t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in');
+    clearTimeout(ubToastT); ubToastT = setTimeout(() => { t.hidden = true; }, 20000);
+    t.querySelector('.ub-x').onclick = () => { clearTimeout(ubToastT); t.hidden = true; };
     const u = t.querySelector('.ub-undo'); if (u) u.onclick = async () => { u.disabled = true; try { await server('/api/events/bulk-ticks', { method: 'POST', body: { restore: true, items: undo } }); await loadData(); ubToast('已复原', null); } catch (e) { ubToast('复原失败：' + e.message, null); } };
   }
   async function ubApply() {
@@ -472,7 +474,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     ub.busy = true; ubRefresh();
     try {
       const r = await server('/api/events/bulk-ticks', { method: 'POST', body: { items } });
-      ub.sel.clear(); ub.busy = false;
+      ub.sel.clear(); ub.busy = false; ub.q = '';
       await loadData();
       ubToast(`已更新 ${items.length} 个活动`, r.before);
     } catch (e) { ub.busy = false; ubRefresh(); ubToast('套用失败：' + e.message, null); }
@@ -810,6 +812,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('.untag-toggle'); if (!b) return;
     ui.untagOpen = !ui.untagOpen; sfx.tick();
+    ub.q = ''; ub.sel.clear(); document.querySelectorAll('.ub-q').forEach((q) => { q.value = ''; }); ubRefresh();
     document.querySelectorAll('[data-untagged]').forEach((n) => {
       const t = n.querySelector('.untag-toggle'), l = n.querySelector('.untag-list'), m = n.querySelector('.untag-more');
       if (t) t.setAttribute('aria-expanded', String(ui.untagOpen));

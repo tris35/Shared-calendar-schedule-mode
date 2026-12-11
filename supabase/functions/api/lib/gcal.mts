@@ -7,7 +7,6 @@ import { Buffer } from "node:buffer";
 import * as db from "./db.mts";
 import { env, apiBase, appUrl } from "./env.mts";
 import { deletePhotoData } from "./photos.mts";
-import { isTopAdmin } from "./auth.mts";
 import { calLabels, labelForGoogleColor } from "./dashboard.mts";
 export { deletePhotoData };
 import { getSettings, sign, verify, photoSignature, type Settings } from "./settings.mts";
@@ -118,9 +117,16 @@ async function accessToken(l: Link) {
 }
 async function gfetch(l: Link, path: string, init: RequestInit = {}) {
   const token = await accessToken(l);
-  return fetch(`${API}/calendar/v3${path}`, {
+  const go = () => fetch(`${API}/calendar/v3${path}`, {
     ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers || {}) },
   });
+  // Google 一下子收到太多请求会回 403 / 429「Rate Limit Exceeded」：等一下再试（最多 4 次）
+  let res = await go();
+  for (let i = 0; i < 4 && (res.status === 429 || (res.status === 403 && /rate ?limit/i.test(await res.clone().text().catch(() => "")))); i++) {
+    await new Promise((r) => setTimeout(r, 800 * 2 ** i + Math.random() * 400));
+    res = await go();
+  }
+  return res;
 }
 async function gerror(res: Response) {
   const data: any = await res.json().catch(() => ({}));
@@ -187,7 +193,7 @@ export async function eventDescription(e: any, siteUrl: string, tz: string, html
 }
 
 async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang) {
-  const tz = s.timezone;
+  const tz = (await db.calendarTz(e.calendar_id)) || s.timezone;
   const timing = e.all_day
     ? (() => {
         const sd = dateOnly(e.start, tz), ed = e.end ? dateOnly(e.end, tz) : sd;
@@ -662,7 +668,7 @@ async function labelsOf(calendarId: number | null) {
 async function reportSyncError(l: { user_id: number; gmail: string }, msg: string) {
   try {
     await getSettings(); // 载入在 App 里加的管理员
-    const admins = (await db.activeUsers()).filter((u: any) => isTopAdmin(u)).map((u: any) => u.id);
+    const admins = [l.user_id]; // 通知连接 Google 的人（日历创建者）
     await db.notify(admins, "sync_error", `Google 同步出错（${l.gmail}）：${msg.slice(0, 300)}`, `sync:${l.user_id}`);
   } catch (e) { console.error(e); }
 }
