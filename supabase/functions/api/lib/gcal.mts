@@ -615,8 +615,8 @@ async function pullCalendar(ctx: any, cal: any) {
       if (dup) { known.set(ev.id, { event_id: dup.event_id, etag: dup.etag }); continue; }
       // 没有对应：是在 Google 新增的 → 放进他选的 App 日历
       const fg = fromGoogle(ev, tz, true);
-      // App 的重复活动已经有一样的一次（例如 Google 上旧的重复行程）→ 当作双胞胎，不重复显示
-      const sib = await db.findSeriesTwin(l.app_calendar_id, fg as any);
+      // App 已经有一模一样的（例如 Google 上旧的重复行程、另一个 Google 帐号的同一笔）→ 当作双胞胎，不重复显示
+      const sib = await db.findSeriesTwin(l.app_calendar_id, fg as any, calId);
       if (sib) { await db.addTwin(userId, calId, ev.id, sib, ev.etag); twins.set(ev.id, { event_id: sib, etag: ev.etag }); continue; }
       // Google 上的颜色 → 自动套用网站里同一个颜色的标签
       const lab = labelForGoogleColor(await labelsOf(l.app_calendar_id), fg.label);
