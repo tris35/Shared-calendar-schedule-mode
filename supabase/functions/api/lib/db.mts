@@ -912,9 +912,10 @@ export async function photoBackupStats() {
 const SERIES_COLS = `id, calendar_id, freq, every, weekdays, monthly_by, monthdays, nth, first_date::text AS first_date, until_date::text AS until_date,
   exdates::text[] AS exdates, tpl, generated_to::text AS generated_to, created_by_id`;
 const outSeries = (s: any) => (s ? { ...s, weekdays: s.weekdays ? s.weekdays.map(Number) : null, monthdays: s.monthdays ? s.monthdays.map(Number) : null, exdates: s.exdates || [] } : null);
-export async function createSeries(s: { calendar_id: number | null; freq: string; every: number; weekdays: number[] | null; monthly_by: string | null; monthdays: number[] | null; nth: number[][] | null; first_date: string; until_date: string | null; tpl: any; created_by_id: number | null }) {
-  const [r] = await sql`INSERT INTO event_series (calendar_id, freq, every, weekdays, monthly_by, monthdays, nth, first_date, until_date, tpl, created_by_id)
-    VALUES (${s.calendar_id}, ${s.freq}, ${s.every}, ${s.weekdays}, ${s.monthly_by}, ${s.monthdays}, ${s.nth == null ? null : JSON.stringify(s.nth)}::jsonb, ${s.first_date}, ${s.until_date}, ${JSON.stringify(s.tpl)}::jsonb, ${s.created_by_id}) RETURNING id`;
+export async function createSeries(s: { calendar_id: number | null; freq: string; every: number; weekdays: number[] | null; monthly_by: string | null; monthdays: number[] | null; nth: number[][] | null; first_date: string; until_date: string | null; exdates?: string[] | null; tpl: any; created_by_id: number | null }) {
+  const [r] = await sql`INSERT INTO event_series (calendar_id, freq, every, weekdays, monthly_by, monthdays, nth, first_date, until_date, exdates, tpl, created_by_id)
+    VALUES (${s.calendar_id}, ${s.freq}, ${s.every}, ${s.weekdays}, ${s.monthly_by}, ${s.monthdays}, ${s.nth == null ? null : JSON.stringify(s.nth)}::jsonb, ${s.first_date}, ${s.until_date},
+      ${s.exdates || []}::date[], ${JSON.stringify(s.tpl)}::jsonb, ${s.created_by_id}) RETURNING id`;
   return r.id as number;
 }
 export async function getSeries(id: number | null | undefined) {
@@ -948,6 +949,14 @@ export async function setEventSeries(eventId: number, seriesId: number | null, y
 }
 /** 补上一次（这一天还没有才建立，包括已经删掉的也不补）→ 新活动 id */
 export async function insertOccurrence(seriesId: number, calendarId: number | null, t: any, ymd: string, start: string, end: string | null) {
+  // 已经有一个一模一样的活动（同一个日历、同标题、同时间、还不是重复的）→ 直接把它算进这组重复，不另外建立
+  const title = clean(t.title, 300) || "(无标题)";
+  const adopted = await sql`UPDATE events SET series_id = ${seriesId}, series_date = ${ymd}::date
+    WHERE id = (SELECT id FROM events WHERE calendar_id IS NOT DISTINCT FROM ${calendarId} AND deleted_at IS NULL AND series_id IS NULL
+      AND title = ${title} AND start = ${start} AND all_day = ${!!t.all_day}
+      AND NOT EXISTS (SELECT 1 FROM events x WHERE x.series_id = ${seriesId} AND x.series_date = ${ymd}::date) ORDER BY id LIMIT 1)
+    RETURNING id`;
+  if (adopted[0]) return null;
   const r = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id,
       template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra, series_id, series_date)
     SELECT ${clean(t.title, 300) || "(无标题)"}, ${start}, ${end}, ${!!t.all_day}, ${clean(t.notes, 5000)}, ${checkLabel(t.label)}, ${t.member_id ?? null},
