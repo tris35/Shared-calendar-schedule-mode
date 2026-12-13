@@ -123,5 +123,15 @@ await pull();
 t = await titles();
 check("after ticking, shared calendar events imported", t.includes("WM0222 选片"), t);
 
+// App 的重复活动已经有一样的一次 → Google 上一样的那笔不另外读进来
+await db.query(`INSERT INTO event_series (calendar_id, freq, first_date, tpl) VALUES (1, 'weekly', '2026-12-03', '{}'::jsonb)`);
+await db.query(`INSERT INTO events (title, start, all_day, calendar_id, series_id, series_date) VALUES ('全体集会', '2026-12-02T16:00:00Z', TRUE, 1, 1, '2026-12-03')`);
+mainItems = [...mainItems, { id: "m1_20261203", recurringEventId: "m1", summary: "全体集会", start: { date: "2026-12-03" }, end: { date: "2026-12-04" }, etag: "m1" },
+  { id: "m1_20261210", recurringEventId: "m1", summary: "全体集会", start: { date: "2026-12-10" }, end: { date: "2026-12-11" }, etag: "m2" }];
+sharedOn = false;
+await pull();
+t = await titles();
+check("Google copy of an app repeat event not imported twice (other dates still imported)", t.filter((x) => x === "全体集会").length === 2, t);
+
 await db.end(); await server.shutdown();
 console.log(fails ? `${fails} FAILED` : "ALL PASSED"); Deno.exit(fails ? 1 : 0);
