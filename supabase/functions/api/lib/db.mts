@@ -367,6 +367,12 @@ export async function sameAsEvent(eventId: number, g: { title: string; start: st
     AND "end" IS NOT DISTINCT FROM ${g.end}::timestamptz AND all_day = ${g.all_day}`;
   return !!r;
 }
+/** App 的重复活动里已经有一模一样的一次（同日历、同标题、同时间）→ Google 那笔不另外读进来 */
+export async function findSeriesTwin(calendarId: number | null, g: { title: string; start: string; all_day: boolean }) {
+  const [r] = await sql`SELECT id FROM events WHERE calendar_id IS NOT DISTINCT FROM ${calendarId} AND deleted_at IS NULL AND series_id IS NOT NULL
+    AND btrim(title) = btrim(${g.title}) AND start = ${g.start}::timestamptz AND all_day = ${g.all_day} ORDER BY id LIMIT 1`;
+  return (r?.id as number) ?? null;
+}
 /** 这个 Google 活动是不是已经有对应的行程（另一次同步刚建立的） */
 export async function findGoogleMapping(userId: number, calendarId: string, googleEventId: string) {
   const [r] = await sql`SELECT eg.event_id, eg.etag FROM event_google eg JOIN events e ON e.id = eg.event_id
