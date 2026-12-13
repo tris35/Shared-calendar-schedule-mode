@@ -13,7 +13,7 @@ async function ensurePeople(force = false) {
 }
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
 // 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
-const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat"];
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat", "reminders", "location", "url"];
 const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
 const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
 let draftTimer = null;
@@ -33,11 +33,14 @@ async function openForm(ev, day, hour = null) {
     id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
     template_id: ev.template_id || "", brand: ev.brand || "", soft: ev.soft || "", sales_type: ev.sales_type || "", label_id: ev.label_id || "", notes: ev.notes || "",
     person_id: ev.person_id ? String(ev.person_id) : "", extra: { ...(ev.extra || {}) }, repeat: rpFrom(ev.repeat),
+    reminders: Array.isArray(ev.reminders) ? ev.reminders.map((r) => ({ ...r })) : null, remind: ev.remind !== 0 && ev.remind !== false, location: ev.location || "", url: ev.url || "", files: ev.files || [],
   } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
-      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank() };
+      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank(),
+      reminders: [{ n: 1, u: "day" }], location: "", url: "", files: [] }; // 跟 TimeTree 一样：新活动预设「1 天前」提醒
   form.ptext = ""; form.errs = {};
   // 重复活动：改之前的设定和日期（保存时问「只有这个 / 这个和以后的 / 全部」）
   form.inSeries = !!ev?.repeat; form.rp0 = JSON.stringify(rpBody(form.repeat)); form.date0 = form.date;
+  form.rem0 = JSON.stringify(form.reminders); form.newFiles = [];
   form.base = draftSnap(form);
   try {
     const d = JSON.parse(store.get(draftKey(form)) || "null");
@@ -164,6 +167,46 @@ function describeRepeat(r, date) {
   if (x.until) s += t("rp_till", { d: fmtDay(x.until, { year: "numeric", month: "short", day: "numeric" }) });
   return s;
 }
+// ---------------- 提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周，可以几个）----------------
+function remindText(f) {
+  const r = f.reminders;
+  if (r == null) return f.remind ? t("rm_legacy") : t("rm_none"); // 以前的活动：前一天 12:00
+  if (!r.length) return t("rm_none");
+  return r.map((x) => (x.n === 0 ? t(x.u === "day" || x.u === "week" ? "rm_same_day" : "rm_at_start") : t("rm_fmt", { n: x.n, u: t("rm_u_" + x.u) }))).join(lang === "zh" ? "、" : ", ");
+}
+function remindHtml(f) {
+  return `<button type="button" class="ef-row ef-pick" id="f-rem" aria-haspopup="dialog"><span class="ef-lbl">${t("remind")}</span><span class="ef-pick-v">${esc(remindText(f))}${ICON.chev}</span></button>`;
+}
+function openRemindPicker(f) {
+  let d = document.getElementById("rp-dlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "rp-dlg"; d.className = "confirm-dlg rp-dlg"; document.body.append(d); }
+  const units = f.all_day ? ["day", "week"] : ["min", "hour", "day", "week"];
+  let rows = (f.reminders ?? (f.remind ? [{ n: 1, u: "day" }] : [])).map((r) => ({ ...r }));
+  const draw = (focus) => {
+    d.innerHTML = `<div class="dlg cf rp"><h2>${t("remind")}</h2><div class="rp-ed">
+      <div class="rp-box">${rows.map((r, i) => `<div class="rm-row"><span class="ef-lbl">${t("rm_notif")}</span>
+        <input class="input" type="number" min="0" max="99" inputmode="numeric" data-rn="${i}" value="${r.n}" aria-label="${t("rm_notif")} ${i + 1}">
+        <select class="input" data-ru="${i}" aria-label="${t("rm_notif")} ${i + 1}">${[...new Set([...units, r.u])].map((u) => `<option value="${u}"${u === r.u ? " selected" : ""}>${t("rm_u_" + u)}</option>`).join("")}</select>
+        <button type="button" class="rp-rm" data-rx="${i}" aria-label="${t("delete")}">×</button></div>`).join("")}
+        ${rows.length < 5 ? `<button type="button" class="rp-add" id="rm-add">＋ ${t("rm_add")}</button>` : ""}</div>
+    </div><div class="cf-btns"><button type="button" class="btn ghost" id="rm-x">${t("cancel")}</button><button type="button" class="btn" id="rm-ok">${t("save")}</button></div></div>`;
+    const read = () => d.querySelectorAll("[data-rn]").forEach((x) => { rows[Number(x.dataset.rn)].n = Math.max(0, Math.min(99, Math.round(Number(x.value)) || 0)); });
+    d.querySelectorAll("[data-ru]").forEach((s) => (s.onchange = () => { read(); rows[Number(s.dataset.ru)].u = s.value; }));
+    d.querySelectorAll("[data-rx]").forEach((b) => (b.onclick = () => { read(); rows.splice(Number(b.dataset.rx), 1); draw(rows.length < 5 ? "#rm-add" : "#rm-ok"); }));
+    $("#rm-add", d)?.addEventListener("click", () => { read(); rows.push({ n: 1, u: "day" }); draw(`[data-rn="${rows.length - 1}"]`); });
+    $("#rm-x", d).onclick = () => d.close();
+    $("#rm-ok", d).onclick = () => {
+      read();
+      const seen = new Set(); f.reminders = rows.filter((r) => { const k = r.n + r.u; if (seen.has(k)) return false; seen.add(k); return true; });
+      d.close(); drawForm(); $("#f-rem")?.focus();
+    };
+    (focus && d.querySelector(focus) || d.querySelector("[data-rn]") || $("#rm-add", d) || $("#rm-ok", d)).focus();
+  };
+  d.onclick = (e) => { if (e.target === d) d.close(); };
+  draw();
+  d.showModal();
+}
+
 // 表单里：「重复　每周的星期四 ›」一行，点了打开选单
 function repeatHtml(f) {
   const r = f.repeat || (f.repeat = rpBlank());
@@ -276,6 +319,7 @@ function drawForm() {
         <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}" aria-describedby="m-et" ${f.errs?.et ? 'aria-invalid="true"' : ""}></div>
         <p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}
         ${repeatHtml(f)}
+        ${remindHtml(f)}
       </div></section>
       <section class="ef-sec ef-label"><span class="ef-ico" aria-hidden="true">${ICON.rates}</span><div class="ef-main" id="tpl-box">
         <span class="ef-cap">${t("label")}</span>${efLabels(f, true)}
@@ -283,6 +327,10 @@ function drawForm() {
       <section class="ef-sec ef-note"><span class="ef-ico" aria-hidden="true">${ICON.note}</span><div class="ef-main">
         <span class="ef-cap">${t("notes")}</span>
         <textarea class="input ef-notes" id="f-notes" maxlength="5000" placeholder="${t("notes")}" aria-label="${t("notes")}">${esc(f.notes)}</textarea>
+        <input class="input" id="f-loc" maxlength="300" value="${esc(f.location || "")}" placeholder="${t("loc_ph")}" aria-label="${t("location")}" autocomplete="off">
+        <input class="input" id="f-url" maxlength="1000" value="${esc(f.url || "")}" placeholder="${t("url_ph")}" aria-label="${t("url")}" inputmode="url" autocomplete="off">
+        <div class="ef-files">${(f.files || []).map((x) => `<span class="file-chip">📎 ${esc(x.name)}</span>`).join("")}${(f.newFiles || []).map((x, i) => `<span class="file-chip new">📎 ${esc(x.name)}<button type="button" class="ef-q-x" data-rmfile="${i}" aria-label="${t("delete")}">✕</button></span>`).join("")}</div>
+        <label class="btn ghost sm ef-file-btn">📎 ${t("file_add")}<input type="file" id="f-files" multiple hidden></label>
       </div></section>
       ${canEdit() ? `<section class="ef-sec ef-posts"><span class="ef-ico" aria-hidden="true">${ICON.img}</span><div class="ef-main">
         <span class="ef-cap">${t("photos_comments")}</span>
@@ -312,6 +360,7 @@ function drawForm() {
     fm.addEventListener("click", (e) => {
       if (e.target.closest("#f-padd")) { readForm(); queuePost(f); return drawForm(); }
       const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
+      const rf = e.target.closest("[data-rmfile]"); if (rf) { readForm(); f.newFiles.splice(Number(rf.dataset.rmfile), 1); return drawForm(); }
       const x = e.target.closest("[data-tpl],[data-tick],[data-xb],[data-lab],#add-lab"); if (!x) return;
       readForm();
       if (x.id === "add-lab") return openLabelDlg((l) => { if (l) form.label_id = l.id; drawForm(); });
@@ -324,6 +373,14 @@ function drawForm() {
     });
     $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
     $("#f-rep", d).onclick = () => { readForm(); openRepeatPicker(f); };
+    $("#f-rem", d).onclick = () => { readForm(); openRemindPicker(f); };
+    $("#f-files", d).onchange = (ev) => {
+      readForm();
+      const files = [...ev.target.files];
+      if (files.some((x) => x.size > 10 * 1024 * 1024)) { $("#f-err").textContent = t("file_big"); chime("bad"); }
+      f.newFiles = [...(f.newFiles || []), ...files.filter((x) => x.size <= 10 * 1024 * 1024)].slice(0, 10);
+      drawForm();
+    };
     // 改了日期：每周只选了原本那一天 → 跟着新日期
     $("#f-date", d).addEventListener("change", () => { readForm(); if (f.repeat?.freq) drawForm(); });
     $("#f-pfiles", d)?.addEventListener("change", (ev) => {
@@ -348,6 +405,7 @@ function readForm() {
   f.title = $("#f-title").value; f.all_day = $("#f-allday").checked; f.date = $("#f-date").value || f.date;
   if ($("#f-st")) { f.st = $("#f-st").value || f.st; f.et = $("#f-et").value; }
   f.notes = $("#f-notes").value;
+  f.location = $("#f-loc").value; f.url = $("#f-url").value;
   if ($("#f-ptext")) f.ptext = $("#f-ptext").value;
   if ($("#f-person")) f.person_id = $("#f-person").value;
   $$("#ev-form [data-x]").forEach((i) => { f.extra = { ...(f.extra || {}), [i.dataset.x]: i.value.trim() }; });
@@ -396,6 +454,8 @@ async function saveForm() {
     person_id: f.person_id ? Number(f.person_id) : null,
     extra: Object.fromEntries(xFields(f).map((x) => [x.id, String(f.extra?.[x.id] ?? "").trim()]).filter(([, v]) => v)),
     ...((f.id ? rpChanged : rpNow) ? { repeat: rpNow } : {}), ...(scope ? { scope } : {}),
+    location: f.location.trim(), url: f.url.trim(),
+    ...(!f.id || JSON.stringify(f.reminders) !== f.rem0 ? { reminders: f.reminders ?? [] } : {}),
   };
   try {
     const saved = await api(f.id ? `/api/events/${f.id}` : "/api/events", { method: f.id ? "PATCH" : "POST", body });
@@ -408,6 +468,12 @@ async function saveForm() {
       } catch (er) { fail(er); }
     }
     f.posts = [];
+    // 附加文件：活动存好之后再上传
+    if (f.newFiles?.length) {
+      try { const fd = new FormData(); for (const x of f.newFiles) fd.append("files", x, x.name); await api(`/api/events/${saved.id}/files`, { method: "POST", body: fd }); }
+      catch (er) { fail(er); }
+      f.newFiles = [];
+    }
     store.set(draftKey(f), null); f.base = draftSnap(f); // 保存成功 → 草稿清掉
     const back = dlgBack; if (f.id) dlgBack = null; // 改完会回到详情页，返回清单留到关掉详情时
     form = null;

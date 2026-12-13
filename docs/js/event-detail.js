@@ -76,13 +76,17 @@ function drawDetail() {
         ${e.person_name ? evRow(ICON.people, `${esc(e.person_emoji || "")} ${esc(e.person_name)}`, t("person_ic")) : tpl && tpl.kind !== "normal" ? evRow(ICON.people, t("need_person"), t("person_ic"), true) : ""}
         ${(tpl?.fields || []).filter((x) => e.extra?.[x.id] != null && e.extra[x.id] !== "").map((x) => evRow(ICON.note, esc(x.type === "amount" ? Number(e.extra[x.id]).toLocaleString(undefined, { maximumFractionDigits: 2 }) : x.type === "date" ? fmtDay(e.extra[x.id], { year: "numeric", month: "short", day: "numeric" }) : e.extra[x.id]), esc(x.name))).join("")}
         ${e.repeat ? evRow('<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>', esc(describeRepeat(e.repeat, e.repeat.first_date || ymdIn(e.start))), t("repeat")) : ""}
+        ${Array.isArray(e.reminders) ? (e.reminders.length ? evRow(ICON.bell, esc(remindText({ reminders: e.reminders })), t("remind")) : "") : e.remind ? evRow(ICON.bell, t("rm_legacy"), t("remind")) : ""}
         ${e.notes ? evRow(ICON.note, `<span class="notes">${esc(e.notes)}</span>`, t("notes")) : ""}
+        ${e.location ? evRow('<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>', `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a>`, t("location")) : ""}
+        ${e.url ? evRow('<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>', `<a href="${esc(/^https?:\/\//i.test(e.url) ? e.url : "https://" + e.url)}" target="_blank" rel="noopener" class="evd-url">${esc(e.url)}</a>`, t("url")) : ""}
+        ${(e.files || []).length ? evRow('<svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>', `<div class="evd-files">${e.files.map((x) => `<span class="file-row"><button type="button" class="linkish" data-dl-file="${x.id}" aria-label="${esc(t("file_dl", { n: x.name }))}">${esc(x.name)}</button><small>${x.size >= 1048576 ? (x.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(x.size / 1024)) + " KB"}</small>${canEdit() ? `<button type="button" class="x" data-del-file="${x.id}" aria-label="${t("delete")}">✕</button>` : ""}</span>`).join("")}</div>`, t("files")) : ""}
         ${e.creator_name ? evRow(PEN_I, `${esc(e.creator_emoji || "")} ${esc(e.creator_name)}`, t("ev_created")) : ""}
       </div>
       <div class="feed">${posts}</div>
       ${canEdit() ? `<div class="composer"><textarea class="input" id="p-text" placeholder="${t("post_ph")}" style="min-height:64px"></textarea>
         <div class="thumbs" id="p-thumbs"></div>
-        <div class="row" style="justify-content:space-between"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="p-files" accept="image/*" multiple hidden></label><button class="btn sm" id="p-send">${t("post")}</button></div></div>` : ""}
+        <div class="row" style="justify-content:space-between"><span class="row" style="gap:8px"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="p-files" accept="image/*" multiple hidden></label><label class="btn ghost sm" style="cursor:pointer">📎 ${t("file_add")}<input type="file" id="d-files" multiple hidden></label></span><button class="btn sm" id="p-send">${t("post")}</button></div></div>` : ""}
     </div>
     ${canEdit() ? `<div class="dlg-foot"><button class="btn danger" id="d-del">${t("delete")}</button><span class="spacer"></span><button class="btn ghost" id="d-edit">${t("edit")}</button></div>` : ""}
   </div>`, (d) => {
@@ -93,6 +97,30 @@ function drawDetail() {
       if (e.repeat) { scope = await scopeBox({ title: t("sc_del"), options: ["one", "following", "all"], ok: t("delete"), danger: true }); if (!scope) return; }
       else if (!(await confirmBox({ title: t("cf_event"), text: t("cf_event_t", { n: e.title }), ok: t("delete") }))) return;
       try { await api(`/api/events/${e.id}${scope ? `?scope=${scope}` : ""}`, { method: "DELETE" }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
+    });
+    // 附加文件：下载（带登录）、删除、上传
+    d.querySelector(".evd-rows").addEventListener("click", async (ev) => {
+      const dl = ev.target.closest("[data-dl-file]"), del = ev.target.closest("[data-del-file]");
+      if (dl) {
+        const f = e.files.find((x) => String(x.id) === dl.dataset.dlFile);
+        try {
+          const res = await fetch(`${API_BASE}/api/files/${f.id}`, { headers: { "x-lang": lang, Authorization: `Bearer ${token()}`, ...(store.get("cal") ? { "x-cal": store.get("cal") } : {}) } });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Error ${res.status}`);
+          const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = f.name; document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        } catch (er) { fail(er); }
+      }
+      if (del) {
+        if (!(await confirmBox({ title: t("cf_file"), text: t("cf_cant_undo"), ok: t("delete") }))) return;
+        try { await api(`/api/files/${del.dataset.delFile}`, { method: "DELETE" }); openDetail(e.id); } catch (er) { fail(er); }
+      }
+    });
+    $("#d-files", d)?.addEventListener("change", async (ev) => {
+      const files = [...ev.target.files];
+      if (!files.length) return;
+      if (files.some((x) => x.size > 10 * 1024 * 1024)) return fail(new Error(t("file_big")));
+      try { const fd = new FormData(); for (const x of files.slice(0, 10)) fd.append("files", x, x.name); detail = await api(`/api/events/${e.id}/files`, { method: "POST", body: fd }); drawDetail(); chime("ok"); }
+      catch (er) { fail(er); }
     });
     d.querySelector(".feed").onclick = async (ev) => {
       const c = ev.target.closest("[data-del-comment]"), p = ev.target.closest("[data-del-photo]");

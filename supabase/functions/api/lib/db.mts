@@ -95,22 +95,50 @@ function checkLabel(label: any) {
   return String(label);
 }
 
+// ---------- 地点、网址、提醒 ----------
+const REM_UNITS = ["min", "hour", "day", "week"];
+/** 提醒：最多 5 个（Google 也是最多 5 个）；[] = 不提醒；undefined = 不改 */
+export function cleanReminders(r: any): { n: number; u: string }[] | null | undefined {
+  if (r === undefined) return undefined;
+  if (r === null) return null;
+  if (!Array.isArray(r)) throw new Error("提醒设定不正确");
+  const out: { n: number; u: string }[] = [];
+  for (const x of r) {
+    const n = Number(x?.n), u = String(x?.u || "");
+    if (!REM_UNITS.includes(u) || !Number.isInteger(n) || n < 0 || n > 99) throw new Error("提醒设定不正确");
+    if (!out.some((y) => y.n === n && y.u === u)) out.push({ n, u });
+  }
+  if (out.length > 5) throw new Error("提醒最多 5 个");
+  return out;
+}
+/** 网址：没写 http 的自动加 https:// */
+export function cleanUrl(v: any) {
+  const s = clean(v, 1000);
+  if (!s) return null;
+  const u = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+  try { new URL(u); } catch { throw new Error("网址不正确"); }
+  return u;
+}
+const remJson = (r: any) => (r == null ? null : JSON.stringify(r));
+
 export async function createEvent(e: any, author?: string | null) {
   const title = clean(e.title, 300);
   if (!title) throw new Error("请填写标题");
   const start = toIso(e.start), end = toIso(e.end);
   if (!start) throw new Error("请填写开始时间");
   if (end && end < start) throw new Error("结束时间不能早于开始时间");
-  const [r] = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id)
+  const rem = cleanReminders(e.reminders);
+  const [r] = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id, location, url, reminders)
     VALUES (${title}, ${start}, ${end}, ${!!e.all_day}, ${clean(e.notes, 5000)}, ${checkLabel(e.label)},
-            ${e.member_id ?? null}, ${e.remind === undefined ? true : !!e.remind}, ${clean(author, 60)}, ${e.calendar_id ?? null})
+            ${e.member_id ?? null}, ${e.remind === undefined ? true : !!e.remind}, ${clean(author, 60)}, ${e.calendar_id ?? null},
+            ${clean(e.location, 300)}, ${cleanUrl(e.url)}, ${remJson(rem ?? null)}::jsonb)
     RETURNING id`;
   await logEvent(r.id, author, "created");
   return getEvent(r.id);
 }
 
 // 变更纪录存代码（"updated:title,time"），显示时依各人的语言翻译
-const FIELD_CODES: Record<string, string> = { title: "title", start: "time", end: "time", all_day: "time", notes: "notes", label: "label", member_id: "member", remind: "remind" };
+const FIELD_CODES: Record<string, string> = { title: "title", start: "time", end: "time", all_day: "time", notes: "notes", label: "label", member_id: "member", remind: "remind", reminders: "remind", location: "location", url: "url" };
 
 export async function updateEvent(id: number, e: any, author?: string | null) {
   const old = await getEvent(id);
@@ -124,16 +152,20 @@ export async function updateEvent(id: number, e: any, author?: string | null) {
     label: e.label !== undefined ? checkLabel(e.label) : old.label,
     member_id: e.member_id !== undefined ? e.member_id : old.member_id,
     remind: e.remind !== undefined ? !!e.remind : !!old.remind,
+    location: e.location !== undefined ? clean(e.location, 300) : old.location ?? null,
+    url: e.url !== undefined ? cleanUrl(e.url) : old.url ?? null,
+    reminders: e.reminders !== undefined ? cleanReminders(e.reminders) : old.reminders ?? null,
   };
   if (!next.title) throw new Error("请填写标题");
   if (!next.start) throw new Error("请填写开始时间");
   if (next.end && next.end < next.start) throw new Error("结束时间不能早于开始时间");
   await sql`UPDATE events SET title = ${next.title}, start = ${next.start}, "end" = ${next.end}, all_day = ${next.all_day},
-    notes = ${next.notes}, label = ${next.label}, member_id = ${next.member_id}, remind = ${next.remind} WHERE id = ${id}`;
+    notes = ${next.notes}, label = ${next.label}, member_id = ${next.member_id}, remind = ${next.remind},
+    location = ${next.location}, url = ${next.url}, reminders = ${remJson(next.reminders)}::jsonb WHERE id = ${id}`;
   // 变更纪录：「修改了标题、时间」
   const prev: any = { ...old, all_day: !!old.all_day, remind: !!old.remind };
   // 只记录看得懂的栏位；没变就不记录
-  const norm = (_k: string, v: any) => (v == null || v === "" ? null : v);
+  const norm = (k: string, v: any) => (v == null || v === "" ? null : k === "reminders" ? JSON.stringify(v) : v);
   const changed = [...new Set(Object.keys(next).filter((k) => norm(k, next[k]) !== norm(k, prev[k])).map((k) => FIELD_CODES[k]).filter(Boolean))];
   if (changed.length) await logEvent(id, author, `updated:${changed.join(",")}`);
   return getEvent(id);
@@ -160,7 +192,7 @@ export async function purgeTrash() {
   const old = await sql`SELECT id FROM events WHERE deleted_at < NOW() - make_interval(days => ${TRASH_DAYS})`;
   if (!old.length) return [];
   const ids = old.map((r: any) => r.id);
-  const keys = (await sql`SELECT blob_key FROM photos WHERE event_id = ANY(${ids}::int[])`).map((r: any) => r.blob_key);
+  const keys = [...(await sql`SELECT blob_key FROM photos WHERE event_id = ANY(${ids}::int[])`), ...(await sql`SELECT blob_key FROM event_files WHERE event_id = ANY(${ids}::int[])`)].map((r: any) => r.blob_key);
   await sql`DELETE FROM events WHERE id = ANY(${ids}::int[])`;
   return keys;
 }
@@ -471,7 +503,11 @@ export async function photoBytes(calendarId: number | null = null) {
   const [r] = calendarId
     ? await sql`SELECT COALESCE(SUM(p.size), 0)::bigint AS n, COUNT(*)::int AS c FROM photos p JOIN events e ON e.id = p.event_id WHERE e.calendar_id = ${calendarId}`
     : await sql`SELECT COALESCE(SUM(size), 0)::bigint AS n, COUNT(*)::int AS c FROM photos`;
-  return { bytes: Number(r.n), count: r.c };
+  // 附加文件也算在同一个空间里
+  const [f] = calendarId
+    ? await sql`SELECT COALESCE(SUM(f.size), 0)::bigint AS n FROM event_files f JOIN events e ON e.id = f.event_id WHERE e.calendar_id = ${calendarId}`
+    : await sql`SELECT COALESCE(SUM(size), 0)::bigint AS n FROM event_files`;
+  return { bytes: Number(r.n) + Number(f.n), count: r.c };
 }
 export async function addPhoto(p: { event_id?: number | null; blob_key: string; mime: string; caption?: string | null; author?: string | null; size?: number | null }) {
   const [r] = await sql`INSERT INTO photos (event_id, blob_key, mime, caption, author, size)
@@ -970,14 +1006,30 @@ export async function insertOccurrence(seriesId: number, calendarId: number | nu
     RETURNING id`;
   if (adopted[0]) return null;
   const r = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id,
-      template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra, series_id, series_date)
+      template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra, series_id, series_date, location, url, reminders)
     SELECT ${clean(t.title, 300) || "(无标题)"}, ${start}, ${end}, ${!!t.all_day}, ${clean(t.notes, 5000)}, ${checkLabel(t.label)}, ${t.member_id ?? null},
       ${t.remind === undefined ? true : !!t.remind}, ${clean(t.created_by, 60)}, ${calendarId}, ${t.template_id ?? null}, ${t.brand ?? null}, ${t.soft ?? null},
       ${t.sales_type ?? null}, ${t.label_id ?? null}, ${t.created_by_id ?? null}, ${t.person_id ?? null}, ${t.extra == null ? null : JSON.stringify(t.extra)}::jsonb,
-      ${seriesId}, ${ymd}::date
+      ${seriesId}, ${ymd}::date, ${t.location ?? null}, ${t.url ?? null}, ${remJson(t.reminders ?? null)}::jsonb
     WHERE NOT EXISTS (SELECT 1 FROM events WHERE series_id = ${seriesId} AND series_date = ${ymd}::date)
     RETURNING id`;
   if (!r[0]) return null;
   await logEvent(r[0].id, t.created_by, "created");
   return r[0].id as number;
+}
+
+// ---------- 附加文件 ----------
+export async function addFile(f: { event_id: number; blob_key: string; name: string; mime: string; size: number; author: string | null }) {
+  const [r] = await sql`INSERT INTO event_files (event_id, blob_key, name, mime, size, author)
+    VALUES (${f.event_id}, ${f.blob_key}, ${clean(f.name, 200) || "file"}, ${f.mime}, ${f.size}, ${clean(f.author, 60)}) RETURNING id, event_id, name, mime, size, author, created_at`;
+  return { ...r, created_at: iso(r.created_at) };
+}
+export async function listFiles(eventId: number) {
+  return (await sql`SELECT id, name, mime, size, author, created_at FROM event_files WHERE event_id = ${eventId} ORDER BY id`).map((r: any) => ({ ...r, created_at: iso(r.created_at) }));
+}
+export async function getFile(id: number) {
+  return (await sql`SELECT * FROM event_files WHERE id = ${id}`)[0] ?? null;
+}
+export async function deleteFile(id: number) {
+  return (await sql`DELETE FROM event_files WHERE id = ${id} RETURNING id`).length > 0;
 }

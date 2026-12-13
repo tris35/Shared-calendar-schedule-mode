@@ -16,6 +16,7 @@ import { tr, langFrom, normLang, LANG_CODES, desc } from "./lib/i18n.mts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 附加文件：每个最多 10 MB
 
 class HttpError extends Error {
   status: number;
@@ -169,7 +170,7 @@ export async function handleApi(req: Request): Promise<Response> {
       if (!e) notFound();
       // 照片用自己的永久连结（跟 Google 日历里的一样，只能看那一张），网址里不放登录钥匙
       for (const f of feed as any[]) if (f.type === "photo") f.url = `${apiBase()}/api/p/${f.id}?s=${await photoSignature(f.id)}`;
-      return { ...e, google: g ? { synced_at: g.synced_at, error: g.error } : null, feed, repeat: await rep.ruleFor(e) };
+      return { ...e, google: g ? { synced_at: g.synced_at, error: g.error } : null, feed, repeat: await rep.ruleFor(e), files: await db.listFiles(eid) };
     };
 
     if (r === "auth") {
@@ -332,6 +333,23 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json(await eventDetail(id));
       }
       if (seg[2] === "sync" && method === "POST") return Response.json(await syncEvent(id, siteUrl, me.id));
+      // 附加文件：PDF、Word、Excel…（每个最多 10 MB，算在照片空间里）
+      if (seg[2] === "files" && method === "POST") {
+        if (!(await db.getEvent(id))) notFound();
+        const files = ((await req.formData()).getAll("files") as File[]).filter((f) => f instanceof File && f.size > 0);
+        if (!files.length) throw new Error("请选择文件");
+        if (files.length > 10) throw new Error("一次最多 10 个文件");
+        if (files.some((f) => f.size > MAX_FILE_BYTES)) throw new Error("文件太大（上限 10MB）");
+        await checkSpace(files.reduce((n, f) => n + f.size, 0));
+        for (const f of files) {
+          const key = `files/${crypto.randomUUID()}`;
+          await putPhoto(key, await f.arrayBuffer(), f.type || "application/octet-stream");
+          await db.addFile({ event_id: id, blob_key: key, name: f.name || "file", mime: f.type || "application/octet-stream", size: f.size, author: who });
+        }
+        later(warnSpace());
+        sync(id);
+        return Response.json(await eventDetail(id));
+      }
       if (!seg[2]) {
         if (method === "GET") return Response.json(await eventDetail(id));
         if (method === "PATCH") {
@@ -400,6 +418,24 @@ export async function handleApi(req: Request): Promise<Response> {
         const ok = await db.deletePhoto(id);
         later(deletePhotoData(p.blob_key));
         sync(p.event_id);
+        return Response.json({ ok });
+      }
+    }
+
+    // ---------- 附加文件：下载 / 删除 ----------
+    if (r === "files") {
+      const f: any = await db.getFile(id);
+      if (!f) notFound();
+      await needEvent(f.event_id, method !== "GET");
+      if (method === "GET") {
+        const data = await getPhotoData(f.blob_key);
+        if (!data) notFound();
+        return new Response(data, { headers: { "Content-Type": f.mime, "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, "Cache-Control": "private, max-age=3600" } });
+      }
+      if (method === "DELETE") {
+        const ok = await db.deleteFile(id);
+        if (ok) later(deletePhotoData(f.blob_key));
+        sync(f.event_id);
         return Response.json({ ok });
       }
     }
