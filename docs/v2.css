@@ -1132,3 +1132,20 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .rp-rm:hover,.rp-rm:focus-visible{background:var(--panel-2)}
 .rp-add{all:unset;cursor:pointer;padding:8px 2px;color:#2563eb;font-weight:600;font-size:14px}
 .rp-add:focus-visible{outline:2px solid var(--cyan);border-radius:8px}
+
+/* 提醒、地点、网址、文件 */
+.rm-row{display:grid;grid-template-columns:auto 64px 1fr auto;gap:8px;align-items:center;padding:4px 0}
+.rm-row .ef-lbl{min-width:0}
+.ef-note .ef-main .input + .input{margin-top:0}
+.ef-files{display:flex;flex-wrap:wrap;gap:6px}
+.ef-files:empty{display:none}
+.file-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px}
+.file-chip .ef-q-x{position:static;width:20px;height:20px}
+.ef-file-btn{align-self:flex-start;cursor:pointer}
+.evd-files{display:grid;gap:4px}
+.file-row{display:flex;align-items:center;gap:8px}
+.file-row small{color:var(--muted)}
+.file-row .x{all:unset;cursor:pointer;color:var(--muted);padding:0 4px}
+.evd-url{word-break:break-all}
+.evd-main a{color:var(--cyan);text-decoration:none;font-weight:600}
+.evd-main a:hover{text-decoration:underline}

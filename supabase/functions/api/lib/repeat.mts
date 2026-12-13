@@ -101,7 +101,7 @@ export function tplOf(e: any, tz: string) {
   return {
     title: e.title, notes: e.notes ?? null, label: e.label ?? null, label_id: e.label_id ?? null, template_id: e.template_id ?? null,
     brand: e.brand ?? null, soft: e.soft ?? null, sales_type: e.sales_type ?? null, person_id: e.person_id ?? null, extra: e.extra ?? null,
-    remind: e.remind === undefined ? true : !!e.remind, member_id: e.member_id ?? null, created_by: e.created_by ?? null, created_by_id: e.created_by_id ?? null,
+    remind: e.remind === undefined ? true : !!e.remind, location: e.location ?? null, url: e.url ?? null, reminders: e.reminders ?? null, member_id: e.member_id ?? null, created_by: e.created_by ?? null, created_by_id: e.created_by_id ?? null,
     all_day: !!e.all_day, hm: e.all_day ? null : localHm(e.start, tz),
     dur: !e.all_day && e.end ? Math.round((Date.parse(e.end) - Date.parse(e.start)) / 60000) : null, days,
   };
@@ -163,7 +163,7 @@ export async function ruleFor(e: any) {
 }
 
 // 改了哪些：只把有改的栏位套用到其他次（每一次自己改过的其他栏位不会被盖掉）
-const FIELDS = ["title", "notes", "label", "label_id", "template_id", "brand", "soft", "sales_type", "person_id", "extra", "remind"];
+const FIELDS = ["title", "notes", "label", "label_id", "template_id", "brand", "soft", "sales_type", "person_id", "extra", "remind", "location", "url", "reminders"];
 const TIME_KEYS = ["all_day", "hm", "dur", "days"];
 
 /**
@@ -204,7 +204,7 @@ export async function applyToSeries(o: { old: any; now: any; scope: "following" 
   for (const x of await db.seriesEvents(s.id, o.scope === "all" ? null : date)) {
     if (x.id === now.id) continue;
     const patch: any = {};
-    for (const k of ["title", "notes", "label", "remind"]) if (fields.includes(k)) patch[k] = tNew[k];
+    for (const k of ["title", "notes", "label", "remind", "location", "url", "reminders"]) if (fields.includes(k)) patch[k] = tNew[k];
     if (timeChanged) Object.assign(patch, { all_day: tNew.all_day }, timesFor(tNew, x.series_date, tz));
     if (Object.keys(patch).length) await db.updateEvent(x.id, patch, o.who);
     const extra: any = {};

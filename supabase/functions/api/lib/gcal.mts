@@ -177,6 +177,9 @@ export async function eventDescription(e: any, siteUrl: string, tz: string, html
   // 模板自己加的栏位（例如「地点：KL」）
   if (e.extra) for (const [k, v] of extraLines(calTemplates(await db.getCalendar(e.calendar_id)).find((t: any) => t.id === e.template_id), e.extra)) lines.push(`${k}：${v}`);
   if (e.notes) lines.push(e.notes);
+  if (e.url) lines.push(`🔗 ${html ? `<a href="${e.url}">${e.url}</a>` : e.url}`);
+  const files = await db.listFiles(e.id);
+  if (files.length) lines.push(`📎 ${files.map((f: any) => f.name).join("、")}`);
   const posts = feed.filter((f: any) => f.type !== "log");
   if (posts.length) {
     lines.push("", L("posts"));
@@ -204,7 +207,16 @@ async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang
       })()
     : { start: { dateTime: e.start, timeZone: tz, date: null }, end: { dateTime: e.end || new Date(new Date(e.start).getTime() + 3600_000).toISOString(), timeZone: tz, date: null } };
   const reminders: any = { useDefault: false, overrides: [] };
-  if (e.remind) { // 前一天 12:00
+  if (Array.isArray(e.reminders)) {
+    // 自订提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周）；全天活动的「前 N 天」= 那天 12:00
+    const U: Record<string, number> = { min: 1, hour: 60, day: 1440, week: 10080 };
+    for (const r of e.reminders) {
+      let minutes = r.n * (U[r.u] || 0);
+      if (e.all_day && (r.u === "day" || r.u === "week")) minutes -= 12 * 60;
+      if (e.all_day && minutes < 0) minutes = 0;
+      if (minutes >= 0 && minutes <= 40320 && !reminders.overrides.some((o: any) => o.minutes === minutes)) reminders.overrides.push({ method: "popup", minutes });
+    }
+  } else if (e.remind) { // 旧的设定：前一天 12:00
     const minutes = e.all_day ? 12 * 60 : Math.round((new Date(e.start).getTime() - reminderAt(e.start, tz).getTime()) / 60000);
     if (minutes > 0 && minutes <= 40320) reminders.overrides.push({ method: "popup", minutes });
   }
@@ -214,6 +226,7 @@ async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang
     ...timing,
     ...(e.label ? { colorId: db.googleColor(e.label) } : {}),
     reminders,
+    location: e.location || null,
     extendedProperties: { private: { familyCalendarId: String(e.id) } },
     source: { title: desc(lang, "calendar"), url: `${siteUrl}/#event-${e.id}` },
     status: "confirmed",
