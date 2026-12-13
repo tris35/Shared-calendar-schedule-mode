@@ -1,4 +1,4 @@
-// 重复活动：建立（每天 / 每周 / 每月 / 每年）、补上以后的（每周 2 年…）、只改这个 / 这个和以后的 / 全部、删除、改重复设定
+// 重复活动：建立（每天 / 每周 / 每月 / 每年）、补上以后的（到 3 年后的年底）、只改这个 / 这个和以后的 / 全部、删除、改重复设定
 // TEST_DB_URL=postgres://... deno run -A --config supabase/functions/api/deno.json test/repeat.test.ts
 import pg from "pg";
 Deno.env.set("API_BASE", "http://localhost:8081");
@@ -65,7 +65,8 @@ await flush();
 const rows = async (sid?: number) => (await db.query(`SELECT id, title, notes, series_date::text AS d, to_char(start AT TIME ZONE $1, 'HH24:MI') AS st, to_char("end" AT TIME ZONE $1, 'HH24:MI') AS et
   FROM events WHERE deleted_at IS NULL AND ($2::int IS NULL OR series_id = $2) AND series_id IS NOT NULL ORDER BY start`, [tz, sid ?? null])).rows;
 let ev = await rows(first.series_id);
-check("2 years of Thursdays made (104–105)", ev.length >= 104 && ev.length <= 105, ev.length);
+const endY = `${Number(today.slice(0, 4)) + 3}-12-31`;
+check("Thursdays made up to 31 Dec three years ahead", ev.at(-1).d <= endY && rep.addDays(ev.at(-1).d, 7) > endY && ev.length >= 150, [ev.length, ev.at(-1).d]);
 check("all Thursdays 18:00–19:00, same title/notes", ev.every((x: any) => new Date(x.d + "T00:00:00Z").getUTCDay() === 4 && x.st === "18:00" && x.et === "19:00" && x.title === "全体集会" && x.notes === "6PM"), ev.slice(0, 3));
 r = await call(B, "GET", `events/${ev[1].id}`);
 check("detail shows repeat", r.data.repeat?.freq === "weekly" && r.data.repeat.until_date === null, r.data.repeat);
@@ -119,7 +120,7 @@ await flush();
 const newSid = (await db.query("SELECT series_id FROM events WHERE id = $1", [pivot.id])).rows[0].series_id;
 const oldLeft = await rows(first.series_id), nw = await rows(newSid);
 check("change rule: old series stops before", oldLeft.length === 7 && oldLeft.at(-1).d < pivot.d, oldLeft.length);
-check("change rule: new monthly series starts here", newSid !== first.series_id && nw[0].id === pivot.id && nw.length >= 22 && nw.length <= 25 && nw.every((x: any) => new Date(x.d + "T00:00:00Z").getUTCDay() === new Date(pivot.d + "T00:00:00Z").getUTCDay()), nw.map((x: any) => x.d));
+check("change rule: new monthly series starts here", newSid !== first.series_id && nw[0].id === pivot.id && nw.length >= 30 && nw.at(-1).d <= endY && nw.every((x: any) => new Date(x.d + "T00:00:00Z").getUTCDay() === new Date(pivot.d + "T00:00:00Z").getUTCDay()), nw.map((x: any) => x.d));
 // 不重复了
 r = await call(B, "PATCH", `events/${pivot.id}`, { scope: "following", repeat: null });
 await flush();
@@ -132,7 +133,7 @@ r = await call(B, "PATCH", `events/${one.id}`, { repeat: { freq: "yearly" } });
 await flush();
 const yr = (await db.query("SELECT series_id FROM events WHERE id = $1", [one.id])).rows[0].series_id;
 const yrs = await rows(yr);
-check("now yearly (3 years), all day", yr && yrs.length >= 3 && yrs.length <= 4 && yrs[1].d === `${Number(yrs[0].d.slice(0, 4)) + 1}${yrs[0].d.slice(4)}` && yrs[1].st === "00:00", yrs);
+check("now yearly (to 31 Dec three years ahead), all day", yr && yrs.at(-1).d.slice(0, 4) === endY.slice(0, 4) && yrs[1].d === `${Number(yrs[0].d.slice(0, 4)) + 1}${yrs[0].d.slice(4)}` && yrs[1].st === "00:00", yrs);
 r = await call(B, "POST", "events", { title: "短期", template_id: "normal", start: wall(next(1), "10:00"), end: wall(next(1), "11:00"), repeat: { freq: "daily", until_date: rep.addDays(next(1), 4) } });
 await flush();
 check("daily with end date → 5 events", (await rows(r.data.series_id)).length === 5);
@@ -145,7 +146,7 @@ r = await call(B, "POST", "events", { title: "SHOP CLOSED", template_id: "normal
 await flush();
 const sc = await rows(r.data.series_id);
 const loose = (await db.query("SELECT count(*)::int AS n FROM events WHERE title = 'SHOP CLOSED' AND deleted_at IS NULL AND series_id IS NULL")).rows[0].n;
-check("existing same events adopted, no duplicates, excluded date skipped", loose === 0 && sc.length >= 100 && new Set(sc.map((x: any) => x.d)).size === sc.length && !sc.some((x: any) => x.d === rep.addDays(mon, 28)) && sc.some((x: any) => x.d === rep.addDays(mon, 21)), { loose, n: sc.length });
+check("existing same events adopted, no duplicates, excluded date skipped", loose === 0 && sc.length >= 150 && new Set(sc.map((x: any) => x.d)).size === sc.length && !sc.some((x: any) => x.d === rep.addDays(mon, 28)) && sc.some((x: any) => x.d === rep.addDays(mon, 21)), { loose, n: sc.length });
 
 // 全部删掉
 r = await call(B, "DELETE", `events/${yrs[1].id}?scope=all`);

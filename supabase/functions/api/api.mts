@@ -268,7 +268,7 @@ export async function handleApi(req: Request): Promise<Response> {
           const rule = rep.cleanRule(b.repeat); // 先检查重复设定，不对就不建立
           const e = await db.createEvent({ ...b, calendar_id: calId }, who);
           await db.setEventExtra(e.id, { ...ticks, ...person, extra, ...("label_id" in b ? { label_id: b.label_id } : {}), created_by_id: me.id });
-          // 重复：这个是第一次，以后的一起建立（每周 2 年…），排队同步到 Google
+          // 重复：这个是第一次，以后的一起建立（到 3 年后的年底），排队同步到 Google
           if (rule) {
             try { later(syncQueue(await rep.startSeries(e.id, rule, await tzOf(), me.id), siteUrl)); }
             catch (er) { await db.deleteEvent(e.id, me.id); throw er; }

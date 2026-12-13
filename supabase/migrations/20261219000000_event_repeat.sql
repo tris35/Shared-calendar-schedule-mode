@@ -1,5 +1,5 @@
 -- 重复活动：一组重复规则（event_series）+ 每一次都是一个普通活动（events.series_id / series_date）
--- 排程每 30 分钟检查一次，补上还没有的活动（每天重复 90 天、每周 / 每月 2 年、每年 3 年）；每一个照常同步到 Google
+-- 排程每 30 分钟检查一次，补上还没有的活动（每天重复 90 天；其他到 3 年后的年底）；每一个照常同步到 Google
 CREATE TABLE IF NOT EXISTS event_series (
   id SERIAL PRIMARY KEY,
   calendar_id INTEGER REFERENCES calendars(id) ON DELETE CASCADE,
