@@ -13,7 +13,7 @@ async function ensurePeople(force = false) {
 }
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
 // 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
-const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat", "reminders", "location", "url"];
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat", "reminders", "location", "url", "date2"];
 const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
 const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
 let draftTimer = null;
@@ -30,7 +30,7 @@ function scheduleDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(sav
 async function openForm(ev, day, hour = null) {
   await ensurePeople();
   form = ev ? {
-    id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
+    id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), date2: ev.end ? ymdIn(ev.end) : ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
     template_id: ev.template_id || "", brand: ev.brand || "", soft: ev.soft || "", sales_type: ev.sales_type || "", label_id: ev.label_id || "", notes: ev.notes || "",
     person_id: ev.person_id ? String(ev.person_id) : "", extra: { ...(ev.extra || {}) }, repeat: rpFrom(ev.repeat),
     reminders: Array.isArray(ev.reminders) ? ev.reminders.map((r) => ({ ...r })) : null, remind: ev.remind !== 0 && ev.remind !== false, location: ev.location || "", url: ev.url || "", files: ev.files || [],
@@ -38,6 +38,7 @@ async function openForm(ev, day, hour = null) {
       template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank(),
       reminders: [{ n: 1, u: "day" }], location: "", url: "", files: [] }; // 跟 TimeTree 一样：新活动预设「1 天前」提醒
   form.ptext = ""; form.errs = {};
+  if (!form.date2 || form.date2 < form.date) form.date2 = form.date; // 结束日期（跨几天的活动）
   // 重复活动：改之前的设定和日期（保存时问「只有这个 / 这个和以后的 / 全部」）
   form.inSeries = !!ev?.repeat; form.rp0 = JSON.stringify(rpBody(form.repeat)); form.date0 = form.date;
   form.rem0 = JSON.stringify(form.reminders); form.newFiles = [];
@@ -315,6 +316,8 @@ function drawForm() {
         <span class="ef-cap">${t("time")}</span>
         <label class="ef-switch"><span>${t("all_day")}</span><input type="checkbox" id="f-allday" ${f.all_day ? "checked" : ""}><i aria-hidden="true"></i></label>
         <div class="ef-row"><label for="f-date">${t("date")}</label><input class="input" type="date" id="f-date" value="${f.date}"></div>
+        <div class="ef-row"><label for="f-date2">${t("end_date")}</label><input class="input" type="date" id="f-date2" min="${f.date}" value="${f.date2 || f.date}" aria-describedby="m-date2" ${f.errs?.date2 ? 'aria-invalid="true"' : ""}></div>
+        <p class="f-msg" id="m-date2" ${f.errs?.date2 ? "" : "hidden"}>${esc(f.errs?.date2 || "")}</p>
         ${f.all_day ? "" : `<div class="ef-row"><label for="f-st">${t("start")}</label><input class="input" type="time" id="f-st" value="${f.st}"></div>
         <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}" aria-describedby="m-et" ${f.errs?.et ? 'aria-invalid="true"' : ""}></div>
         <p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}
@@ -382,7 +385,12 @@ function drawForm() {
       drawForm();
     };
     // 改了日期：每周只选了原本那一天 → 跟着新日期
-    $("#f-date", d).addEventListener("change", () => { readForm(); if (f.repeat?.freq) drawForm(); });
+    // 改了开始日期：结束日期跟着移（天数不变）
+    let prevDate = f.date;
+    $("#f-date", d).addEventListener("change", () => {
+      const span = Math.round((Date.parse(f.date2 || prevDate) - Date.parse(prevDate)) / 86400000);
+      readForm(); f.date2 = ymdAdd(f.date, Math.max(0, span)); prevDate = f.date; drawForm();
+    });
     $("#f-pfiles", d)?.addEventListener("change", (ev) => {
       f.pfiles = [...(f.pfiles || []), ...[...ev.target.files].map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 10);
       $("#f-pthumbs", d).innerHTML = f.pfiles.map((x) => `<img src="${x.url}" alt="">`).join("");
@@ -403,6 +411,7 @@ function queuePost(f) {
 function readForm() {
   const f = form;
   f.title = $("#f-title").value; f.all_day = $("#f-allday").checked; f.date = $("#f-date").value || f.date;
+  f.date2 = $("#f-date2")?.value || f.date2 || f.date;
   if ($("#f-st")) { f.st = $("#f-st").value || f.st; f.et = $("#f-et").value; }
   f.notes = $("#f-notes").value;
   f.location = $("#f-loc").value; f.url = $("#f-url").value;
@@ -420,17 +429,18 @@ async function saveForm() {
   f.errs = {
     title: f.title.trim() ? "" : t("need_title"),
     tpl: f.template_id || f.id ? "" : t("need_tpl"),
-    et: !f.all_day && f.st && f.et && f.et <= f.st ? t("end_after_start") : "",
+    date2: f.date2 < f.date ? t("end_after_start") : "",
+    et: !f.all_day && f.st && f.et && f.date2 === f.date && f.et <= f.st ? t("end_after_start") : "",
     until: f.repeat?.freq && f.repeat.until && f.repeat.until < f.date ? t("rp_until_bad") : "",
   };
   const kind = tplOf(f.template_id)?.kind;
   const need = (kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [])
     .concat(xFields(f).filter((x) => x.required && !String(f.extra?.[x.id] ?? "").trim()).map((x) => "x:" + x.id));
   f.miss = need.length ? new Set(need) : f.miss;
-  if (f.errs.title || f.errs.tpl || f.errs.et || f.errs.until || need.length) {
+  if (f.errs.title || f.errs.tpl || f.errs.date2 || f.errs.et || f.errs.until || need.length) {
     drawForm(); chime("bad");
-    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
-    if (!f.errs.title && !f.errs.tpl && !f.errs.et && !f.errs.until) $("#f-err").textContent = t("need_ticks");
+    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.date2 ? $("#f-date2") : f.errs.et ? $("#f-et") : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
+    if (!f.errs.title && !f.errs.tpl && !f.errs.date2 && !f.errs.et && !f.errs.until) $("#f-err").textContent = t("need_ticks");
     focusFirst(first);
     return;
   }
@@ -449,7 +459,8 @@ async function saveForm() {
   const body = {
     title: f.title.trim(), all_day: f.all_day, notes: f.notes,
     start: wallToIso(f.date, f.all_day ? "00:00" : f.st),
-    end: f.all_day ? null : f.et ? wallToIso(f.date, f.et) : null,
+    // 全天：跨几天 → 最后一天 23:59；有时间：结束日期 + 结束时间
+    end: f.all_day ? (f.date2 > f.date ? wallToIso(f.date2, "23:59") : null) : f.et ? wallToIso(f.date2 || f.date, f.et) : null,
     template_id: f.template_id, brand: f.brand || null, soft: f.soft || null, sales_type: f.sales_type || null, label_id: f.label_id || null,
     person_id: f.person_id ? Number(f.person_id) : null,
     extra: Object.fromEntries(xFields(f).map((x) => [x.id, String(f.extra?.[x.id] ?? "").trim()]).filter(([, v]) => v)),
