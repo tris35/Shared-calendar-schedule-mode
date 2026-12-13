@@ -116,11 +116,13 @@ export function timesFor(t: any, ymd: string, tz: string) {
   const s = wallToUtc(ymd, h, mi, tz);
   return { start: s.toISOString(), end: t.dur != null ? new Date(s.getTime() + t.dur * 60000).toISOString() : null };
 }
-// 先建立到多久以后：每天 90 天、每周 / 每月 2 年、每年 3 年（排程每天往后补）
-const AHEAD: Record<string, number> = { daily: 90, weekly: 730, monthly: 730, yearly: 1095 };
-const horizonOf = (freq: string, tz: string) => addDays(localYmd(new Date(), tz), AHEAD[freq] ?? 365);
+// 先建立到多久以后：每天 90 天；每周 / 每月 / 每年 → 3 年后的年底（例如 2026 年 → 建立到 2029-12-31；到了 2027 年就自动补到 2030-12-31）
+export const horizonOf = (freq: string, tz: string) => {
+  const today = localYmd(new Date(), tz);
+  return freq === "daily" ? addDays(today, 90) : `${Number(today.slice(0, 4)) + 3}-12-31`;
+};
 
-/** 补上还没有的活动（到 AHEAD 那么久以后）→ 新活动 id（要同步到 Google） */
+/** 补上还没有的活动（到 horizonOf）→ 新活动 id（要同步到 Google） */
 export async function extend(seriesId: number, tz: string, max = 400) {
   const s: any = await db.getSeries(seriesId);
   if (!s) return [];
@@ -232,7 +234,7 @@ export async function deleteFromSeries(e: any, scope: "one" | "following" | "all
 /** 排程：每组重复补上未来的活动 → 新活动 id */
 export async function extendAll(tzFor: (calendarId: number | null) => Promise<string>, deadline = Date.now() + 20_000) {
   const made: number[] = [];
-  for (const s of await db.seriesToExtend(addDays(localYmd(new Date(), "UTC"), 1096))) {
+  for (const s of await db.seriesToExtend(`${Number(localYmd(new Date(), "UTC").slice(0, 4)) + 3}-12-31`)) {
     if (Date.now() > deadline) break;
     try { made.push(...(await extend(s.id, await tzFor(s.calendar_id)))); } catch (e) { console.error("[重复活动]", s.id, e); }
   }

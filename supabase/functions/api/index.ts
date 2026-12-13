@@ -39,7 +39,7 @@ async function birthdays() {
   } catch (e) { console.error("[生日]", e); }
 }
 
-/** 重复活动：补上还没有的活动（每天 90 天、每周 / 每月 2 年、每年 3 年），同步到 Google */
+/** 重复活动：补上还没有的活动（每天 90 天；其他到 3 年后的年底），同步到 Google */
 async function repeats() {
   try {
     const def = (await getSettings()).timezone || "Asia/Kuala_Lumpur";
