@@ -13,7 +13,7 @@ async function ensurePeople(force = false) {
 }
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
 // 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
-const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra"];
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat"];
 const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
 const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
 let draftTimer = null;
@@ -32,10 +32,12 @@ async function openForm(ev, day, hour = null) {
   form = ev ? {
     id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
     template_id: ev.template_id || "", brand: ev.brand || "", soft: ev.soft || "", sales_type: ev.sales_type || "", label_id: ev.label_id || "", notes: ev.notes || "",
-    person_id: ev.person_id ? String(ev.person_id) : "", extra: { ...(ev.extra || {}) },
+    person_id: ev.person_id ? String(ev.person_id) : "", extra: { ...(ev.extra || {}) }, repeat: rpFrom(ev.repeat),
   } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
-      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {} };
+      template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank() };
   form.ptext = ""; form.errs = {};
+  // 重复活动：改之前的设定和日期（保存时问「只有这个 / 这个和以后的 / 全部」）
+  form.inSeries = !!ev?.repeat; form.rp0 = JSON.stringify(rpBody(form.repeat)); form.date0 = form.date;
   form.base = draftSnap(form);
   try {
     const d = JSON.parse(store.get(draftKey(form)) || "null");
@@ -91,6 +93,168 @@ function pickLabel(f, el) {
 function efLabels(f, withAdd) {
   return labBtns(f, withAdd);
 }
+// ---------------- 重复（跟 TimeTree 一样：常用的几个 + 自订）----------------
+const RP_FREQS = ["daily", "weekly", "monthly", "yearly"];
+const ymdAdd = (ymd, n) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const ymdDow = (ymd) => new Date(ymd + "T00:00:00Z").getUTCDay(); // 0 = 星期日
+const wdName = (i) => fmtDay(ymdAdd("2026-12-13", i), { weekday: "long" }); // 2026-12-13 是星期日
+const WD_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 星期一 … 星期日
+const NTHS = [1, 2, 3, 4, 5, -1];
+const nthName = (n) => t("rp_n" + (n === -1 ? "last" : n));          // 第1个 / first
+const nthShort = (n) => t("rp_s" + (n === -1 ? "last" : n));         // 第1个 / 1st
+const dayOf = (date) => Number(date.slice(8));
+const nthOf = (date) => [Math.ceil(dayOf(date) / 7), ymdDow(date)];
+const rpBlank = () => ({ freq: "", every: 1, weekdays: [], monthly_by: "date", monthdays: [], nth: [], until: "" });
+const rpFrom = (r) => (r ? { freq: r.freq, every: r.every || 1, weekdays: r.weekdays || [], monthly_by: r.monthly_by || "date", monthdays: r.monthdays || [], nth: r.nth || [], until: r.until_date || "" } : rpBlank());
+// 送到后端的重复设定（不重复 → null）
+function rpBody(r) {
+  if (!r?.freq) return null;
+  const m = r.freq === "monthly";
+  return { freq: r.freq, every: Math.max(1, Math.min(99, Math.round(Number(r.every)) || 1)),
+    weekdays: r.freq === "weekly" ? [...(r.weekdays || [])].sort() : null,
+    monthly_by: m ? r.monthly_by || "date" : null,
+    monthdays: m && r.monthly_by !== "nth" ? [...(r.monthdays || [])].sort((a, b) => a - b) : null,
+    nth: m && r.monthly_by === "nth" ? (r.nth || []).map((p) => [...p]) : null,
+    until_date: r.until || null };
+}
+// 跟活动日期一样的就不用另外记（例如每周只选了活动那天的星期几）
+function rpNormalize(r, date) {
+  const x = { ...r, weekdays: [...(r.weekdays || [])], monthdays: [...(r.monthdays || [])], nth: (r.nth || []).map((p) => [...p]) };
+  if (x.weekdays.length === 1 && x.weekdays[0] === ymdDow(date)) x.weekdays = [];
+  if (x.monthdays.length === 1 && x.monthdays[0] === dayOf(date)) x.monthdays = [];
+  if (x.nth.length === 1 && x.nth[0].join() === nthOf(date).join()) x.nth = [];
+  return x;
+}
+// TimeTree 的常用选项（跟着活动日期）
+function rpPresets(date) {
+  const [n, w] = nthOf(date);
+  return [
+    { l: t("rp_none"), r: rpBlank() },
+    { l: t("rp_daily"), r: { ...rpBlank(), freq: "daily" } },
+    { l: t("rp_p_week", { w: wdName(w) }), r: { ...rpBlank(), freq: "weekly" } },
+    { l: t("rp_p_weekdays"), r: { ...rpBlank(), freq: "weekly", weekdays: [1, 2, 3, 4, 5] } },
+    { l: t("rp_p_nth", { n: nthShort(n), w: wdName(w) }), r: { ...rpBlank(), freq: "monthly", monthly_by: "nth" } },
+    { l: t("rp_yearly"), r: { ...rpBlank(), freq: "yearly" } },
+  ];
+}
+const rpKey = (r) => JSON.stringify(rpBody(r));
+// 自订的说明：「每周的星期日」「每月第1个星期日」「每 2 个月的 6 日、20 日」
+function rpSummary(r, date) {
+  const n = r.every || 1, zh = lang === "zh", list = (a) => a.join(zh ? "、" : ", ");
+  const pre = (unit) => (n === 1 ? t("rp_each_" + unit) : t("rp_every_n_" + unit, { n }));
+  if (r.freq === "daily") return n === 1 ? t("rp_daily") : t("rp_every_n_day", { n });
+  if (r.freq === "yearly") return n === 1 ? t("rp_yearly") : t("rp_every_n_year", { n });
+  if (r.freq === "weekly") {
+    const days = r.weekdays?.length ? r.weekdays : [ymdDow(date)];
+    if (n === 1 && days.join() === "1,2,3,4,5") return t("rp_p_weekdays");
+    return pre("week") + list(WD_ORDER.filter((i) => days.includes(i)).map(wdName));
+  }
+  if (r.monthly_by === "nth") {
+    const pairs = r.nth?.length ? r.nth : [nthOf(date)];
+    return pre("month") + list(pairs.map(([k, w]) => t("rp_nw", { n: nthName(k), w: wdName(w) })));
+  }
+  const days = r.monthdays?.length ? r.monthdays : [dayOf(date)];
+  return pre("month") + list(days.map((d) => t("rp_md", { d })));
+}
+// 活动详情 / 表单那一行显示的字：常用的就用常用的名字，不然用自订的说明
+function describeRepeat(r, date) {
+  const x = rpFrom(r);
+  const p = rpPresets(date).find((p) => p.r.freq && rpKey(p.r) === rpKey({ ...x, until: "" }));
+  let s = p ? p.l : rpSummary(x, date);
+  if (x.until) s += t("rp_till", { d: fmtDay(x.until, { year: "numeric", month: "short", day: "numeric" }) });
+  return s;
+}
+// 表单里：「重复　每周的星期四 ›」一行，点了打开选单
+function repeatHtml(f) {
+  const r = f.repeat || (f.repeat = rpBlank());
+  return `<button type="button" class="ef-row ef-pick" id="f-rep" aria-haspopup="dialog"><span class="ef-lbl">${t("repeat")}</span><span class="ef-pick-v">${esc(r.freq ? describeRepeat(rpBody(r), f.date) : t("rp_none"))}${ICON.chev}</span></button>
+    <p class="f-msg" id="m-until" ${f.errs?.until ? "" : "hidden"}>${esc(f.errs?.until || "")}</p>`;
+}
+// 选单：TimeTree 的常用选项 + 自订
+function openRepeatPicker(f) {
+  let d = document.getElementById("rp-dlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "rp-dlg"; d.className = "confirm-dlg rp-dlg"; document.body.append(d); }
+  const presets = rpPresets(f.date);
+  const now = rpNormalize(f.repeat, f.date);
+  const cur = now.until ? null : presets.find((p) => (p.r.freq ? rpKey(p.r) === rpKey(now) : !now.freq));
+  const apply = (r) => { f.repeat = rpNormalize(r, f.date); f.errs.until = ""; d.close(); drawForm(); $("#f-rep")?.focus(); };
+  const list = () => {
+    d.innerHTML = `<div class="dlg cf rp"><h2>${t("repeat")}</h2><div class="rp-list" role="radiogroup" aria-label="${t("repeat")}">
+      ${presets.map((p, i) => `<button type="button" class="rp-opt" role="radio" aria-checked="${p === cur}" data-p="${i}"><span>${esc(p.l)}</span><i class="rp-dot" aria-hidden="true"></i></button>`).join("")}
+      <button type="button" class="rp-opt" role="radio" aria-checked="${!cur}" id="rp-custom"><span>${t("rp_custom")}${!cur ? `<small>${esc(describeRepeat(rpBody(now), f.date))}</small>` : ""}</span>${ICON.chev}</button>
+    </div><div class="cf-btns one"><button type="button" class="btn ghost" id="rp-x">${t("cancel")}</button></div></div>`;
+    d.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => apply(presets[Number(b.dataset.p)].r)));
+    $("#rp-custom", d).onclick = () => editor(custom());
+    $("#rp-x", d).onclick = () => d.close();
+    (d.querySelector('[aria-checked="true"]') || d.querySelector(".rp-opt")).focus();
+  };
+  // 自订：频率、间隔、指定日子、结束重复（跟 TimeTree 的「Custom」一样）
+  const custom = () => {
+    const c = rpNormalize(f.repeat.freq ? f.repeat : { ...rpBlank(), freq: "weekly" }, f.date);
+    if (!c.weekdays.length) c.weekdays = [ymdDow(f.date)];
+    if (!c.monthdays.length) c.monthdays = [dayOf(f.date)];
+    if (!c.nth.length) c.nth = [nthOf(f.date)];
+    return c;
+  };
+  const editor = (c, focus) => {
+    const opt = (v, l, x) => `<option value="${v}"${String(x) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
+    const sw = (attr, on, label) => `<label class="rp-sw"><span>${esc(label)}</span><span class="ef-switch"><input type="checkbox" ${attr}${on ? " checked" : ""}><i aria-hidden="true"></i></span></label>`;
+    let spec = "";
+    if (c.freq === "weekly") spec = `<h3 class="rp-h">${t("rp_spec")}</h3><div class="rp-box">${WD_ORDER.map((i) => sw(`data-wd="${i}"`, c.weekdays.includes(i), wdName(i))).join("")}</div>`;
+    if (c.freq === "monthly") {
+      spec = `<h3 class="rp-h">${t("rp_spec")}</h3><div class="rp-box"><div class="ef-row"><label for="rp-pat">${t("rp_pattern")}</label><select class="input" id="rp-pat">${opt("date", t("rp_pat_date"), c.monthly_by)}${opt("nth", t("rp_pat_nth"), c.monthly_by)}</select></div></div>`;
+      spec += c.monthly_by === "nth"
+        ? `<div class="rp-box">${c.nth.map(([k, w], i) => `<div class="rp-nth"><select class="input" data-nk="${i}" aria-label="${t("rp_pat_nth")}">${NTHS.map((x) => opt(x, nthName(x), k)).join("")}</select><select class="input" data-nw="${i}" aria-label="${t("rp_on")}">${WD_ORDER.map((x) => opt(x, wdName(x), w)).join("")}</select>${c.nth.length > 1 ? `<button type="button" class="rp-rm" data-nrm="${i}" aria-label="${t("delete")}">×</button>` : ""}</div>`).join("")}
+            <button type="button" class="rp-add" id="rp-add">＋ ${t("rp_add")}</button></div>`
+        : `<div class="rp-days" role="group" aria-label="${t("rp_pat_date")}">${Array.from({ length: 31 }, (_, i) => i + 1).map((x) => `<button type="button" data-md="${x}" aria-pressed="${c.monthdays.includes(x)}">${x}</button>`).join("")}</div>`;
+    }
+    d.innerHTML = `<div class="dlg cf rp"><h2>${t("rp_custom")}</h2><div class="rp-ed">
+      <div class="rp-box">
+        <div class="ef-row"><label for="rp-f">${t("rp_freq")}</label><select class="input" id="rp-f">${RP_FREQS.map((x) => opt(x, t("rp_" + x), c.freq)).join("")}</select></div>
+        <div class="ef-row"><label for="rp-n">${t("rp_every")}</label><span class="ef-rp-n"><input class="input" type="number" id="rp-n" min="1" max="99" inputmode="numeric" value="${esc(c.every)}"><span>${t("rp_u_" + c.freq)}</span></span></div>
+      </div>
+      <p class="rp-sum">${esc(rpSummary(c, f.date))}</p>
+      ${spec}
+      <h3 class="rp-h">${t("rp_end_h")}</h3><div class="rp-box">${sw('id="rp-endsw"', !!c.until, t("rp_end_set"))}
+        ${c.until ? `<div class="ef-row"><label for="rp-until">${t("date")}</label><input class="input" type="date" id="rp-until" min="${esc(f.date)}" value="${esc(c.until)}" aria-describedby="rp-err"></div>` : ""}</div>
+      <p class="f-msg" id="rp-err" hidden></p>
+    </div><div class="cf-btns"><button type="button" class="btn ghost" id="rp-back">${t("cancel")}</button><button type="button" class="btn" id="rp-ok">${t("save")}</button></div></div>`;
+    const read = () => {
+      c.every = Math.max(1, Math.min(99, Math.round(Number($("#rp-n", d).value)) || 1));
+      if ($("#rp-until", d)) c.until = $("#rp-until", d).value || c.until;
+    };
+    const redraw = (sel) => { read(); editor(c, sel); };
+    $("#rp-n", d).oninput = () => { read(); $(".rp-sum", d).textContent = rpSummary(c, f.date); };
+    $("#rp-f", d).onchange = (e) => { c.freq = e.target.value; redraw("#rp-f"); };
+    $("#rp-pat", d)?.addEventListener("change", (e) => { c.monthly_by = e.target.value; redraw("#rp-pat"); });
+    d.querySelectorAll("[data-wd]").forEach((b) => (b.onchange = () => {
+      const i = Number(b.dataset.wd), next = b.checked ? [...c.weekdays, i] : c.weekdays.filter((x) => x !== i);
+      if (next.length) c.weekdays = next; // 至少留一天
+      redraw(`[data-wd="${i}"]`);
+    }));
+    d.querySelectorAll("[data-md]").forEach((b) => (b.onclick = () => {
+      const x = Number(b.dataset.md), next = c.monthdays.includes(x) ? c.monthdays.filter((y) => y !== x) : [...c.monthdays, x];
+      if (next.length) c.monthdays = next.sort((a, b2) => a - b2);
+      redraw(`[data-md="${x}"]`);
+    }));
+    d.querySelectorAll("[data-nk]").forEach((s2) => (s2.onchange = () => { c.nth[Number(s2.dataset.nk)][0] = Number(s2.value); redraw(`[data-nk="${s2.dataset.nk}"]`); }));
+    d.querySelectorAll("[data-nw]").forEach((s2) => (s2.onchange = () => { c.nth[Number(s2.dataset.nw)][1] = Number(s2.value); redraw(`[data-nw="${s2.dataset.nw}"]`); }));
+    d.querySelectorAll("[data-nrm]").forEach((b) => (b.onclick = () => { c.nth.splice(Number(b.dataset.nrm), 1); redraw("#rp-add"); }));
+    $("#rp-add", d)?.addEventListener("click", () => { c.nth.push([...nthOf(f.date)]); redraw("#rp-add"); });
+    $("#rp-endsw", d).onchange = (e) => { read(); c.until = e.target.checked ? c.until || ymdAdd(f.date, 90) : ""; editor(c, e.target.checked ? "#rp-until" : "#rp-endsw"); };
+    $("#rp-back", d).onclick = list;
+    $("#rp-ok", d).onclick = () => {
+      read();
+      if (c.until && c.until < f.date) { const m = $("#rp-err", d); m.textContent = t("rp_until_bad"); m.hidden = false; $("#rp-until", d)?.setAttribute("aria-invalid", "true"); $("#rp-until", d)?.focus(); return; }
+      apply(c);
+    };
+    (focus && d.querySelector(focus) || $("#rp-f", d)).focus();
+  };
+  d.onclick = (e) => { if (e.target === d) d.close(); };
+  list();
+  d.showModal();
+}
+
 function drawForm() {
   const f = form;
   showDlg("#dlg", `<form class="dlg ef" id="ev-form" novalidate>
@@ -111,6 +275,7 @@ function drawForm() {
         ${f.all_day ? "" : `<div class="ef-row"><label for="f-st">${t("start")}</label><input class="input" type="time" id="f-st" value="${f.st}"></div>
         <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}" aria-describedby="m-et" ${f.errs?.et ? 'aria-invalid="true"' : ""}></div>
         <p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}
+        ${repeatHtml(f)}
       </div></section>
       <section class="ef-sec ef-label"><span class="ef-ico" aria-hidden="true">${ICON.rates}</span><div class="ef-main" id="tpl-box">
         <span class="ef-cap">${t("label")}</span>${efLabels(f, true)}
@@ -158,6 +323,9 @@ function drawForm() {
       drawForm();
     });
     $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
+    $("#f-rep", d).onclick = () => { readForm(); openRepeatPicker(f); };
+    // 改了日期：每周只选了原本那一天 → 跟着新日期
+    $("#f-date", d).addEventListener("change", () => { readForm(); if (f.repeat?.freq) drawForm(); });
     $("#f-pfiles", d)?.addEventListener("change", (ev) => {
       f.pfiles = [...(f.pfiles || []), ...[...ev.target.files].map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 10);
       $("#f-pthumbs", d).innerHTML = f.pfiles.map((x) => `<img src="${x.url}" alt="">`).join("");
@@ -195,17 +363,27 @@ async function saveForm() {
     title: f.title.trim() ? "" : t("need_title"),
     tpl: f.template_id || f.id ? "" : t("need_tpl"),
     et: !f.all_day && f.st && f.et && f.et <= f.st ? t("end_after_start") : "",
+    until: f.repeat?.freq && f.repeat.until && f.repeat.until < f.date ? t("rp_until_bad") : "",
   };
   const kind = tplOf(f.template_id)?.kind;
   const need = (kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [])
     .concat(xFields(f).filter((x) => x.required && !String(f.extra?.[x.id] ?? "").trim()).map((x) => "x:" + x.id));
   f.miss = need.length ? new Set(need) : f.miss;
-  if (f.errs.title || f.errs.tpl || f.errs.et || need.length) {
+  if (f.errs.title || f.errs.tpl || f.errs.et || f.errs.until || need.length) {
     drawForm(); chime("bad");
-    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
-    if (!f.errs.title && !f.errs.tpl && !f.errs.et) $("#f-err").textContent = t("need_ticks");
+    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.et ? $("#f-et") : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
+    if (!f.errs.title && !f.errs.tpl && !f.errs.et && !f.errs.until) $("#f-err").textContent = t("need_ticks");
     focusFirst(first);
     return;
+  }
+  // 重复活动：问要改哪些（改了重复设定 → 只能「这个和以后的」；改了日期 → 不能「全部」）
+  const rpNow = rpBody(f.repeat), rpChanged = JSON.stringify(rpNow) !== f.rp0;
+  let scope = null;
+  if (f.id && f.inSeries) {
+    f.saving = true; // 问的时候不要再按一次保存
+    scope = await scopeBox({ title: t("sc_edit"), options: rpChanged ? ["following"] : f.date !== f.date0 ? ["one", "following"] : ["one", "following", "all"], ok: t("save") });
+    f.saving = false;
+    if (!scope) return;
   }
   f.saving = true;
   const btns = $$("#ev-form [type=submit]");
@@ -217,6 +395,7 @@ async function saveForm() {
     template_id: f.template_id, brand: f.brand || null, soft: f.soft || null, sales_type: f.sales_type || null, label_id: f.label_id || null,
     person_id: f.person_id ? Number(f.person_id) : null,
     extra: Object.fromEntries(xFields(f).map((x) => [x.id, String(f.extra?.[x.id] ?? "").trim()]).filter(([, v]) => v)),
+    ...((f.id ? rpChanged : rpNow) ? { repeat: rpNow } : {}), ...(scope ? { scope } : {}),
   };
   try {
     const saved = await api(f.id ? `/api/events/${f.id}` : "/api/events", { method: f.id ? "PATCH" : "POST", body });

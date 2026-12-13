@@ -22,6 +22,9 @@ const sql = (strings: TemplateStringsArray, ...values: any[]) =>
   q(strings.reduce((acc, s, i) => acc + s + (i < values.length ? "$" + (i + 1) : ""), ""), values);
 
 const iso = (v: any) => (v == null || v === "" ? null : new Date(v).toISOString());
+// DATE 栏位（pg 读成当地午夜的 Date）→ "YYYY-MM-DD"
+const ymdOf = (v: any) => (v == null || v === "" ? null : v instanceof Date
+  ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}` : String(v).slice(0, 10));
 function toIso(v: any) {
   if (v == null || v === "") return null;
   const d = new Date(v);
@@ -57,6 +60,7 @@ function outEvent(e: any) {
     all_day: e.all_day ? 1 : 0, remind: e.remind ? 1 : 0,
     color: e.label && LABELS[e.label] ? LABELS[e.label].hex : e.source_color || null, // 自己的颜色，或 Google 日历的颜色
     photo_count: Number(e.photo_count ?? 0), memo_count: Number(e.memo_count ?? 0),
+    series_date: ymdOf(e.series_date),
   };
 }
 const outRow = (r: any) => (r ? { ...r, created_at: iso(r.created_at) } : r);
@@ -901,4 +905,58 @@ export async function photoBackupStats() {
   const [r] = await sql`SELECT (SELECT COUNT(*) FROM photos WHERE blob_key IS NOT NULL)::int AS photos,
     (SELECT COUNT(*) FROM photo_backups WHERE gone_at IS NULL)::int AS backed, (SELECT MAX(copied_at) FROM photo_backups) AS last`;
   return r;
+}
+
+
+// ---- 重复活动：一组规则（event_series）+ 每一次都是一个普通活动 ----
+const SERIES_COLS = `id, calendar_id, freq, every, weekdays, monthly_by, monthdays, nth, first_date::text AS first_date, until_date::text AS until_date,
+  exdates::text[] AS exdates, tpl, generated_to::text AS generated_to, created_by_id`;
+const outSeries = (s: any) => (s ? { ...s, weekdays: s.weekdays ? s.weekdays.map(Number) : null, monthdays: s.monthdays ? s.monthdays.map(Number) : null, exdates: s.exdates || [] } : null);
+export async function createSeries(s: { calendar_id: number | null; freq: string; every: number; weekdays: number[] | null; monthly_by: string | null; monthdays: number[] | null; nth: number[][] | null; first_date: string; until_date: string | null; tpl: any; created_by_id: number | null }) {
+  const [r] = await sql`INSERT INTO event_series (calendar_id, freq, every, weekdays, monthly_by, monthdays, nth, first_date, until_date, tpl, created_by_id)
+    VALUES (${s.calendar_id}, ${s.freq}, ${s.every}, ${s.weekdays}, ${s.monthly_by}, ${s.monthdays}, ${s.nth == null ? null : JSON.stringify(s.nth)}::jsonb, ${s.first_date}, ${s.until_date}, ${JSON.stringify(s.tpl)}::jsonb, ${s.created_by_id}) RETURNING id`;
+  return r.id as number;
+}
+export async function getSeries(id: number | null | undefined) {
+  if (!id) return null;
+  return outSeries((await q(`SELECT ${SERIES_COLS} FROM event_series WHERE id = $1`, [id]))[0]);
+}
+export async function setSeriesUntil(id: number, until: string | null) {
+  await sql`UPDATE event_series SET until_date = ${until} WHERE id = ${id}`;
+}
+export async function setSeriesTpl(id: number, tpl: any) {
+  await sql`UPDATE event_series SET tpl = ${JSON.stringify(tpl)}::jsonb WHERE id = ${id}`;
+}
+export async function setSeriesGenerated(id: number, to: string) {
+  await sql`UPDATE event_series SET generated_to = ${to} WHERE id = ${id}`;
+}
+export async function addSeriesExdate(id: number, ymd: string) {
+  await sql`UPDATE event_series SET exdates = array_append(exdates, ${ymd}::date) WHERE id = ${id} AND NOT (${ymd}::date = ANY(exdates))`;
+}
+/** 还要补活动的重复规则（还没建立到 horizon，而且还没结束） */
+export async function seriesToExtend(horizon: string) {
+  return (await sql`SELECT id, calendar_id FROM event_series WHERE (generated_to IS NULL OR generated_to < ${horizon}::date)
+    AND (until_date IS NULL OR generated_to IS NULL OR until_date > generated_to) ORDER BY id`) as { id: number; calendar_id: number | null }[];
+}
+/** 这组重复里的活动（没删掉的）；from = 从哪一天开始（含） */
+export async function seriesEvents(seriesId: number, from: string | null = null) {
+  return (await sql`SELECT id, series_date::text AS series_date FROM events WHERE series_id = ${seriesId} AND deleted_at IS NULL
+    AND (${from}::date IS NULL OR series_date >= ${from}::date) ORDER BY series_date`) as { id: number; series_date: string }[];
+}
+export async function setEventSeries(eventId: number, seriesId: number | null, ymd: string | null) {
+  await sql`UPDATE events SET series_id = ${seriesId}, series_date = ${ymd} WHERE id = ${eventId}`;
+}
+/** 补上一次（这一天还没有才建立，包括已经删掉的也不补）→ 新活动 id */
+export async function insertOccurrence(seriesId: number, calendarId: number | null, t: any, ymd: string, start: string, end: string | null) {
+  const r = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id,
+      template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra, series_id, series_date)
+    SELECT ${clean(t.title, 300) || "(无标题)"}, ${start}, ${end}, ${!!t.all_day}, ${clean(t.notes, 5000)}, ${checkLabel(t.label)}, ${t.member_id ?? null},
+      ${t.remind === undefined ? true : !!t.remind}, ${clean(t.created_by, 60)}, ${calendarId}, ${t.template_id ?? null}, ${t.brand ?? null}, ${t.soft ?? null},
+      ${t.sales_type ?? null}, ${t.label_id ?? null}, ${t.created_by_id ?? null}, ${t.person_id ?? null}, ${t.extra == null ? null : JSON.stringify(t.extra)}::jsonb,
+      ${seriesId}, ${ymd}::date
+    WHERE NOT EXISTS (SELECT 1 FROM events WHERE series_id = ${seriesId} AND series_date = ${ymd}::date)
+    RETURNING id`;
+  if (!r[0]) return null;
+  await logEvent(r[0].id, t.created_by, "created");
+  return r[0].id as number;
 }

@@ -12,7 +12,8 @@ import { handleFeed } from "./calendar-feed.mts";
 import { handlePhotoLink } from "./photo-link.mts";
 import { handleAvatarLink } from "./avatar-link.mts";
 import { getSettings } from "./lib/settings.mts";
-import { pullAll, mainUrl, syncEvent, deletePhotoData, auditGoogleCalendar } from "./lib/gcal.mts";
+import { pullAll, mainUrl, syncEvent, syncQueue, deletePhotoData, auditGoogleCalendar } from "./lib/gcal.mts";
+import { extendAll } from "./lib/repeat.mts";
 import * as db from "./lib/db.mts";
 import { calLabels } from "./lib/dashboard.mts";
 import { saveBackup } from "./lib/backup.mts";
@@ -36,6 +37,15 @@ async function birthdays() {
     };
     for (const id of await db.ensureBirthdays(tz, label)) await syncEvent(id, mainUrl(""));
   } catch (e) { console.error("[生日]", e); }
+}
+
+/** 重复活动：补上还没有的活动（每天 90 天、每周 / 每月 2 年、每年 3 年），同步到 Google */
+async function repeats() {
+  try {
+    const def = (await getSettings()).timezone || "Asia/Kuala_Lumpur";
+    const ids = await extendAll(async (cid) => (await db.calendarTz(cid)) || def);
+    if (ids.length) await syncQueue(ids, mainUrl(""), Date.now() + 60_000);
+  } catch (e) { console.error("[重复活动]", e); }
 }
 
 /** 回收站超过 5 天的活动：真的删掉（连照片档案） */
@@ -66,7 +76,7 @@ export async function handle(req: Request): Promise<Response> {
     else if (seg[1] === "cal" && seg[2]) res = await handleFeed(req, seg[2]);
     else if (seg[1] === "cron" && req.method === "POST") {
       if (!(await cronAllowed(req))) res = new Response("forbidden", { status: 403 });
-      else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await purgeTrash(); await backupPhotos().catch((e) => console.error("[照片备份]", e)); res = Response.json({ ok: true }); }
+      else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await repeats(); await purgeTrash(); await backupPhotos().catch((e) => console.error("[照片备份]", e)); res = Response.json({ ok: true }); }
       else if (seg[2] === "backup") { await backupPhotos(true).catch((e) => console.error("[照片备份]", e)); res = Response.json(await saveBackup()); } // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动

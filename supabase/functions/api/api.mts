@@ -6,6 +6,7 @@ import { apiBase, later } from "./lib/env.mts";
 import { putPhoto, getPhotoData, deletePhotoData } from "./lib/photos.mts";
 import * as db from "./lib/db.mts";
 import * as dash from "./lib/dashboard.mts";
+import * as rep from "./lib/repeat.mts";
 import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from "./lib/settings.mts";
 import { buildBackup } from "./lib/backup.mts";
 import { chat, claudeEnabled } from "./lib/claude.mts";
@@ -168,7 +169,7 @@ export async function handleApi(req: Request): Promise<Response> {
       if (!e) notFound();
       // 照片用自己的永久连结（跟 Google 日历里的一样，只能看那一张），网址里不放登录钥匙
       for (const f of feed as any[]) if (f.type === "photo") f.url = `${apiBase()}/api/p/${f.id}?s=${await photoSignature(f.id)}`;
-      return { ...e, google: g ? { synced_at: g.synced_at, error: g.error } : null, feed };
+      return { ...e, google: g ? { synced_at: g.synced_at, error: g.error } : null, feed, repeat: await rep.ruleFor(e) };
     };
 
     if (r === "auth") {
@@ -264,8 +265,14 @@ export async function handleApi(req: Request): Promise<Response> {
           const person = await resolvePerson(b, null, ticks, true);
           const extra = dash.resolveExtra(b, null, templates.find((x: any) => x.id === ticks?.template_id), true); // 模板自己加的栏位
           dash.applyLabel(b, labelList);
+          const rule = rep.cleanRule(b.repeat); // 先检查重复设定，不对就不建立
           const e = await db.createEvent({ ...b, calendar_id: calId }, who);
           await db.setEventExtra(e.id, { ...ticks, ...person, extra, ...("label_id" in b ? { label_id: b.label_id } : {}), created_by_id: me.id });
+          // 重复：这个是第一次，以后的一起建立（每周 2 年…），排队同步到 Google
+          if (rule) {
+            try { later(syncQueue(await rep.startSeries(e.id, rule, await tzOf(), me.id), siteUrl)); }
+            catch (er) { await db.deleteEvent(e.id, me.id); throw er; }
+          }
           await act("event_created", e.title, e.id);
           sync(e.id);
           return Response.json(await db.getEvent(e.id));
@@ -331,6 +338,9 @@ export async function handleApi(req: Request): Promise<Response> {
           const b = await eventInput();
           const old: any = await db.getEvent(id);
           if (!old) notFound();
+          // 重复活动：只改这个 / 这个和以后的 / 全部；repeat = 新的重复设定（没送 = 不变，null = 不重复）
+          const scope = old.series_id && ["following", "all"].includes(b.scope) ? b.scope : "one";
+          const newRule = "repeat" in b ? rep.cleanRule(b.repeat) : undefined;
           const ticks = dash.resolveTicks(b, old, templates); // 只有送了模板 / 勾选才检查
           const person = await resolvePerson(b, old, ticks);
           // 自订栏位：送了栏位或换了模板才检查（只改标题时，不会因为模板后来加了必填栏位而存不了）
@@ -345,6 +355,12 @@ export async function handleApi(req: Request): Promise<Response> {
           await db.setEventExtra(id, { ...(ticks || {}), ...person, ...extra, ...("label_id" in b ? { label_id: b.label_id } : {}), ...owner });
           // 选了 / 换了模板 → 最新动态
           if (ticks?.template_id && ticks.template_id !== old.template_id) await act("event_template", `${e.title} → ${templates.find((t: any) => t.id === ticks.template_id)?.name || ""}`, id);
+          if (!old.series_id && newRule) later(syncQueue(await rep.startSeries(id, newRule, await tzOf(), me.id), siteUrl));
+          else if (old.series_id && scope !== "one") {
+            const res = await rep.applyToSeries({ old, now: await db.getEvent(id), scope, rule: newRule, tz: await tzOf(), who, userId: me.id });
+            if (res.gone.length) later(deleteGoogleEvents(res.gone));
+            if (res.sync.length) later(syncQueue(res.sync, siteUrl));
+          }
           sync(id);
           return Response.json(await db.getEvent(id));
         }
@@ -353,8 +369,11 @@ export async function handleApi(req: Request): Promise<Response> {
           const gone: any = await db.getEvent(id);
           const ok = await db.deleteEvent(id, me.id); // 放进回收站（5 天内可以复原；照片 5 天后才删）
           if (ok) {
-            await act("event_deleted", gone?.title || null, id);
-            later(deleteGoogleEvents(mappings as any));
+            // 重复活动：只删这个（以后不会补回来）/ 这个和以后的 / 全部
+            const sc = url.searchParams.get("scope");
+            const more = gone?.series_id ? await rep.deleteFromSeries(gone, sc === "following" || sc === "all" ? sc : "one", me.id, await tzOf()) : { gone: [], ids: [] };
+            await act("event_deleted", gone?.title || null, id, calId || null, more.ids.length ? [id, ...more.ids] : null);
+            later(deleteGoogleEvents([...(mappings as any), ...more.gone]));
           }
           return Response.json({ ok });
         }

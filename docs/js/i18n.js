@@ -97,6 +97,21 @@ const T = {
   cf_xfer: ["交给 {n}？", "Transfer to {n}?"], cf_xfer_t: ["{n} 会变成创建者，Google 同步的设定也会交给 {n}。之后只有 {n} 可以改同步，或再交给别人。", "{n} becomes the creator and takes over the Google sync settings. After this, only {n} can change the sync or transfer it again."],
   xfer_done: ["已经交给 {n}", "Transferred to {n}"],
   a_calendar_transferred: ["{who} 把日历的创建者交给了 {t}", "{who} transferred the calendar to {t}"],
+  // 重复活动（跟 TimeTree 一样）
+  repeat: ["重复", "Repeat"], rp_none: ["不重复", "Not Repeating"], rp_daily: ["每天", "Daily"], rp_weekly: ["每周", "Weekly"], rp_monthly: ["每月", "Monthly"], rp_yearly: ["每年", "Yearly"],
+  rp_p_week: ["每周的{w}", "{w} each week"], rp_p_weekdays: ["平日（星期一至五）", "Weekdays (Mon-Fri)"], rp_p_nth: ["每月{n}{w}", "{n} {w} each month"], rp_p_date: ["每月 {d} 日", "Every month on the {d}"],
+  rp_custom: ["自订", "Custom"], rp_freq: ["频率", "Frequency"], rp_every: ["间隔", "Every"],
+  rp_u_daily: ["天", "day"], rp_u_weekly: ["周", "week"], rp_u_monthly: ["个月", "month"], rp_u_yearly: ["年", "year"],
+  rp_spec: ["指定日子", "Specific day:"], rp_pattern: ["重复方式", "Repeat pattern"], rp_pat_date: ["指定日期", "Set a specific date"], rp_pat_nth: ["星期和周", "Week and Day"], rp_add: ["新增", "Add"],
+  rp_end_h: ["结束重复", "End repeat:"], rp_end_set: ["设定重复结束日期", "Set repeat ending date"],
+  rp_n1: ["第1个", "first"], rp_n2: ["第2个", "second"], rp_n3: ["第3个", "third"], rp_n4: ["第4个", "fourth"], rp_n5: ["第5个", "fifth"], rp_nlast: ["最后一个", "last"],
+  rp_s1: ["第1个", "1st"], rp_s2: ["第2个", "2nd"], rp_s3: ["第3个", "3rd"], rp_s4: ["第4个", "4th"], rp_s5: ["第5个", "5th"], rp_slast: ["最后一个", "Last"],
+  rp_each_week: ["每周的", "Weekly every "], rp_every_n_week: ["每 {n} 周的", "Every {n} weeks on "], rp_each_month: ["每月", "Monthly "], rp_every_n_month: ["每 {n} 个月的", "Every {n} months "],
+  rp_every_n_day: ["每 {n} 天", "Every {n} days"], rp_every_n_year: ["每 {n} 年", "Every {n} years"],
+  rp_nw: ["{n}{w}", "{n} {w}"], rp_md: ["{d} 日", "on day {d}"], rp_till: ["，直到 {d}", " · until {d}"],
+  rp_on: ["星期", "Day"], rp_until_bad: ["结束日期不能早于活动日期", "End date can't be before the event date"],
+  sc_edit: ["要改哪些活动？", "Change which events?"], sc_del: ["要删除哪些活动？", "Delete which events?"],
+  sc_one: ["只有这个", "This event"], sc_following: ["这个和以后的", "This and following events"], sc_all: ["全部", "All events"],
 };
 let lang = LANGS[store.get("lang")] ? store.get("lang") : (navigator.language || "").startsWith("zh") ? "zh" : "en";
 const t = (k, v = {}) => String((T[k] || [k, k])[lang === "zh" ? 0 : 1]).replace(/\{(\w+)\}/g, (_, x) => esc(v[x] ?? ""));
