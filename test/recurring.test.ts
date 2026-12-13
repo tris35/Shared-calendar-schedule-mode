@@ -132,6 +132,13 @@ sharedOn = false;
 await pull();
 t = await titles();
 check("Google copy of an app repeat event not imported twice (other dates still imported)", t.filter((x) => x === "全体集会").length === 2, t);
+// 一样的普通活动（App 已经有、在另一个 Google 帐号）→ 也不多一份；Google 里两笔一样的 → 只有第一笔当双胞胎，第二笔照常读进来
+await db.query(`INSERT INTO events (title, start, "end", all_day, calendar_id) VALUES ('6214 選片', '2026-12-30T07:30:00Z', '2026-12-30T09:30:00Z', FALSE, 1)`);
+mainItems = [...mainItems, { id: "w1", summary: "6214 選片", start: { dateTime: "2026-12-30T15:30:00+08:00" }, end: { dateTime: "2026-12-30T17:30:00+08:00" }, etag: "w1" },
+  { id: "w2", summary: "6214 選片", start: { dateTime: "2026-12-30T15:30:00+08:00" }, end: { dateTime: "2026-12-30T17:30:00+08:00" }, etag: "w2" }];
+await pull();
+t = await titles();
+check("same plain event already in app → not imported again; a 2nd real copy in Google still shows", t.filter((x) => x === "6214 選片").length === 2, t);
 
 await db.end(); await server.shutdown();
 console.log(fails ? `${fails} FAILED` : "ALL PASSED"); Deno.exit(fails ? 1 : 0);

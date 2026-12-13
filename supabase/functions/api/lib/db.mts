@@ -367,10 +367,16 @@ export async function sameAsEvent(eventId: number, g: { title: string; start: st
     AND "end" IS NOT DISTINCT FROM ${g.end}::timestamptz AND all_day = ${g.all_day}`;
   return !!r;
 }
-/** App 的重复活动里已经有一模一样的一次（同日历、同标题、同时间）→ Google 那笔不另外读进来 */
-export async function findSeriesTwin(calendarId: number | null, g: { title: string; start: string; all_day: boolean }) {
-  const [r] = await sql`SELECT id FROM events WHERE calendar_id IS NOT DISTINCT FROM ${calendarId} AND deleted_at IS NULL AND series_id IS NOT NULL
-    AND btrim(title) = btrim(${g.title}) AND start = ${g.start}::timestamptz AND all_day = ${g.all_day} ORDER BY id LIMIT 1`;
+/**
+ * App 里已经有一模一样的活动（同日历、同标题、同时间、同全天）→ Google 那笔不另外读进来（当作双胞胎）
+ * 例如 Google 上旧的重复行程、或另一个 Google 帐号里一样的活动。已经对应到这个 Google 日历的不算（那是另一笔真的活动）
+ */
+export async function findSeriesTwin(calendarId: number | null, g: { title: string; start: string; all_day: boolean }, googleCalendarId: string) {
+  const [r] = await sql`SELECT e.id FROM events e WHERE e.calendar_id IS NOT DISTINCT FROM ${calendarId} AND e.deleted_at IS NULL
+    AND btrim(e.title) = btrim(${g.title}) AND e.start = ${g.start}::timestamptz AND e.all_day = ${g.all_day}
+    AND NOT EXISTS (SELECT 1 FROM event_google m WHERE m.event_id = e.id AND m.calendar_id = ${googleCalendarId})
+    AND NOT EXISTS (SELECT 1 FROM google_twins w WHERE w.event_id = e.id AND w.calendar_id = ${googleCalendarId})
+    ORDER BY (e.series_id IS NULL), e.id LIMIT 1`;
   return (r?.id as number) ?? null;
 }
 /** 这个 Google 活动是不是已经有对应的行程（另一次同步刚建立的） */
