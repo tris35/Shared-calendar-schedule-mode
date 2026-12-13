@@ -3,7 +3,7 @@
 import * as db from "./db.mts";
 import { wallToUtc } from "./time.mts";
 
-export type Rule = { freq: "daily" | "weekly" | "monthly" | "yearly"; every: number; weekdays: number[] | null; monthly_by: "date" | "nth" | null; monthdays: number[] | null; nth: number[][] | null; until_date: string | null };
+export type Rule = { freq: "daily" | "weekly" | "monthly" | "yearly"; every: number; weekdays: number[] | null; monthly_by: "date" | "nth" | null; monthdays: number[] | null; nth: number[][] | null; until_date: string | null; exdates?: string[] };
 const FREQS = ["daily", "weekly", "monthly", "yearly"];
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -56,9 +56,11 @@ export function cleanRule(r: any): Rule | null {
   }
   const until = r.until_date ?? r.until ?? null;
   if (until && !YMD.test(String(until))) throw new Error("重复结束日期不正确");
-  return { freq: r.freq, every, weekdays, monthly_by, monthdays, nth, until_date: until ? String(until) : null };
+  // 不要的日期（例如从 TimeTree 搬过来时，TimeTree 删掉的那几次）
+  const exdates = Array.isArray(r.exdates) ? [...new Set<string>(r.exdates.map(String))].filter((d) => YMD.test(d)).slice(0, 500) : [];
+  return { freq: r.freq, every, weekdays, monthly_by, monthdays, nth, until_date: until ? String(until) : null, ...(exdates.length ? { exdates } : {}) };
 }
-const ruleOfSeries = (s: any): Rule => ({ freq: s.freq, every: s.every, weekdays: s.weekdays ?? null, monthly_by: s.monthly_by ?? null, monthdays: s.monthdays ?? null, nth: s.nth ?? null, until_date: s.until_date ?? null });
+const ruleOfSeries = (s: any): Rule => ({  freq: s.freq, every: s.every, weekdays: s.weekdays ?? null, monthly_by: s.monthly_by ?? null, monthdays: s.monthdays ?? null, nth: s.nth ?? null, until_date: s.until_date ?? null });
 const sameRule = (a: Rule, b: Rule) => JSON.stringify(ruleOfSeries(a)) === JSON.stringify(ruleOfSeries(b));
 
 /** 这一天是不是这组重复的其中一次 */

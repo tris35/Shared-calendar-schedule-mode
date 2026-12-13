@@ -138,6 +138,15 @@ await flush();
 check("daily with end date → 5 events", (await rows(r.data.series_id)).length === 5);
 r = await call(B, "POST", "events", { title: "坏", template_id: "normal", start: wall(next(1), "10:00"), repeat: { freq: "daily", until_date: rep.addDays(next(1), -3) } });
 check("end date before start refused, nothing left behind", r.status === 400 && (await db.query("SELECT 1 FROM events WHERE title = '坏' AND deleted_at IS NULL")).rowCount === 0, r);
+// 已经有的一模一样的活动 → 算进重复，不会变两份；不要的日期不建立
+const mon = next(1);
+for (const k of [1, 2, 3]) await call(B, "POST", "events", { title: "SHOP CLOSED", template_id: "normal", all_day: true, start: wall(rep.addDays(mon, 7 * k), "00:00") });
+r = await call(B, "POST", "events", { title: "SHOP CLOSED", template_id: "normal", all_day: true, start: wall(mon, "00:00"), repeat: { freq: "weekly", exdates: [rep.addDays(mon, 28)] } });
+await flush();
+const sc = await rows(r.data.series_id);
+const loose = (await db.query("SELECT count(*)::int AS n FROM events WHERE title = 'SHOP CLOSED' AND deleted_at IS NULL AND series_id IS NULL")).rows[0].n;
+check("existing same events adopted, no duplicates, excluded date skipped", loose === 0 && sc.length >= 100 && new Set(sc.map((x: any) => x.d)).size === sc.length && !sc.some((x: any) => x.d === rep.addDays(mon, 28)) && sc.some((x: any) => x.d === rep.addDays(mon, 21)), { loose, n: sc.length });
+
 // 全部删掉
 r = await call(B, "DELETE", `events/${yrs[1].id}?scope=all`);
 check("delete all", (await rows(yr)).length === 0);
