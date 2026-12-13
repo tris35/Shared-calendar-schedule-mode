@@ -1086,3 +1086,49 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .dlg:has(.bd-art){position:relative}
 .dlg:has(.bd-art) .evd-head{position:absolute;inset:0 0 auto 0;z-index:3;background:none;border:0}
 .dlg:has(.bd-art) .dlg-body{padding-top:0}
+
+/* 重复活动：表单里的设定、「要改 / 删哪些」弹窗 */
+.ef-lbl{color:var(--muted);font-size:14px;min-width:46px}
+.ef-rp-n{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.ef-row .ef-rp-n .input{width:76px}
+.ef-rp-end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.ef-wd button{padding:6px 8px;font-size:13px}
+.cf-opts{display:grid;gap:8px;width:100%;text-align:left;margin-top:6px}
+.cf-opt{text-transform:none;display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-size:15px}
+.cf-opt:has(input:checked){border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}
+.cf-opt input{accent-color:#2563eb;width:18px;height:18px;margin:0}
+.ef-pick{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-radius:10px}
+.ef-pick:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ef-pick-v{display:flex;align-items:center;gap:6px;color:var(--text);font-size:14px;font-weight:600;text-align:right}
+.ef-pick-v .chev{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2.4;flex:none}
+.rp{text-align:left;align-items:stretch}
+.rp h2{text-align:center}
+.rp-list{display:grid;gap:2px;margin-top:4px;max-height:60vh;overflow:auto}
+.rp-opt{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 12px;border-radius:12px;font-size:15px}
+.rp-opt:hover,.rp-opt:focus-visible{background:var(--panel-2)}
+.rp-opt:focus-visible{outline:2px solid var(--cyan)}
+.rp-opt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.rp-opt .chev{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2.4;flex:none}
+.rp-dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none;box-sizing:border-box}
+.rp-opt[aria-checked="true"] .rp-dot{border:5px solid #2563eb}
+.rp-opt[aria-checked="true"]{color:#2563eb;font-weight:700}
+.cf-btns.one{grid-template-columns:1fr}
+.rp-ed{display:grid;gap:14px;margin-top:6px}
+.rp-ed .ef-rp-n select{width:auto;flex:1}
+.rp-ed .seg{justify-content:space-between}
+.rp-sum{margin:0;color:var(--muted);font-size:13px;text-align:center}
+.rp-ed{gap:10px;max-height:62vh;overflow:auto;padding:2px}
+.rp-box{display:grid;gap:4px;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.rp-box .ef-row{padding:4px 0}
+.rp-h{margin:8px 0 0;font-size:12px;font-weight:700;color:var(--muted)}
+.rp-sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;cursor:pointer;font-size:15px;position:relative}
+.rp-days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;border:1px solid var(--line);border-radius:14px;padding:8px}
+.rp-days button{all:unset;cursor:pointer;text-align:center;padding:8px 0;border-radius:9px;font-size:14px;font-weight:600}
+.rp-days button:hover{background:var(--panel-2)}
+.rp-days button[aria-pressed="true"]{background:#2563eb;color:#fff}
+.rp-days button:focus-visible{outline:2px solid var(--cyan)}
+.rp-nth{display:grid;grid-template-columns:1fr 1.4fr auto;gap:8px;align-items:center}
+.rp-rm{all:unset;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;color:var(--muted);font-size:18px}
+.rp-rm:hover,.rp-rm:focus-visible{background:var(--panel-2)}
+.rp-add{all:unset;cursor:pointer;padding:8px 2px;color:#2563eb;font-weight:600;font-size:14px}
+.rp-add:focus-visible{outline:2px solid var(--cyan);border-radius:8px}

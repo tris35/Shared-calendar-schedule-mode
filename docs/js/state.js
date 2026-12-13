@@ -26,6 +26,20 @@ function confirmBox({ title, text = "", ok, danger = true }) {
   });
 }
 window.confirmBox = confirmBox;
+// 重复活动：「只有这个 / 这个和以后的 / 全部」→ 选的那一个（取消 = null）
+function scopeBox({ title, options, ok, danger = false }) {
+  return new Promise((resolve) => {
+    let d = document.getElementById("confirm-dlg");
+    if (!d) { d = document.createElement("dialog"); d.id = "confirm-dlg"; d.className = "confirm-dlg"; document.body.append(d); }
+    d.innerHTML = `<form method="dialog" class="dlg cf"><h2>${esc(title)}</h2>
+      <div class="cf-opts" role="radiogroup" aria-label="${esc(title)}">${options.map((o, i) => `<label class="cf-opt"><input type="radio" name="sc" value="${o}"${i === 0 ? " checked" : ""}><span>${esc(t("sc_" + o))}</span></label>`).join("")}</div>
+      <div class="cf-btns"><button class="btn ghost" value="no">${t("cancel")}</button><button class="btn${danger ? " danger-solid" : ""}" value="yes">${esc(ok)}</button></div></form>`;
+    d.onclose = () => resolve(d.returnValue === "yes" ? d.querySelector("input[name=sc]:checked")?.value || null : null);
+    d.onclick = (e) => { if (e.target === d) d.close("no"); };
+    d.returnValue = ""; d.showModal();
+    d.querySelector("input[name=sc]:checked")?.focus();
+  });
+}
 // Dashboard 的导览看完 / 跳过 → 记在帐号上（换手机也不会再自动弹出）
 window.markTourSeen = (page) => api("/api/auth/me", { method: "PATCH", body: { tour_seen: page } }).then((u) => { state.me = { ...state.me, tours_seen: u.tours_seen || state.me.tours_seen }; }).catch(() => {}); // Dashboard（iframe）也用同一个
 async function decide(id, approve) {

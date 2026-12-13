@@ -75,6 +75,7 @@ function drawDetail() {
         ${tpl ? evRow(tpl.kind === "photo" ? ICON.photo : tpl.kind === "sales" ? ICON.sales : ICON.calendar, esc(tplName(tpl)) + (tickTxt ? ` · ${esc(tickTxt)}` : ""), t("template")) : e.birthday_user_id ? "" : evRow(ICON.calendar, t("untagged_title"), t("template"), true)}
         ${e.person_name ? evRow(ICON.people, `${esc(e.person_emoji || "")} ${esc(e.person_name)}`, t("person_ic")) : tpl && tpl.kind !== "normal" ? evRow(ICON.people, t("need_person"), t("person_ic"), true) : ""}
         ${(tpl?.fields || []).filter((x) => e.extra?.[x.id] != null && e.extra[x.id] !== "").map((x) => evRow(ICON.note, esc(x.type === "amount" ? Number(e.extra[x.id]).toLocaleString(undefined, { maximumFractionDigits: 2 }) : x.type === "date" ? fmtDay(e.extra[x.id], { year: "numeric", month: "short", day: "numeric" }) : e.extra[x.id]), esc(x.name))).join("")}
+        ${e.repeat ? evRow('<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>', esc(describeRepeat(e.repeat, e.repeat.first_date || ymdIn(e.start))), t("repeat")) : ""}
         ${e.notes ? evRow(ICON.note, `<span class="notes">${esc(e.notes)}</span>`, t("notes")) : ""}
         ${e.creator_name ? evRow(PEN_I, `${esc(e.creator_emoji || "")} ${esc(e.creator_name)}`, t("ev_created")) : ""}
       </div>
@@ -87,8 +88,11 @@ function drawDetail() {
   </div>`, (d) => {
     $("#d-edit", d)?.addEventListener("click", () => openForm(detail));
     $("#d-del", d)?.addEventListener("click", async () => {
-      if (!(await confirmBox({ title: t("cf_event"), text: t("cf_event_t", { n: e.title }), ok: t("delete") }))) return;
-      try { await api(`/api/events/${e.id}`, { method: "DELETE" }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
+      // 重复活动：问要删哪些；普通活动：确定吗？
+      let scope = "";
+      if (e.repeat) { scope = await scopeBox({ title: t("sc_del"), options: ["one", "following", "all"], ok: t("delete"), danger: true }); if (!scope) return; }
+      else if (!(await confirmBox({ title: t("cf_event"), text: t("cf_event_t", { n: e.title }), ok: t("delete") }))) return;
+      try { await api(`/api/events/${e.id}${scope ? `?scope=${scope}` : ""}`, { method: "DELETE" }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
     });
     d.querySelector(".feed").onclick = async (ev) => {
       const c = ev.target.closest("[data-del-comment]"), p = ev.target.closest("[data-del-photo]");
