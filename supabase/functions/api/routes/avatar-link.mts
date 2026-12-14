@@ -1,6 +1,6 @@
 // 头像照片公开链接：/api/av/:userId?v=版本&s=签名（只有带正确签名的链接能看到这一张头像）
-import * as db from "./lib/db.mts";
-import { verifyAvatarSignature } from "./lib/settings.mts";
+import * as db from "../lib/db.mts";
+import { verifyAvatarSignature } from "../lib/settings.mts";
 
 export async function handleAvatarLink(req: Request, idParam: string): Promise<Response> {
   const id = Number(idParam);

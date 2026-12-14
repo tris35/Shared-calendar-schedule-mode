@@ -73,14 +73,18 @@ _Taken from an empty demo account — no real customer data._
 |---|---|---|
 | Website / app | `docs/` | **GitHub Pages** |
 | Backend API | `supabase/functions/api/` (one Edge Function, Deno + TypeScript) | **Supabase** Edge Functions |
-| Database | `supabase/migrations/` | **Supabase** Postgres (+ Storage for photos) |
+| Database | `supabase/migrations/` (unused old tables live in the `archive` schema) | **Supabase** Postgres (+ Storage for photos) |
 | Timers | `pg_cron` | Google pull every 30 min, keep-warm every 1 min |
 
 ```
 docs/                       App (published by GitHub Pages)
-  config.js                 ← backend URL (Supabase functions URL)
-  index.html  v2.css  dashboard.html
+  index.html  dashboard.html  privacy.html
+  css/v2.css                all styles
   js/                       app code, one file per part (loaded in this order by index.html)
+    config.js                 ← backend URL (Supabase functions URL)
+    theme.js                  light / dark theme (loaded first)
+    search.js                 search tools (pinyin), used through search-bridge.js
+    dashboard/                dashboard pages (dashboard.html): dash-head.js, dashboard.js
     search-bridge.js          hands search.js tools to the others
     utils.js                  small helpers ($, esc, storage)
     i18n.js                   all Chinese / English text
@@ -108,6 +112,9 @@ docs/                       App (published by GitHub Pages)
 supabase/
   migrations/               tables, security, timers
   functions/api/            backend (handles every /api/... route)
+    index.ts                  entry: routes requests, timers
+    routes/                   api.mts (app API), photo-link, avatar-link, calendar-feed
+    lib/                      shared parts: database, Google sync, login, photos, backups…
 test/                       local test server and tests
 ```
 
@@ -125,7 +132,7 @@ Backend URL: `https://<project>.supabase.co/functions/v1/api/...`
    supabase functions deploy api --use-api --no-verify-jwt
    supabase secrets set APP_URL=https://<github-user>.github.io/<repo-name>
    ```
-3. In `docs/config.js`, set `apiBase` to `https://<project-id>.supabase.co/functions/v1`.
+3. In `docs/js/config.js`, set `apiBase` to `https://<project-id>.supabase.co/functions/v1`.
 4. GitHub → **Settings → Pages** → Deploy from a branch → `main` / `/docs` (the repo must be public on the free plan).
 5. Open the app and **sign up** the first account.
 
@@ -156,4 +163,4 @@ for f in supabase/migrations/*.sql; do case $f in *0100_supabase*|*0500_keep_war
 TEST_DB_URL=postgres://localhost/cal LOCAL_PHOTO_DIR=/tmp/photos API_BASE=http://localhost:8081 APP_URL=http://localhost:8080 \
   deno run -A --config supabase/functions/api/deno.json test/local-api.ts
 ```
-Then serve `docs/` with any static server (set `apiBase` in `config.js` to `http://localhost:8081`). `…0100_supabase.sql` and `…0500_keep_warm.sql` are Supabase-only.
+Then serve `docs/` with any static server (set `apiBase` in `js/config.js` to `http://localhost:8081`). `…0100_supabase.sql` and `…0500_keep_warm.sql` are Supabase-only.
