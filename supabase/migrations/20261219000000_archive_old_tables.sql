@@ -1,3 +1,4 @@
+-- 已执行 2026-12-14
 -- 整理：App 用不到的旧表格搬进「archive」资料夹（schema），不删除资料
 -- 11/28–11/29 修 Google 同步时留下的临时备份 + 旧「清单」功能（空表格）
 -- 要搬回来：ALTER TABLE archive.<表格> SET SCHEMA public;
