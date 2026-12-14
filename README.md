@@ -115,6 +115,7 @@ supabase/
     index.ts                  entry: routes requests, timers
     routes/                   api.mts (app API), photo-link, avatar-link, calendar-feed
     lib/                      shared parts: database, Google sync, login, photos, backups…
+selfhost/                   run the backend on your own server instead of Supabase (Docker) → selfhost/README.md
 test/                       local test server and tests
 ```
 

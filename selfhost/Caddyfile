@@ -1,0 +1,8 @@
+# HTTPS：Caddy 自动申请和更新免费证书（Let's Encrypt）
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy api:8000
+}

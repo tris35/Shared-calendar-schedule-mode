@@ -1,0 +1,70 @@
+# 自己的服务器：资料库 + 后端 + HTTPS + 每日备份
+# 资料都放在 selfhost/data/（资料库、照片、备份），箱子坏了重装也不会不见
+name: calendar
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: calendar
+      POSTGRES_USER: calendar
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请在 .env 设定 DB_PASSWORD}
+    volumes:
+      - ./data/db:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U calendar -d calendar"]
+      interval: 10s
+      retries: 10
+    # 资料库只给箱子里面用，外面连不到
+    networks: [internal]
+
+  api:
+    build:
+      context: ..
+      dockerfile: selfhost/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: .env
+    environment:
+      TEST_DB_URL: postgres://calendar:${DB_PASSWORD}@db:5432/calendar
+      LOCAL_PHOTO_DIR: /data/photos
+      API_BASE: https://${DOMAIN}
+      PORT: "8000"
+    volumes:
+      - ./data/photos:/data/photos
+    networks: [internal]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+    networks: [internal]
+
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      PGUSER: calendar
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: calendar
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./scripts/backup-loop.sh:/backup-loop.sh:ro
+      - ./data/backups:/backups
+    entrypoint: ["bash", "/backup-loop.sh"]
+    networks: [internal]
+
+networks:
+  internal:
