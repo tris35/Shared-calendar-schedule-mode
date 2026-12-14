@@ -148,7 +148,7 @@ export async function changePassword(user: any, body: any) {
   return { token: await makeToken(await db.getUser(user.id)) };
 }
 
-// 管理员是每个日历自己的（calendar_members.is_admin），见 api.mts
+// 管理员是每个日历自己的（calendar_members.is_admin），见 routes/api.mts
 export const publicUser = (u: any) => ({ id: u.id, email: u.email, name: u.name, lang: u.lang || "en",
   emoji: u.emoji || null, color: u.color || null, birth_month: u.birth_month ?? null, birth_day: u.birth_day ?? null,
   timezone: u.timezone || null, onboarded: !!u.onboarded, tours_seen: u.tours_seen || [] });

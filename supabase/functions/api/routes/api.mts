@@ -2,17 +2,17 @@
 // 除了注册、登录和 Google 授权回调，其他都要先登录（个人帐号）。
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
-import { apiBase, later } from "./lib/env.mts";
-import { putPhoto, getPhotoData, deletePhotoData } from "./lib/photos.mts";
-import * as db from "./lib/db.mts";
-import * as dash from "./lib/dashboard.mts";
-import * as rep from "./lib/repeat.mts";
-import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from "./lib/settings.mts";
-import { buildBackup } from "./lib/backup.mts";
-import { chat, claudeEnabled } from "./lib/claude.mts";
-import { syncEvent, syncQueue, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "./lib/gcal.mts";
-import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "./lib/auth.mts";
-import { tr, langFrom, normLang, LANG_CODES, desc } from "./lib/i18n.mts";
+import { apiBase, later } from "../lib/env.mts";
+import { putPhoto, getPhotoData, deletePhotoData } from "../lib/photos.mts";
+import * as db from "../lib/db.mts";
+import * as dash from "../lib/dashboard.mts";
+import * as rep from "../lib/repeat.mts";
+import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from "../lib/settings.mts";
+import { buildBackup } from "../lib/backup.mts";
+import { chat, claudeEnabled } from "../lib/claude.mts";
+import { syncEvent, syncQueue, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "../lib/gcal.mts";
+import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "../lib/auth.mts";
+import { tr, langFrom, normLang, LANG_CODES, desc } from "../lib/i18n.mts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;

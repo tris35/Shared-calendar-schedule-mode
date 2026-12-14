@@ -7,10 +7,10 @@
 //   /api/cron/google-pull     资料库排程：从 Google 日历读回变更
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
-import { handleApi } from "./api.mts";
-import { handleFeed } from "./calendar-feed.mts";
-import { handlePhotoLink } from "./photo-link.mts";
-import { handleAvatarLink } from "./avatar-link.mts";
+import { handleApi } from "./routes/api.mts";
+import { handleFeed } from "./routes/calendar-feed.mts";
+import { handlePhotoLink } from "./routes/photo-link.mts";
+import { handleAvatarLink } from "./routes/avatar-link.mts";
 import { getSettings } from "./lib/settings.mts";
 import { pullAll, mainUrl, syncEvent, syncQueue, deletePhotoData, auditGoogleCalendar } from "./lib/gcal.mts";
 import { extendAll } from "./lib/repeat.mts";
