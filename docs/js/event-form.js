@@ -175,8 +175,12 @@ function remindText(f) {
   if (!r.length) return t("rm_none");
   return r.map((x) => (x.n === 0 ? t(x.u === "day" || x.u === "week" ? "rm_same_day" : "rm_at_start") : t("rm_fmt", { n: x.n, u: t("rm_u_" + x.u) }))).join(lang === "zh" ? "、" : ", ");
 }
+// 提醒：一个开关；打开了才出现「几时提醒 ›」
+const remindOn = (f) => (f.reminders == null ? !!f.remind : f.reminders.length > 0);
 function remindHtml(f) {
-  return `<button type="button" class="ef-row ef-pick" id="f-rem" aria-haspopup="dialog"><span class="ef-lbl">${t("remind")}</span><span class="ef-pick-v">${esc(remindText(f))}${ICON.chev}</span></button>`;
+  const on = remindOn(f);
+  return `<label class="ef-switch"><span>${t("remind")}</span><input type="checkbox" id="f-remsw"${on ? " checked" : ""}><i aria-hidden="true"></i></label>
+    ${on ? `<button type="button" class="ef-row ef-pick" id="f-rem" aria-haspopup="dialog"><span class="ef-lbl">${t("rm_when")}</span><span class="ef-pick-v">${esc(remindText(f))}${ICON.chev}</span></button>` : ""}`;
 }
 function openRemindPicker(f) {
   let d = document.getElementById("rp-dlg");
@@ -376,7 +380,9 @@ function drawForm() {
     });
     $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
     $("#f-rep", d).onclick = () => { readForm(); openRepeatPicker(f); };
-    $("#f-rem", d).onclick = () => { readForm(); openRemindPicker(f); };
+    $("#f-rem", d)?.addEventListener("click", () => { readForm(); openRemindPicker(f); });
+    // 关 → 不提醒；开 → 「1 天前」（跟 TimeTree 的预设一样）
+    $("#f-remsw", d).onchange = (ev) => { readForm(); f.reminders = ev.target.checked ? [{ n: 1, u: "day" }] : []; drawForm(); $("#f-remsw")?.focus(); };
     $("#f-files", d).onchange = (ev) => {
       readForm();
       const files = [...ev.target.files];

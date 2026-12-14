@@ -111,7 +111,7 @@ const T = {
   rp_nw: ["{n}{w}", "{n} {w}"], rp_md: ["{d} 日", "on day {d}"], rp_till: ["，直到 {d}", " · until {d}"],
   rp_on: ["星期", "Day"], rp_until_bad: ["结束日期不能早于活动日期", "End date can't be before the event date"],
   // 提醒、地点、网址、文件（跟 TimeTree 一样）
-  remind: ["提醒", "Remind"], rm_none: ["不提醒", "No reminder"], rm_add: ["新增提醒", "Add notification"], rm_notif: ["提醒", "Notification"],
+  remind: ["提醒", "Remind"], rm_when: ["几时提醒", "When"], rm_none: ["不提醒", "No reminder"], rm_add: ["新增提醒", "Add notification"], rm_notif: ["提醒", "Notification"],
   rm_u_min: ["分钟前", "min before"], rm_u_hour: ["小时前", "hour before"], rm_u_day: ["天前", "day before"], rm_u_week: ["周前", "week before"],
   rm_fmt: ["{n} {u}", "{n} {u}"], rm_at_start: ["准时", "At start"], rm_same_day: ["当天", "On the day"], rm_legacy: ["前一天 12:00", "Day before at 12:00"],
   end_date: ["结束日期", "End date"], location: ["地点", "Location"], loc_ph: ["新增地点", "Add a location"], url: ["网址", "URL"], url_ph: ["新增网址", "Add URL"],
