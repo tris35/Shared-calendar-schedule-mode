@@ -1,5 +1,8 @@
 # The Legend Wedding · Shared Calendar
 
+**开始工作前先读 `AGENT.md`**：每改一次代码就 git commit 一次，以及项目结构、怎么跑、怎么测试。
+Read `AGENT.md` first: commit after every code change; project map, run and test steps.
+
 ## 画面文字规则（每次改画面都要遵守）
 
 1. **标题不配副标题复述它。** 标题下面不要再加一句把标题换个说法讲一遍的小字。
