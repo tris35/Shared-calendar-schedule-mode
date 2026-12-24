@@ -1,9 +1,10 @@
+import fs from "node:fs/promises";
 // 搬家：把 Supabase Storage 的照片下载到 /data/photos（跟后端「照片存在文件夹」的命名一样）
-// 用法（在 api 箱子里）：SRC_URL=https://xxx.supabase.co SRC_KEY=<secret key> deno run -A selfhost/scripts/migrate-photos.ts
-const url = (Deno.env.get("SRC_URL") || "").replace(/\/$/, "");
-const key = Deno.env.get("SRC_KEY") || "";
-const dir = Deno.env.get("LOCAL_PHOTO_DIR") || "/data/photos";
-if (!url || !key) { console.error("缺少 SRC_URL 或 SRC_KEY"); Deno.exit(1); }
+// 用法（在 api 箱子里）：SRC_URL=https://xxx.supabase.co SRC_KEY=<secret key> node dist/scripts/migrate-photos.js
+const url = (process.env["SRC_URL"] || "").replace(/\/$/, "");
+const key = process.env["SRC_KEY"] || "";
+const dir = process.env["LOCAL_PHOTO_DIR"] || "/data/photos";
+if (!url || !key) { console.error("缺少 SRC_URL 或 SRC_KEY"); process.exit(1); }
 const headers: Record<string, string> = { apikey: key, ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}) };
 const safe = (k: string) => k.replace(/[^\w.-]/g, "_");
 
@@ -30,16 +31,16 @@ let done = 0, skipped = 0, failed = 0;
 for (const [bucket, sub] of [["photos", ""], ["photo-backup", "/backup"]] as const) {
   const keys = await list(bucket);
   console.log(`[照片] ${bucket}：${keys.length} 个文件`);
-  await Deno.mkdir(dir + sub, { recursive: true });
+  await fs.mkdir(dir + sub, { recursive: true });
   for (const k of keys) {
     const dest = `${dir}${sub}/${safe(k)}`;
-    try { await Deno.stat(dest); skipped++; continue; } catch { /* 还没下载 */ }
+    try { await fs.stat(dest); skipped++; continue; } catch { /* 还没下载 */ }
     const res = await fetch(`${url}/storage/v1/object/${bucket}/${k.split("/").map(encodeURIComponent).join("/")}`, { headers });
     if (!res.ok) { failed++; console.error(`  失败 ${k}：${res.status}`); continue; }
-    await Deno.writeFile(dest + ".part", new Uint8Array(await res.arrayBuffer()));
-    await Deno.rename(dest + ".part", dest);
+    await fs.writeFile(dest + ".part", new Uint8Array(await res.arrayBuffer()));
+    await fs.rename(dest + ".part", dest);
     done++;
   }
 }
 console.log(`[照片] 下载 ${done}，已经有 ${skipped}，失败 ${failed}`);
-if (failed) Deno.exit(1);
+if (failed) process.exit(1);

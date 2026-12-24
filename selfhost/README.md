@@ -7,7 +7,7 @@
 selfhost/
   install.sh            一键安装（在服务器上执行）
   docker-compose.yml    四个箱子：资料库、后端、HTTPS、每日备份
-  Dockerfile  server.ts 后端（跟 Supabase 上的同一份程式）+ 定时工作
+  Dockerfile  后端（NestJS，程式在 server/；定时工作在 server/src/scheduler.ts）
   Caddyfile             HTTPS 自动证书
   init/                 资料库第一次启动的设定
   scripts/

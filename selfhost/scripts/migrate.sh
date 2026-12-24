@@ -36,7 +36,7 @@ scripts/apply-migrations.sh --mark-all
 echo "== 3/4 下载照片 =="
 docker compose build -q api
 docker compose run --rm -T --no-deps -e SRC_URL="$SRC_URL" -e SRC_KEY="$SRC_KEY" api \
-  deno run --allow-net --allow-env --allow-read --allow-write=/data --config supabase/functions/api/deno.json selfhost/scripts/migrate-photos.ts
+  node dist/scripts/migrate-photos.js
 
 echo "== 4/4 启动 =="
 docker compose up -d

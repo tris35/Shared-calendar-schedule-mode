@@ -28,7 +28,7 @@ echo "== 3/6 下载程式 =="
 if [ -d "$DIR/.git" ]; then git -C "$DIR" pull --ff-only -q; else git clone -q "$REPO" "$DIR"; fi
 cd "$DIR/selfhost"
 mkdir -p data/db data/photos data/backups data/caddy
-sudo chown 1993:1993 data/photos   # 后端程式（deno 使用者）要能写入照片
+sudo chown 1993:1993 data/photos   # 后端程式（app 使用者）要能写入照片
 
 echo "== 4/6 设定 =="
 if [ ! -f .env ]; then
