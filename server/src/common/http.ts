@@ -25,10 +25,13 @@ export function headRequest(req: ExReq): Request {
 
 /** 读上传的表单（照片、文件）：multipart 不经过 JSON 解析，直接交给网页标准的 formData() */
 export async function readForm(req: ExReq): Promise<FormData> {
+  const bad = () => new Error("Body can not be decoded as form data");
+  const ct = String(req.headers["content-type"] || "");
+  if (!ct.startsWith("multipart/form-data") && !ct.startsWith("application/x-www-form-urlencoded")) throw bad();
   const h = new Headers();
   for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(", ") : String(v));
   const web = new Request(fullUrl(req), { method: req.method, headers: h, body: Readable.toWeb(req) as any, duplex: "half" } as any);
-  return await web.formData();
+  try { return await web.formData(); } catch { throw bad(); }
 }
 
 /** 把网页标准的 Response（照片、CSV、转址）送回给 Express */
@@ -41,7 +44,7 @@ export async function sendWeb(res: ExRes, r: Response) {
 /** 读 JSON 内容：不看 Content-Type（sendBeacon 送来的是 text/plain），读不懂就当作 {} */
 export function jsonBody(req: ExReq, _res: ExRes, next: NextFunction) {
   const ct = String(req.headers["content-type"] || "");
-  if (req.method === "GET" || req.method === "HEAD" || ct.startsWith("multipart/")) { (req as any).body = {}; return next(); }
+  if (req.method === "GET" || req.method === "HEAD" || ct.startsWith("multipart/") || ct.startsWith("application/x-www-form-urlencoded")) { (req as any).body = {}; return next(); }
   const chunks: Buffer[] = [];
   let size = 0;
   req.on("data", (c: Buffer) => { size += c.length; if (size <= 60 * 1024 * 1024) chunks.push(c); });
@@ -63,5 +66,18 @@ export const CORS: Record<string, string> = {
 export function cors(req: ExReq, res: ExRes, next: NextFunction) {
   for (const [k, v] of Object.entries(CORS)) res.setHeader(k, v);
   if (req.method === "OPTIONS") { res.status(204).end(); return; }
+  next();
+}
+
+/** 纯文字回应（照片链接无效、排程密钥不对等） */
+export const sendText = (res: ExRes, status: number, text: string) => res.status(status).setHeader("Content-Type", "text/plain;charset=UTF-8").end(text);
+
+/** JSON 回应：Content-Type 一律是 application/json */
+export function plainJson(_req: ExReq, res: ExRes, next: NextFunction) {
+  res.json = (body?: any) => {
+    if (!res.getHeader("Content-Type")) res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(body));
+    return res;
+  };
   next();
 }

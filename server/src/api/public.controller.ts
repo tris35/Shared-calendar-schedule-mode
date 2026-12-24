@@ -10,7 +10,7 @@ import { signup, login, forgotPassword, resetPassword, currentUser } from "../li
 import { tr, normLang } from "../lib/i18n.mts";
 import { later, settle } from "../lib/env.mts";
 import { baseInfo } from "../common/context.ts";
-import { headRequest, Post, sendWeb } from "../common/http.ts";
+import { headRequest, Post, sendText, sendWeb } from "../common/http.ts";
 import { audit, googlePull, weeklyBackup } from "../jobs.ts";
 
 @Controller()
@@ -23,11 +23,11 @@ export class PublicController {
   async photo(@Param("id") idParam: string, @Req() req: ExReq, @Res() res: ExRes) {
     const id = Number(idParam);
     const sig = String(req.query.s || "");
-    if (!id || !(await verifyPhotoSignature(id, sig))) return res.status(403).send("链接无效");
+    if (!id || !(await verifyPhotoSignature(id, sig))) return sendText(res, 403, "链接无效");
     const p = await db.getPhoto(id);
-    if (!p) return res.status(404).send("照片已删除");
+    if (!p) return sendText(res, 404, "照片已删除");
     const data = await getPhotoData(p.blob_key);
-    if (!data) return res.status(404).send("照片已删除");
+    if (!data) return sendText(res, 404, "照片已删除");
     res.set({ "Content-Type": p.mime, "Cache-Control": "private, max-age=3600" }).end(Buffer.from(data));
   }
 
@@ -36,16 +36,16 @@ export class PublicController {
   async avatar(@Param("id") idParam: string, @Req() req: ExReq, @Res() res: ExRes) {
     const id = Number(idParam);
     const sig = String(req.query.s || "");
-    if (!id || !(await verifyAvatarSignature(id, sig))) return res.status(403).send("链接无效");
+    if (!id || !(await verifyAvatarSignature(id, sig))) return sendText(res, 403, "链接无效");
     const a: any = await db.getAvatar(id);
-    if (!a) return res.status(404).send("没有头像");
+    if (!a) return sendText(res, 404, "没有头像");
     res.set({ "Content-Type": a.mime, "Cache-Control": "public, max-age=31536000, immutable" }).end(Buffer.from(a.data));
   }
 
   // 旧的订阅链接：已停用（每个帐号有自己的日历，旧链接会看到别人的日历）
   @Get("api/cal/:file")
   feed(@Res() res: ExRes) {
-    res.status(410).type("text/plain").send("This subscription link is no longer available. Use Google Calendar sync instead.");
+    sendText(res, 410, "This subscription link is no longer available. Use Google Calendar sync instead.");
   }
 
   // 排程（资料库或服务器自己的定时器呼叫），要带正确的 x-cron-key
@@ -53,12 +53,12 @@ export class PublicController {
   async cron(@Param("job") job: string, @Req() req: ExReq, @Res() res: ExRes) {
     const got = String(req.headers["x-cron-key"] || "");
     const { cronKey } = await getSettings();
-    if (!(got.length === cronKey.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(cronKey)))) return res.status(403).send("forbidden");
+    if (!(got.length === cronKey.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(cronKey)))) return sendText(res, 403, "forbidden");
     if (job === "google-pull") return res.json(await googlePull());
     if (job === "backup") return res.json(await weeklyBackup());
     if (job.startsWith("audit-")) return res.json(await audit(Number(job.slice(6))));
     if (job === "warm") return res.json({ ok: true });
-    res.status(404).send("not found");
+    sendText(res, 404, "not found");
   }
 
   // ---------- 注册、登录、忘记密码 ----------

@@ -8,13 +8,14 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.ts";
 import { ErrorsFilter } from "./common/errors.filter.ts";
-import { cors, jsonBody } from "./common/http.ts";
+import { cors, jsonBody, plainJson } from "./common/http.ts";
 
 async function main() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, logger: ["error", "warn", "log"] });
   app.set("trust proxy", true); // 在 Caddy 后面：网址用 https 和真正的网域
   app.use(cors);
   app.use(jsonBody);
+  app.use(plainJson);
   app.useGlobalFilters(new ErrorsFilter());
   app.enableShutdownHooks();
   const port = Number(process.env.PORT || 8000);
