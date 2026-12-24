@@ -1,5 +1,5 @@
-// 用原本的测试档测试 NestJS 后端：
-//   把 test/*.test.ts 复制到 server/.test/，把 handle() 换成打到 NestJS 后端（server/dist），然后用 Deno 执行。
+// 测试 NestJS 后端：
+//   把 test/*.test.ts 复制到 server/.test/，让 handle() 打到 NestJS 后端（server/dist），然后用 Deno 执行。
 // 需要：Deno、PostgreSQL（TEST_DB_URL）、先执行 npm run build。
 // 用法（在 server/ 里）：TEST_DB_URL=postgres://... npm test        只跑某几个：npm test -- repeat v2
 import fs from "node:fs";

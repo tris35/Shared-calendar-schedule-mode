@@ -8,7 +8,7 @@ import { apiBase } from "./env.mts";
 export type Settings = {
   timezone: string;
   secret: string;              // 用来签名（照片链接、订阅链接、Google 登录）
-  cronKey: string;             // 资料库排程（pg_cron）呼叫 /api/cron/* 时用的密钥
+  cronKey: string;             // 呼叫 /api/cron/* 时要带的密钥（x-cron-key）
   cronUrl?: string;            // 排程要呼叫的网址（这个函数自己的网址，自动记下）
   lastBackup?: string;         // 上次存每周备份的时间
 };

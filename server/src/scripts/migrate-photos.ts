@@ -1,5 +1,5 @@
+// 汇入照片：把 Supabase Storage 的照片下载到 /data/photos（跟后端「照片存在文件夹」的命名一样）
 import fs from "node:fs/promises";
-// 搬家：把 Supabase Storage 的照片下载到 /data/photos（跟后端「照片存在文件夹」的命名一样）
 // 用法（在 api 箱子里）：SRC_URL=https://xxx.supabase.co SRC_KEY=<secret key> node dist/scripts/migrate-photos.js
 const url = (process.env["SRC_URL"] || "").replace(/\/$/, "");
 const key = process.env["SRC_KEY"] || "";

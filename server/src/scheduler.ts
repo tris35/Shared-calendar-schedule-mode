@@ -1,4 +1,4 @@
-// 定时工作（以前是 Supabase 的 pg_cron 呼叫 /api/cron/*；自己的服务器由这里定时执行）
+// 定时工作：由后端自己定时执行（也可以用 POST /api/cron/:job 手动执行，要带 x-cron-key）
 //   google-pull：每 30 分钟；backup：每星期日 19:00 UTC = 马来西亚星期一早上 3 点
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
 import { googlePull, weeklyBackup } from "./jobs.ts";

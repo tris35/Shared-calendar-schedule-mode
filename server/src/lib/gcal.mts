@@ -286,7 +286,7 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
   }
 }
 
-// 双向同步（和原本的 Shared Calendar 一样）：App 的新增、修改、删除会写进 Google 日历
+// 双向同步：App 的新增、修改、删除会写进 Google 日历
 export const WRITE_TO_GOOGLE = true;
 
 /** 把一个行程写入/更新到每个已连接的人的 Google 日历（onlyUserId：只同步某个人） */
@@ -648,7 +648,7 @@ async function pullCalendar(ctx: any, cal: any) {
     }
     // 这一轮读完：这段时间里 Google 已经没有的（被删掉、移到别的时间、换到别的日历）→ 从 App 拿掉
     for (const { event_id } of await db.unseenGoogleEvents(userId, calId, new Date(passStart), timeMin, timeMax)) {
-      // 在 Google 删除了 → App 也删除，并删掉其他人 Google 日历里的那一笔（和原本一样）
+      // 在 Google 删除了 → App 也删除，并删掉其他人 Google 日历里的那一笔
       const others = (await db.listEventGoogle(event_id)).filter((m: any) => m.user_id !== userId);
       if (await db.deleteEvent(event_id)) {
         await deleteGoogleEvents(others as any);

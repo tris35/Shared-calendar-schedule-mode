@@ -10,13 +10,13 @@ export class HttpError extends Error {
 }
 export const notFound = (): never => { throw new HttpError(404, "找不到"); };
 
-/** NestJS 的 POST 默认回 201；原本的 App 一律回 200 */
+/** POST 一律回 200（NestJS 默认是 201） */
 export const Post = (path?: string | string[]) => applyDecorators(NestPost(path), HttpCode(200));
 
 /** 这个请求的完整网址（在 Caddy 后面也正确：Express 已设定 trust proxy） */
 export const fullUrl = (req: ExReq) => new URL(req.originalUrl, `${req.protocol}://${req.get("host") || "localhost"}`);
 
-/** 给原本的函数用的网页标准 Request（只有标头，没有内容） */
+/** 网页标准 Request（只有标头，没有内容），给 lib 里的函数用 */
 export function headRequest(req: ExReq): Request {
   const h = new Headers();
   for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(", ") : String(v));
@@ -38,7 +38,7 @@ export async function sendWeb(res: ExRes, r: Response) {
   res.end(r.body ? Buffer.from(await r.arrayBuffer()) : undefined);
 }
 
-/** 读 JSON 内容：跟原本一样不看 Content-Type（sendBeacon 送来的是 text/plain），读不懂就当作 {} */
+/** 读 JSON 内容：不看 Content-Type（sendBeacon 送来的是 text/plain），读不懂就当作 {} */
 export function jsonBody(req: ExReq, _res: ExRes, next: NextFunction) {
   const ct = String(req.headers["content-type"] || "");
   if (req.method === "GET" || req.method === "HEAD" || ct.startsWith("multipart/")) { (req as any).body = {}; return next(); }

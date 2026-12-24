@@ -1,4 +1,4 @@
-// 所有错误都变成 { error: "…" }，依使用者的语言翻译（跟原本的 Supabase 后端一样）
+// 所有错误都变成 { error: "…" }，依使用者的语言翻译
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from "@nestjs/common";
 import type { Request as ExReq, Response as ExRes } from "express";
 import { AuthError } from "../lib/auth.mts";
