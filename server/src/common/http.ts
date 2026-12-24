@@ -11,7 +11,7 @@ export class HttpError extends Error {
 export const notFound = (): never => { throw new HttpError(404, "找不到"); };
 
 /** NestJS 的 POST 默认回 201；原本的 App 一律回 200 */
-export const Post = (path?: string) => applyDecorators(NestPost(path), HttpCode(200));
+export const Post = (path?: string | string[]) => applyDecorators(NestPost(path), HttpCode(200));
 
 /** 这个请求的完整网址（在 Caddy 后面也正确：Express 已设定 trust proxy） */
 export const fullUrl = (req: ExReq) => new URL(req.originalUrl, `${req.protocol}://${req.get("host") || "localhost"}`);
