@@ -1,7 +1,7 @@
 // 照片和附加文件：存在 Cloudflare R2（binding PHOTOS）；备份复制到另一个 R2（binding PHOTO_BACKUP）
 const bucket = (name: string) => {
   const b = (globalThis as any).__CF?.[name];
-  if (!b) throw new Error(`没有设定照片空间（R2 binding ${name}）`);
+  if (!b) throw new Error("照片空间还没设定");
   return b;
 };
 

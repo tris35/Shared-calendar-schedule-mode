@@ -1,0 +1,13 @@
+// 共享日历：Cloudflare 免费版测试（不绑卡）
+// 免费版没有照片空间（R2 要绑卡才能开），所以上传照片会显示「照片空间还没设定」
+{
+  "name": "shared-calendar",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "../docs", "binding": "ASSETS", "run_worker_first": ["/api/*", "/js/config.js"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "shared-calendar", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["*/30 * * * *", "0 19 * * 0"] },
+  "alias": { "nodemailer": "./stubs/nodemailer.mjs" },
+  "observability": { "enabled": true }
+}
