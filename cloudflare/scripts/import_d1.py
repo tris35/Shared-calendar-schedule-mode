@@ -39,7 +39,8 @@ def main(folder):
         rows = json.load(open(os.path.join(folder, f"{t}.json")))
         if not rows: print(f"{t}: 0"); continue
         cols = list(rows[0].keys())
-        head = f'INSERT INTO "{t}" (' + ", ".join(f'"{c}"' for c in cols) + ") VALUES "
+        # kv：网站可能已经自己建了设定 → 用原本的盖过去
+        head = f'INSERT {"OR REPLACE " if t == "kv" else ""}INTO "{t}" (' + ", ".join(f'"{c}"' for c in cols) + ") VALUES "
         batch, size, done = [], 0, 0
         for r in rows:
             v = "(" + ", ".join(lit(r.get(c)) for c in cols) + ")"

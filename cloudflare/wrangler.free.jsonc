@@ -5,7 +5,7 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "vars": { "SITE_ORIGIN": "https://tris35.github.io/Shared-calendar-schedule-mode" },
+  "vars": { "SITE_ORIGIN": "https://tris35.github.io/Shared-calendar-schedule-mode", "GOOGLE_SYNC": "off" },
   "d1_databases": [{ "binding": "DB", "database_name": "shared-calendar", "database_id": "b53664e3-2cbf-4a2e-99c8-a9af6569ff56", "migrations_dir": "migrations" }],
   "r2_buckets": [
     { "binding": "PHOTOS", "bucket_name": "shared-calendar-photos" },

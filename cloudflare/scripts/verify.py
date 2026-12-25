@@ -32,7 +32,7 @@ for t in ORDER:
         part = run(f'SELECT * FROM "{t}" ORDER BY 1 LIMIT 500 OFFSET {off}')[0]["results"]
         d1 += part; off += 500
         if len(part) < 500: break
-    key = lambda r: tuple(str(r[c]) for c in list(src[0].keys())[:3] if t in ("calendar_members","dash_rates","event_google","google_twins","sync_audit")) or (str(r[pk]),)
+    key = lambda r: tuple(str(r[c]) for c in list(src[0].keys())[:3] if t in ("calendar_members","dash_rates","event_google","google_twins","sync_audit","google_calendars")) or (str(r[pk]),)
     dmap = {key(r): r for r in d1}
     cells = 0; bad = 0
     for r in src:
@@ -43,7 +43,7 @@ for t in ORDER:
             a, b = norm_src(v), norm_d1(other.get(c), v)
             if a != b and not (isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) < 1e-9):
                 bad += 1
-                if len(problems) < 30: problems.append(f"{t} {k} {c}: 原本={str(a)[:60]} 新={str(b)[:60]}")
+                if len(problems) < 30: problems.append(f"{t} {k} {c}: " + ("（内容含密钥，不显示）" if t == "kv" else f"原本={str(a)[:60]} 新={str(b)[:60]}"))
     extra = len(d1) - len(src)
     total_rows += len(src); total_cells += cells
     print(f"{t:18} {len(src):5} 行 {cells:6} 格  {'✅ 全部一样' if not bad and not extra else f'❌ {bad} 处不同，多 {extra} 行'}")
