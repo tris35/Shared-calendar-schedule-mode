@@ -18,6 +18,16 @@ function setup(env: any, origin: string) {
   vars.APP_URL ||= origin;
 }
 
+// 没有上传网页文件时：从 SITE_ORIGIN（例如 GitHub Pages）拿网页
+async function siteFile(url: URL, req: Request, env: any) {
+  const base = String(env.SITE_ORIGIN || "").replace(/\/$/, "");
+  if (!base) return new Response("not found", { status: 404 });
+  const res = await fetch(base + (url.pathname === "/" ? "/index.html" : url.pathname) + url.search, { method: req.method === "HEAD" ? "HEAD" : "GET", cf: { cacheTtl: 300 } } as any);
+  const out = new Response(res.body, res);
+  out.headers.delete("set-cookie");
+  return out;
+}
+
 export default {
   async fetch(req: Request, env: any, ctx: ExecutionContext) {
     const url = new URL(req.url);
@@ -25,7 +35,8 @@ export default {
     if (url.pathname === "/js/config.js")
       return new Response("window.APP_CONFIG = { apiBase: location.origin };\n", { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" } });
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return requestCtx.run(ctx, () => handle(req));
-    return env.ASSETS.fetch(req);
+    if (env.ASSETS) return env.ASSETS.fetch(req);
+    return siteFile(url, req, env);
   },
 
   // 定时工作：每 30 分钟（Google 同步、生日、重复活动、回收站、照片备份）；每星期一早上 3 点（马来西亚时间）资料备份
