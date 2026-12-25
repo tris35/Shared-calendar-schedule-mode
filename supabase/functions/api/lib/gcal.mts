@@ -548,7 +548,8 @@ async function pullOnce(userId: number, siteUrl: string, deadline: number) {
     return { ok: true, created: ctx.created, updated: ctx.updated, deleted: ctx.deleted, done };
   } catch (err: any) {
     console.error(`[Google 日历] 从 ${l.gmail} 读取失败：`, err?.message || err);
-    await reportSyncError(l, String(err?.message || err));
+    // Google 说「太多请求」：下一次排程（30 分钟后）会自动再读，不用通知
+    if (!/rate ?limit|quota/i.test(String(err?.message || err))) await reportSyncError(l, String(err?.message || err));
     return { ok: false, error: String(err?.message || err) };
   }
 }
