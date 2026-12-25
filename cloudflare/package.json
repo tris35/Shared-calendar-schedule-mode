@@ -1,0 +1,19 @@
+{
+  "name": "shared-calendar-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && wrangler dev",
+    "db:local": "wrangler d1 migrations apply shared-calendar --local",
+    "deploy": "node build.mjs && wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.12.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0",
+    "@cloudflare/workers-types": "5.20261223.1"
+  }
+}
