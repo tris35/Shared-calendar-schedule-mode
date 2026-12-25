@@ -3,19 +3,17 @@
 //   /js/config.js  告诉网页：后端就在同一个网址
 //   其他           网页文件（docs/）
 import { AsyncLocalStorage } from "node:async_hooks";
+import { vars } from "./globals.ts";
 import { handle } from "../.build/api/index.ts";
 import { getSettings } from "../.build/api/lib/settings.mts";
 
 const requestCtx = new AsyncLocalStorage<{ waitUntil(p: Promise<unknown>): void }>();
-let vars: Record<string, string> = {};
-// 后端读设定（环境变数）
-(globalThis as any).__ENV_GET = (key: string) => vars[key] || undefined;
 // 回应之后还要做的工作（例如同步 Google）：交给 Cloudflare 继续执行
 (globalThis as any).EdgeRuntime = { waitUntil: (p: Promise<unknown>) => requestCtx.getStore()?.waitUntil(p) };
 
 function setup(env: any, origin: string) {
   (globalThis as any).__CF = env;
-  vars = Object.fromEntries(Object.entries(env).filter(([, v]) => typeof v === "string")) as Record<string, string>;
+  for (const [k, v] of Object.entries(env)) if (typeof v === "string") vars[k] = v;
   vars.API_BASE ||= origin;
   vars.APP_URL ||= origin;
 }
