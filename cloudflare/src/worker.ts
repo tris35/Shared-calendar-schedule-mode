@@ -43,7 +43,7 @@ export default {
   async scheduled(event: ScheduledController, env: any, ctx: ExecutionContext) {
     const origin = (env.APP_URL || "https://localhost").replace(/\/$/, "");
     setup(env, origin);
-    const job = event.cron === "0 19 * * 0" ? "backup" : "google-pull";
+    const job = event.cron === "0 19 * * SUN" ? "backup" : "google-pull";
     await requestCtx.run(ctx, async () => {
       const { cronKey } = await getSettings();
       const res = await handle(new Request(`${origin}/api/cron/${job}`, { method: "POST", headers: { "x-cron-key": cronKey } }));
