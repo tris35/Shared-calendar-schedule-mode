@@ -65,11 +65,12 @@ const RIPPLE = "button,.btn,.nav-btn,.icon-btn,.lab,.tpl-btn,.cal-cell,.ev-row,.
 document.addEventListener("pointerdown", (e) => {
   const el = e.target.closest?.(RIPPLE);
   if (!el || el.disabled || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const r = el.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2;
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; // 笔电缩小时：画面上的位置 ÷ 缩放 = 样式里的位置
+  const r = el.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2 / z;
   if (getComputedStyle(el).position === "static") el.style.position = "relative";
   const wrap = document.createElement("span"), dot = document.createElement("span");
   wrap.className = "rip-wrap"; dot.className = "ripple";
-  Object.assign(dot.style, { width: size + "px", height: size + "px", left: e.clientX - r.left - size / 2 + "px", top: e.clientY - r.top - size / 2 + "px" });
+  Object.assign(dot.style, { width: size + "px", height: size + "px", left: (e.clientX - r.left) / z - size / 2 + "px", top: (e.clientY - r.top) / z - size / 2 + "px" });
   wrap.append(dot); el.append(wrap);
   setTimeout(() => wrap.remove(), 800);
 }, { passive: true });

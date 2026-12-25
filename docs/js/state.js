@@ -68,7 +68,7 @@ document.addEventListener("click", (e) => {
   if (b) {
     const x = b.nextElementSibling; x.hidden = !x.hidden; b.setAttribute("aria-expanded", String(!x.hidden));
     // 不超出画面（或视窗）右边
-    if (!x.hidden) { x.style.left = ""; const box = (b.closest("dialog") || document.documentElement).getBoundingClientRect(), r = x.getBoundingClientRect(), over = r.right - Math.min(box.right, innerWidth) + 12; if (over > 0) x.style.left = `${-10 - over}px`; }
+    if (!x.hidden) { x.style.left = ""; const box = (b.closest("dialog") || document.documentElement).getBoundingClientRect(), r = x.getBoundingClientRect(), over = r.right - Math.min(box.right, innerWidth) + 12; if (over > 0) x.style.left = `${-10 - over / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1)}px`; }
   }
 });
 const avatar = (emoji, color, cls = "", img = "") => img
