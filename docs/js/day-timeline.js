@@ -64,7 +64,7 @@ function sameList(all, scroll = 0) {
   });
 }
 function openDay(ymd, dir = 0) {
-  HOUR_PX = PHONE() ? 64 : 56;
+  HOUR_PX = PHONE() ? 64 : 72;
   const list = (byDay().get(ymd) || []);
   const allDay = list.filter((e) => e.all_day), timed = list.filter((e) => !e.all_day);
   const d0 = new Date(ymd + "T12:00:00Z");
