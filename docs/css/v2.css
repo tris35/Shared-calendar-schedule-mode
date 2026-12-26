@@ -60,7 +60,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .avatar.sm{width:26px;height:26px;font-size:14px}
 .main{min-width:0;display:flex;flex-direction:column}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;justify-content:space-between;padding:18px 28px;padding-right:max(28px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(5,11,31,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:5}
-.top h1{margin:0;font-size:clamp(22px,calc(2.6*var(--vw)),32px);font-weight:700;letter-spacing:.02em;background:var(--title);-webkit-background-clip:text;background-clip:text;color:transparent;text-transform:uppercase}
+.top h1{margin:0;font-size:clamp(28px,calc(3.4*var(--vw)),44px);font-weight:700;letter-spacing:.02em;background:var(--title);-webkit-background-clip:text;background-clip:text;color:transparent;text-transform:uppercase}
 .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .page{padding:28px;padding-right:max(28px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px;max-width:none;width:100%}
 .page.wide{max-width:none}
