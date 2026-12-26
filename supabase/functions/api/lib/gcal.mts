@@ -192,8 +192,9 @@ export async function eventDescription(e: any, siteUrl: string, tz: string, html
         if (f.comment_count) for (const c of await db.listComments({ photo_id: f.id })) lines.push(`    ↳ ${c.author || L("anon")} (${fmtShort(c.created_at, tz, lang)}): ${c.body}`);
       }
     }
+    // 有照片或留言才放「在共享日历中打开」的连结
+    lines.push("", link(`${siteUrl}/#event-${e.id}`, L("open")));
   }
-  lines.push("", link(`${siteUrl}/#event-${e.id}`, L("open")));
   return lines.join("\n");
 }
 
