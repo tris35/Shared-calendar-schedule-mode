@@ -3,12 +3,12 @@
 'use strict';
 
 // ================= 网站主体 =================
-// 菜单：Calendar · Report ▸ · Label & Team ▸ · Settings ▸（▸ = 二级选项，在原地展开 / 收起）
+// 菜单：Calendar · Report ▸ · Recent Activity · Settings ▸（Member、Label、Access 在 Settings 里）（▸ = 二级选项，在原地展开 / 收起）
 function navTree() {
   const tree = [{ id: "calendar", icon: "calendar" }];
   if (calAdmin()) tree.push({ grp: "report", icon: "sales", kids: ["photo", "sales"] });
-  tree.push({ grp: "team", icon: "people", kids: ["member", "label", "access"] });
-  tree.push({ grp: "settings", icon: "gear", kids: ["general", "profile", "activity"] });
+  tree.push({ id: "activity", icon: "activity" });
+  tree.push({ grp: "settings", icon: "gear", kids: ["general", "profile", "member", "label", "access"] });
   return tree;
 }
 // Settings 里这几项不是页面，是打开设置窗口的某一块
@@ -115,7 +115,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=298"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=299"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
