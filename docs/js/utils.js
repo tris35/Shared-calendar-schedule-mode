@@ -5,6 +5,9 @@
 // ---------------- 小工具 ----------------
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// 地点 → Google 地图网址：贴的是网址（例如 Google 地图分享连结）就直接用；文字就用 Google 地图搜寻；空的 → 打开 Google 地图
+const isLinkLoc = (loc) => /^https?:\/\/\S+$/i.test(String(loc || "").trim());
+const mapHref = (loc) => { const v = String(loc || "").trim(); return isLinkLoc(v) ? v : v ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}` : "https://www.google.com/maps"; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(n).padStart(2, "0");
 const store = {
