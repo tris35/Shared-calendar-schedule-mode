@@ -31,7 +31,9 @@ function showDlg(sel, html, wire) {
   d.innerHTML = html;
   d.classList.remove("search-dlg");
   // 活动表单：留言没发送 → 不让关；填了 / 改了东西 → 先问「要放弃吗？」
+  // 只有关的是活动表单本身才检查（别的视窗，例如一天的视窗，直接关）
   const tryClose = async () => {
+    if (!$("#ev-form", d)) return d.close();
     if (typeof unsentPost === "function" && unsentPost()) return;
     if (typeof confirmDiscard === "function" && !(await confirmDiscard())) return;
     d.close();
