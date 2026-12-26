@@ -205,7 +205,7 @@ function wireViewCapsule() {
     if (v === state.calView) return;
     chime("ok");
     // 等融回去的动画跑一下再换画面
-    setTimeout(() => { state.calView = v; renderCalendar(); $(`.vcap [data-cv="${v}"]`)?.focus(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 380);
+    setTimeout(() => { state.calView = v; if (v === "day" && typeof dayModeNow !== "undefined") dayModeNow = "time"; renderCalendar(); $(`.vcap [data-cv="${v}"]`)?.focus(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 380);
   };
   cap.onkeydown = (e) => { if (e.key === "Escape" && cap.classList.contains("open")) { e.stopPropagation(); place(false); $(`[data-cv="${state.calView}"]`, cap).focus(); } };
   place(false);

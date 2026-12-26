@@ -105,7 +105,10 @@ function dayBody(ymd) {
   return { html, laid, timed, nowTop, isToday, wk, my };
 }
 // 一天：时间表 / 清单（左边时间，中间标题和备注，右边负责人）—— 记住上次选的
-const dayMode = () => store.get("day_mode") || "time";
+// 预设一定是时间轴；切去列表只在这次打开有效（关掉再开 → 回到时间轴）
+let dayModeNow = "time";
+store.set("day_mode", null);
+const dayMode = () => dayModeNow;
 function dayModeBtn() {
   const m = dayMode(), b = (k) => `<button type="button" data-daymode="${k}" aria-pressed="${m === k}">${t(k === "list" ? "day_list" : "day_time")}</button>`;
   return `<div class="day-seg" role="group" aria-label="${t("view")}">${b("time")}${b("list")}</div>`;
@@ -126,7 +129,7 @@ function dayListHtml(allDay, timed) {
 }
 function dayClick(e, ymd, laid) {
   const md = e.target.closest("[data-daymode]");
-  if (md) { if (md.dataset.daymode === dayMode()) return; store.set("day_mode", md.dataset.daymode); chime("ok"); return state.calView === "day" && $("#day-page") && !e.target.closest("#dlg-day") ? drawDayPage() : openDay(ymd); }
+  if (md) { if (md.dataset.daymode === dayMode()) return; dayModeNow = md.dataset.daymode; chime("ok"); return state.calView === "day" && $("#day-page") && !e.target.closest("#dlg-day") ? drawDayPage() : openDay(ymd); }
   const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
   const mo = e.target.closest("[data-more]");
   if (mo) return sameList(laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e)); // 「+N」：列出这段时间的全部活动
@@ -141,6 +144,7 @@ function dayScrollTo(sc, ymd, b) {
   sc.scrollTop = Math.max(0, Math.min(first, b.isToday ? b.nowTop : first) - HOUR_PX * 0.6);
 }
 function openDay(ymd, dir = 0) {
+  if (!document.getElementById("dlg-day")?.open) dayModeNow = "time";
   const b = dayBody(ymd), { wk, my, isToday } = b;
   const d = showDlg("#dlg-day", `<div class="dlg day-dlg">
     <div class="day-head"><div class="day-date"><span>${esc(wk)}</span><b class="${isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(my)}</div>
