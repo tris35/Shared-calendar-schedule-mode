@@ -1312,3 +1312,9 @@ button.cal-month.mp-btn:hover{background:var(--panel-2,rgba(56,189,248,.08))}
 .dl-who{display:grid;place-items:center}
 .dl-empty .empty{padding:40px 16px}
 @media (max-width:860px){.dl-row{grid-template-columns:70px 1fr 34px;gap:10px;padding:11px 12px}.dl-t b{font-size:14px}}
+/* 一天：时间轴 | 列表 */
+.day-seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;background:var(--panel-solid);flex:none}
+.day-seg button{all:unset;cursor:pointer;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.day-seg button[aria-pressed="true"]{background:#2563eb;color:#fff}
+.day-seg button:focus-visible{outline:2px solid var(--cyan)}
+@media (max-width:860px){.day-seg button{padding:5px 9px;font-size:12.5px}}
