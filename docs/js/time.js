@@ -8,7 +8,11 @@ const tz = () => state.config?.timezone || state.me?.timezone || Intl.DateTimeFo
 const ymdIn = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: tz() });
 const hmIn = (d) => new Date(d).toLocaleTimeString("en-GB", { timeZone: tz(), hour: "2-digit", minute: "2-digit", hour12: false });
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { timeZone: tz(), hour: "numeric", minute: "2-digit", hour12: true });
-const fmtDay = (ymd, opts = { month: "short", day: "numeric", weekday: "short" }) => new Date(ymd + "T12:00:00Z").toLocaleDateString(loc(), { ...opts, timeZone: "UTC" });
+// 英文：星期后面加逗号，像 Google 日历「Sat, 5 Dec」
+const fmtDay = (ymd, opts = { month: "short", day: "numeric", weekday: "short" }) => {
+  const t = new Date(ymd + "T12:00:00Z").toLocaleDateString(loc(), { ...opts, timeZone: "UTC" });
+  return lang === "zh" || !opts.weekday ? t : t.replace(/^([A-Za-z]{2,4})\.? (?=\d)/, "$1, ");
+};
 function tzOffset(ms) { // 这个时区比 UTC 快几毫秒
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz(), hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
