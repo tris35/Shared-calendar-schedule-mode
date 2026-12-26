@@ -50,7 +50,7 @@ const T = {
   template: ["模板", "Template"], label: ["标签", "Label"], ev_created: ["建立的人", "Created by"], notes: ["备注", "Notes"], save: ["保存", "Save"], cancel: ["取消", "Cancel"],
   delete: ["删除", "Delete"], edit: ["编辑", "Edit"], close: ["关闭", "Close"],
   brand: ["品牌", "Brand"], visit: ["上门了解", "Visit"], vc: ["VC了解", "VC"], saved: ["已保存", "Saved"], deleted: ["已删除", "Deleted"],
-  no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Post"], photos: ["照片", "Photos"],
+  no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Send"], photos: ["照片", "Photos"],
   new_label: ["新增标签", "New label"], colour: ["颜色", "Colour"], 
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], 
   admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],

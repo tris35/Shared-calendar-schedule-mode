@@ -86,7 +86,7 @@ function drawDetail() {
       <div class="feed">${posts}</div>
       ${canEdit() ? `<div class="composer"><textarea class="input" id="p-text" placeholder="${t("post_ph")}" style="min-height:64px"></textarea>
         <div class="thumbs" id="p-thumbs"></div>
-        <div class="row" style="justify-content:space-between"><span class="row" style="gap:8px"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="p-files" accept="image/*" multiple hidden></label><label class="btn ghost sm" style="cursor:pointer">📎 ${t("file_add")}<input type="file" id="d-files" multiple hidden></label></span><button class="btn sm" id="p-send">${t("post")}</button></div></div>` : ""}
+        <div class="row" style="justify-content:space-between"><span class="row" style="gap:8px"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="p-files" accept="image/*" multiple hidden></label></span><button class="btn sm" id="p-send">${t("post")}</button></div></div>` : ""}
     </div>
     ${canEdit() ? `<div class="dlg-foot"><button class="btn danger" id="d-del">${t("delete")}</button><span class="spacer"></span><button class="btn ghost" id="d-edit">${t("edit")}</button></div>` : ""}
   </div>`, (d) => {
