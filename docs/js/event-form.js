@@ -488,7 +488,8 @@ function drawForm() {
     fm.addEventListener("click", (e) => {
       if (e.target.closest("#f-padd")) { readForm(); queuePost(f); return drawForm(); }
       if (e.target.closest("#f-pclear")) { readForm(); f.ptext = ""; f.pfiles = []; return drawForm(); }
-      const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
+      const rm = e.target.closest("[data-rmpost]");
+      if (rm) { readForm(); confirmBox({ title: t("cf_rm_post"), ok: t("delete") }).then((y) => { if (y) { f.posts.splice(Number(rm.dataset.rmpost), 1); drawForm(); } }); return; }
       const rf = e.target.closest("[data-rmfile]"); if (rf) { readForm(); f.newFiles.splice(Number(rf.dataset.rmfile), 1); return drawForm(); }
       const x = e.target.closest("[data-tpl],[data-tick],[data-xb],[data-lab],#add-lab"); if (!x) return;
       readForm();
@@ -547,6 +548,19 @@ function readForm() {
   if ($("#f-ptext")) f.ptext = $("#f-ptext").value;
   if ($("#f-person")) f.person_id = $("#f-person").value;
   $$("#ev-form [data-x]").forEach((i) => { f.extra = { ...(f.extra || {}), [i.dataset.x]: i.value.trim() }; });
+}
+// 填了 / 改了东西才按取消：先问清楚；选「放弃」→ 草稿也清掉
+function formDirty() {
+  if (!form || !document.getElementById("ev-form") || form.saving) return false;
+  readForm();
+  return draftSnap(form) !== form.base || (form.posts || []).length > 0;
+}
+async function confirmDiscard() {
+  if (!formDirty()) return true;
+  const edit = !!form.id;
+  const ok = await confirmBox({ title: t(edit ? "cf_discard_edit" : "cf_discard_new"), text: t(edit ? "cf_discard_edit_t" : "cf_discard_new_t"), ok: t("cf_discard_ok"), no: t("keep_editing") });
+  if (ok) { store.set(draftKey(form), null); form.discarded = true; }
+  return ok;
 }
 // 留言 / 照片写了但还没按「发送」：不让保存或关掉，提醒先按发送（或清除）
 function unsentPost() {
