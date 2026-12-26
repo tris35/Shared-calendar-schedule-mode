@@ -17,3 +17,13 @@
 4. Button labels name the action. No "Tap the button to…" sentences.
 5. Empty states: one sentence plus one action button.
 6. Any needed explanation goes into an ⓘ tooltip, hidden by default.
+
+## Google 日历同步规则（改同步程式都要遵守）
+
+1. **已经连到 Google 的活动，只改那一个活动。** 在 App 里修改或补资料，就直接更新 Google 上同一个活动；不另外建立新的活动或副本。原本的 Google 活动找不到时，也不自己再建立一个。
+2. **Google 活动里只放照片连结和留言。** 不放「在共享日历中打开」之类连到 App 的连结（说明文字和 source 都不放）。
+
+## Google Calendar sync rules (apply to every sync change)
+
+1. An event already linked to a Google event is only ever updated in place. Never create a second event or copy for it, and never re-create an original that went missing.
+2. Google events get only photo links and comments. No "open in app" link (neither in the description nor as source).
