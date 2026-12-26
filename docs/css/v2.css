@@ -1208,6 +1208,7 @@ dialog.dt-dlg{max-width:min(420px,calc(calc(100*var(--vw)) - 24px))}
   dialog#dlg > form.ef > .dlg-body > .ef-note{grid-column:2;grid-row:2}
   dialog#dlg > form.ef > .dlg-body > .ef-posts{grid-column:2;grid-row:3}
   dialog#dlg > form.ef > .dlg-body > .ef-label,dialog#dlg > form.ef > .dlg-body > .ef-posts{align-self:start}
+  dialog#dlg > form.ef > .dlg-body > .ef-note .ef-notes{flex:1;min-height:110px}
 }
 /* 手机上窄窄的活动：只放标题（时间点进去看），标题才放得下 */
 .tl-ev.tl-narrow{padding:4px 4px}
