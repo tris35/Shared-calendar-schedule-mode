@@ -12,13 +12,13 @@ const isAdmin = () => !!state.config?.admin;
 const isTop = () => state.config?.calendarRole === "owner";
 const reqIdOf = (n) => (n.kind === "admin_request" && /^admin_request:(\d+)$/.test(n.ref || "") ? Number(n.ref.split(":")[1]) : null);
 // 「确定要…吗？」弹窗：删除、移除、登出、拒绝等动作之前都会先问
-function confirmBox({ title, text = "", ok, danger = true }) {
+function confirmBox({ title, text = "", ok, no = "", danger = true }) {
   return new Promise((resolve) => {
     let d = document.getElementById("confirm-dlg");
     if (!d) { d = document.createElement("dialog"); d.id = "confirm-dlg"; d.className = "confirm-dlg"; document.body.append(d); }
     d.innerHTML = `<form method="dialog" class="dlg cf"><div class="cf-ico${danger ? " bad" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6.5v7.5"/><circle cx="12" cy="18" r="1.4" fill="#fff" stroke="none"/></svg></div>
       <h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}
-      <div class="cf-btns"><button class="btn ghost" value="no">${t("cancel")}</button><button class="btn${danger ? " danger-solid" : ""}" value="yes">${esc(ok)}</button></div></form>`;
+      <div class="cf-btns"><button class="btn ghost" value="no">${esc(no || t("cancel"))}</button><button class="btn${danger ? " danger-solid" : ""}" value="yes">${esc(ok)}</button></div></form>`;
     d.onclose = () => resolve(d.returnValue === "yes");
     d.onclick = (e) => { if (e.target === d) d.close("no"); };
     d.returnValue = ""; d.showModal(); chime("bad");

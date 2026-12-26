@@ -51,7 +51,7 @@ function renderOnboarding() {
     if (x.dataset.cm) ob.calMode = x.dataset.cm;
     if (x.dataset.ob === "back") ob.step--;
     // 第一步不想继续 → 回登录页（帐号已经建好，下次登录会从这里继续）
-    if (x.dataset.ob === "login") return void cancelSignup();
+    if (x.dataset.ob === "login") return void confirmBox({ title: t("cf_cancel_signup"), text: t("cf_cancel_signup_t"), ok: t("cf_cancel_signup_ok"), no: t("keep_signup") }).then((y) => y && cancelSignup());
     if (x.dataset.ob === "skip") { ob.bm = ob.bd = ""; ob.step++; }
     if (x.dataset.ob === "next") return obNext();
     renderOnboarding();

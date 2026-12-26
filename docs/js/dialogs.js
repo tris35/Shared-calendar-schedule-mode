@@ -20,7 +20,7 @@ function focusFirst(el) {
 }
 // 关掉弹窗：活动表单先存草稿；从详情页关掉 → 回到原来的清单
 document.getElementById("dlg")?.addEventListener("close", () => {
-  if (form && document.getElementById("ev-form")) saveDraftNow();
+  if (form && document.getElementById("ev-form") && !form.discarded) saveDraftNow();
   const back = dlgBack; dlgBack = null;
   if (back) setTimeout(back, 0);
 });
@@ -30,9 +30,14 @@ function showDlg(sel, html, wire) {
   const d = $(sel);
   d.innerHTML = html;
   d.classList.remove("search-dlg");
-  const blocked = () => typeof unsentPost === "function" && unsentPost();
-  d.onclick = (e) => { if ((e.target === d || e.target.closest("[data-close]")) && !blocked()) d.close(); };
-  d.oncancel = (e) => { if (blocked()) e.preventDefault(); };
+  // 活动表单：留言没发送 → 不让关；填了 / 改了东西 → 先问「要放弃吗？」
+  const tryClose = async () => {
+    if (typeof unsentPost === "function" && unsentPost()) return;
+    if (typeof confirmDiscard === "function" && !(await confirmDiscard())) return;
+    d.close();
+  };
+  d.onclick = (e) => { if (e.target === d || e.target.closest("[data-close]")) tryClose(); };
+  d.oncancel = (e) => { if ($("#ev-form", d)) { e.preventDefault(); tryClose(); } };
   wire?.(d);
   // 只有第一次打开时有动画（之后重画内容不会闪）
   if (!d.open) { d.firstElementChild?.classList.add("anim"); d.showModal(); }

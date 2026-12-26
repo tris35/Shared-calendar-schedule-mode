@@ -207,16 +207,16 @@ async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang
     : { start: { dateTime: e.start, timeZone: tz, date: null }, end: { dateTime: e.end || new Date(new Date(e.start).getTime() + 3600_000).toISOString(), timeZone: tz, date: null } };
   const reminders: any = { useDefault: false, overrides: [] };
   if (Array.isArray(e.reminders)) {
-    // 自订提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周）；全天活动的「前 N 天」= 那天 12:00
+    // 自订提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周）；全天活动的「前 N 天」= 那天早上 9:00（跟 TimeTree 一样）
     const U: Record<string, number> = { min: 1, hour: 60, day: 1440, week: 10080 };
     for (const r of e.reminders) {
       let minutes = r.n * (U[r.u] || 0);
-      if (e.all_day && (r.u === "day" || r.u === "week")) minutes -= 12 * 60;
+      if (e.all_day && (r.u === "day" || r.u === "week")) minutes -= 9 * 60;
       if (e.all_day && minutes < 0) minutes = 0;
       if (minutes >= 0 && minutes <= 40320 && !reminders.overrides.some((o: any) => o.minutes === minutes)) reminders.overrides.push({ method: "popup", minutes });
     }
-  } else if (e.remind) { // 旧的设定：前一天 12:00
-    const minutes = e.all_day ? 12 * 60 : Math.round((new Date(e.start).getTime() - reminderAt(e.start, tz).getTime()) / 60000);
+  } else if (e.remind) { // 旧的设定：前一天（全天活动 = 前一天早上 9:00）
+    const minutes = e.all_day ? 15 * 60 : Math.round((new Date(e.start).getTime() - reminderAt(e.start, tz).getTime()) / 60000);
     if (minutes > 0 && minutes <= 40320) reminders.overrides.push({ method: "popup", minutes });
   }
   return {

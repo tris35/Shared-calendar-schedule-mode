@@ -100,7 +100,7 @@ const T = {
   // 重复活动（跟 TimeTree 一样）
   repeat: ["重复", "Repeat"], rp_none: ["不重复", "Not Repeating"], rp_daily: ["每天", "Daily"], rp_weekly: ["每周", "Weekly"], rp_monthly: ["每月", "Monthly"], rp_yearly: ["每年", "Yearly"],
   rp_p_week: ["每周的{w}", "{w} each week"], rp_p_weekdays: ["平日（星期一至五）", "Weekdays (Mon-Fri)"], rp_p_nth: ["每月{n}{w}", "{n} {w} each month"], rp_p_date: ["每月 {d} 日", "Every month on the {d}"],
-  rp_custom: ["自定义", "Custom"], day_list: ["列表", "List"], day_time: ["时间轴", "Timeline"], rp_cycle: ["重复周期", "Repeat"], rp_each: ["每", "Every"], rp_end_never: ["永不", "Never"], rp_end_date: ["日期", "On date"], rp_end_count_a: ["重复", "After"], rp_end_count_b: ["次后", "times"], rp_freq: ["频率", "Frequency"], rp_every: ["间隔", "Every"],
+  rp_custom: ["自定义", "Custom"], day_list: ["列表", "List"], cf_discard_new: ["要放弃这个活动吗？", "Discard this event?"], cf_discard_new_t: ["你填写的内容不会保存。", "What you entered won't be saved."], cf_discard_edit: ["要放弃修改吗？", "Discard your changes?"], cf_discard_edit_t: ["你刚才的修改不会保存。", "Your changes won't be saved."], cf_discard_ok: ["放弃", "Discard"], keep_editing: ["继续编辑", "Keep editing"], cf_rm_post: ["删除这则还没保存的留言？", "Delete this unsaved comment?"], cf_cancel_signup: ["要取消注册吗？", "Cancel sign-up?"], cf_cancel_signup_t: ["这个还没完成的帐号会被删除，要重新注册。", "This unfinished account will be deleted. You'll need to sign up again."], cf_cancel_signup_ok: ["取消注册", "Cancel sign-up"], keep_signup: ["继续注册", "Continue sign-up"], day_time: ["时间轴", "Timeline"], rp_cycle: ["重复周期", "Repeat"], rp_each: ["每", "Every"], rp_end_never: ["永不", "Never"], rp_end_date: ["日期", "On date"], rp_end_count_a: ["重复", "After"], rp_end_count_b: ["次后", "times"], rp_freq: ["频率", "Frequency"], rp_every: ["间隔", "Every"],
   rp_u_daily: ["天", "day"], rp_u_weekly: ["周", "week"], rp_u_monthly: ["个月", "month"], rp_u_yearly: ["年", "year"],
   rp_spec: ["指定日子", "Specific day:"], rp_pattern: ["重复方式", "Repeat pattern"], rp_pat_date: ["指定日期", "Set a specific date"], rp_pat_nth: ["星期和周", "Week and Day"], rp_add: ["新增", "Add"],
   rp_end_h: ["结束重复", "End repeat:"], rp_end_set: ["设定重复结束日期", "Set repeat ending date"],
@@ -113,7 +113,7 @@ const T = {
   // 提醒、地点、网址、文件（跟 TimeTree 一样）
   remind: ["提醒", "Remind"], rm_none: ["不提醒", "No reminder"], rm_add: ["新增提醒", "Add notification"], rm_notif: ["提醒", "Notification"],
   rm_u_min: ["分钟前", "min before"], rm_u_hour: ["小时前", "hour before"], rm_u_day: ["天前", "day before"], rm_u_week: ["周前", "week before"], rm_unit_min: ["分钟", "min"], rm_unit_hour: ["小时", "hour"], rm_unit_day: ["天", "day"], rm_unit_week: ["周", "week"],
-  rm_fmt: ["{n} {u}", "{n} {u}"], rm_at_start: ["准时", "At start"], rm_same_day: ["当天", "On the day"], rm_legacy: ["前一天 12:00", "Day before at 12:00"], rm_custom: ["自定义", "Custom"],
+  rm_fmt: ["{n} {u}", "{n} {u}"], rm_at_start: ["准时", "At start"], rm_same_day: ["当天", "On the day"], rm_legacy: ["前一天", "Day before"], rm_custom: ["自定义", "Custom"],
   dt_pick_start: ["选择开始时间", "Choose Start"], dt_pick_end: ["选择结束时间", "Choose End"], dt_ok: ["确定", "Done"], dt_hour: ["时", "Hour"], dt_min: ["分", "Minute"], dt_prev: ["上个月", "Previous month"], dt_next: ["下个月", "Next month"],
   end_date: ["结束日期", "End date"], location: ["地点", "Location"], loc_ph: ["新增地点", "Add a location"], open_map: ["打开 Google 地图", "Open Google Maps"], url: ["网址", "URL"], url_ph: ["新增网址", "Add URL"],
   files: ["文件", "Files"], file_add: ["附加文件", "Add files"], file_big: ["文件太大（上限 10MB）", "File too large (max 10 MB)"], cf_file: ["删除这个文件？", "Delete this file?"], file_dl: ["下载 {n}", "Download {n}"],

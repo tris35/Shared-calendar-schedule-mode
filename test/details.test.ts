@@ -62,11 +62,11 @@ let body = bodies.at(-1);
 check("Google gets reminders 30 min + 1 week", JSON.stringify(body?.reminders?.overrides?.map((o: any) => o.minutes).sort((a: number, b: number) => a - b)) === "[30,10080]", body?.reminders);
 check("Google gets location", body?.location === "Penang Hill", body?.location);
 check("Google description has the URL", String(body?.description).includes("https://instagram.com/x"), body?.description);
-// 全天活动：前 1 天 = 前一天 12:00（Google：720 分钟）
+// 全天活动：前 1 天 = 前一天早上 9:00（跟 TimeTree 一样；Google：900 分钟）
 r = await call(B, "POST", "events", { title: "Off day", template_id: "normal", all_day: true, start: wall("2027-03-12", "00:00"), reminders: [{ n: 1, u: "day" }, { n: 0, u: "day" }] });
 await g.syncEvent(r.data.id, "http://site");
 body = bodies.at(-1);
-check("all-day: 1 day before → 12:00 day before (720), same day → 0", JSON.stringify(body?.reminders?.overrides?.map((o: any) => o.minutes).sort((a: number, b: number) => a - b)) === "[0,720]", body?.reminders);
+check("all-day: 1 day before → 9:00 day before (900), same day → 0", JSON.stringify(body?.reminders?.overrides?.map((o: any) => o.minutes).sort((a: number, b: number) => a - b)) === "[0,900]", body?.reminders);
 // 旧的活动（没有设过提醒）→ 跟以前一样：前一天 12:00
 const old = (await db.query("INSERT INTO events (title, start, \"end\", all_day, calendar_id, remind) VALUES ('旧', $1, $2, FALSE, 1, TRUE) RETURNING id", [wall("2027-03-15", "15:00"), wall("2027-03-15", "16:00")])).rows[0].id;
 await g.syncEvent(old, "http://site");
