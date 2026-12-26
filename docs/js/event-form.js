@@ -399,10 +399,6 @@ function drawForm() {
       <section class="ef-sec ef-note"><span class="ef-ico" aria-hidden="true">${ICON.note}</span><div class="ef-main">
         <span class="ef-cap">${t("notes")}</span>
         <textarea class="input ef-notes" id="f-notes" maxlength="5000" placeholder="${t("notes")}" aria-label="${t("notes")}">${esc(f.notes)}</textarea>
-        <div class="ef-loc"><input class="input" id="f-loc" maxlength="300" value="${esc(f.location || "")}" placeholder="${t("loc_ph")}" aria-label="${t("location")}" autocomplete="off"><button type="button" class="btn ghost sm" id="f-map">📍 ${t("open_map")}</button></div>
-        <input class="input" id="f-url" maxlength="1000" value="${esc(f.url || "")}" placeholder="${t("url_ph")}" aria-label="${t("url")}" inputmode="url" autocomplete="off">
-        <div class="ef-files">${(f.files || []).map((x) => `<span class="file-chip">📎 ${esc(x.name)}</span>`).join("")}${(f.newFiles || []).map((x, i) => `<span class="file-chip new">📎 ${esc(x.name)}<button type="button" class="ef-q-x" data-rmfile="${i}" aria-label="${t("delete")}">✕</button></span>`).join("")}</div>
-        <label class="btn ghost sm ef-file-btn">📎 ${t("file_add")}<input type="file" id="f-files" multiple hidden></label>
       </div></section>
       ${canEdit() ? `<section class="ef-sec ef-posts"><span class="ef-ico" aria-hidden="true">${ICON.img}</span><div class="ef-main">
         <span class="ef-cap">${t("photos_comments")}</span>
@@ -445,9 +441,8 @@ function drawForm() {
     });
     $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
     $("#f-rep", d).onclick = () => { readForm(); openRepeatPicker(f); };
-    $("#f-map", d).onclick = () => window.open(mapHref($("#f-loc", d).value), "_blank", "noopener");
     $("#f-rem", d).onclick = () => { readForm(); openRemindPicker(f); };
-    $("#f-files", d).onchange = (ev) => {
+    if ($("#f-files", d)) $("#f-files", d).onchange = (ev) => {
       readForm();
       const files = [...ev.target.files];
       if (files.some((x) => x.size > 10 * 1024 * 1024)) { $("#f-err").textContent = t("file_big"); chime("bad"); }
@@ -485,7 +480,9 @@ function readForm() {
   f.date2 = $("#f-date2")?.value || f.date2 || f.date;
   if ($("#f-st")) { f.st = $("#f-st").value || f.st; f.et = $("#f-et").value; }
   f.notes = $("#f-notes").value;
-  f.location = $("#f-loc").value; f.url = $("#f-url").value;
+  // 地点、网址、档案已不在表单里：保留活动原本的值
+  if ($("#f-loc")) f.location = $("#f-loc").value;
+  if ($("#f-url")) f.url = $("#f-url").value;
   if ($("#f-ptext")) f.ptext = $("#f-ptext").value;
   if ($("#f-person")) f.person_id = $("#f-person").value;
   $$("#ev-form [data-x]").forEach((i) => { f.extra = { ...(f.extra || {}), [i.dataset.x]: i.value.trim() }; });
