@@ -239,7 +239,7 @@ function openRemindCustom(f) {
     d.innerHTML = `<div class="dlg cf rp"><h2>${t("remind")}</h2><div class="rp-ed">
       <div class="rp-box">${rows.map((r, i) => `<div class="rm-row"><span class="ef-lbl">${t("rm_notif")}</span>
         <input class="input" type="number" min="0" max="99" inputmode="numeric" data-rn="${i}" value="${r.n}" aria-label="${t("rm_notif")} ${i + 1}">
-        <select class="input" data-ru="${i}" aria-label="${t("rm_notif")} ${i + 1}">${[...new Set([...units, r.u])].map((u) => `<option value="${u}"${u === r.u ? " selected" : ""}>${t("rm_u_" + u)}</option>`).join("")}</select>
+        <select class="input" data-ru="${i}" aria-label="${t("rm_notif")} ${i + 1}">${[...new Set([...units, r.u])].map((u) => `<option value="${u}"${u === r.u ? " selected" : ""}>${t("rm_unit_" + u)}</option>`).join("")}</select>
         <button type="button" class="rp-rm" data-rx="${i}" aria-label="${t("delete")}">×</button></div>`).join("")}
         ${rows.length < 5 ? `<button type="button" class="rp-add" id="rm-add">＋ ${t("rm_add")}</button>` : ""}</div>
     </div><div class="cf-btns"><button type="button" class="btn ghost" id="rm-x">${t("cancel")}</button><button type="button" class="btn" id="rm-ok">${t("save")}</button></div></div>`;
