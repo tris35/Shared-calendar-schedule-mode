@@ -54,6 +54,9 @@ const e3 = await add("拍摄 B", 4); cals.get(OTHER)!.set("o2", ev("o2", "拍摄
 cals.get(OTHER)!.set("o3", ev("o3", "主日历的", day(2))); await db.query("INSERT INTO google_twins (user_id, calendar_id, google_event_id, event_id) VALUES (1,$1,'o3',$2)", [OTHER, e1]);
 const e4 = await add("还没同步", 5);
 const e5 = await add("会不见的日历", 6); cals.get(GONE)!.set("x1", ev("x1", "会不见的日历", day(6))); await map(e5, "x1", GONE);
+const e7 = await add("连在别的日历、上次失败", 7); cals.get(GONE)!.set("x2", ev("x2", "连在别的日历、上次失败", day(7)));
+await db.query("INSERT INTO event_google (event_id, user_id, google_event_id, calendar_id, error) VALUES ($1,1,'x2',$2,'Quota exceeded')", [e7, GONE]);
+const goneBefore = JSON.stringify([...cals.get(GONE)!.entries()]);
 await db.query("INSERT INTO comments (event_id, body) VALUES ($1, '留言')", [e2]).catch(() => db.query("INSERT INTO comments (event_id, text) VALUES ($1, '留言')", [e2]));
 const otherBefore = JSON.stringify([...cals.get(OTHER)!.entries()]);
 
@@ -80,7 +83,10 @@ rateLimit = 6; // 前 6 次写入都说「太多请求」
 const r2: any = await g.syncAll(1, "http://site", { gapMs: 0, waitMs: 200, deadline: Date.now() + 60_000 });
 check("sync-all: finished (rate limit waited and retried)", r2.done === true && r2.failed === 0, r2);
 check("sync-all: range is today to 2029-12-31", r2.to === "2029-12-31", r2);
-check("every App event (except the one still in another synced calendar) has one in the main calendar", JSON.stringify(await inMainForAll()) === JSON.stringify([e5]), await inMainForAll());
+check("every App event (except the 2 still linked to another synced calendar) has one in the main calendar", JSON.stringify(await inMainForAll()) === JSON.stringify([e5, e7]), await inMainForAll());
+check("sync-all: never writes to another calendar that is still ticked", !writes.some((w) => w.includes(GONE)) && JSON.stringify([...cals.get(GONE)!.entries()]) === goneBefore, writes.filter((w) => w.includes(GONE)));
+const r2e: any = await g.syncEvent(e5, "http://site", 1);
+check("App edit of an event linked to another calendar: that calendar not written", r2e.ok !== false && !writes.some((w) => w.includes(GONE)), r2e);
 check("sync-all: still nothing written to the unticked calendar", !writes.some((w) => w.includes(OTHER)), writes);
 check("App event count still unchanged", await appCount() === before, await appCount());
 const r2b: any = await g.syncAll(1, "http://site", { gapMs: 0 });
@@ -88,7 +94,7 @@ check("sync-all again: nothing left to do", r2b.total === 0 && r2b.done, r2b);
 
 // 3. 日历在 Google 不见了：App 活动保留，写进主日历
 cals.delete(GONE); writes.length = 0;
-await db.query("DELETE FROM event_google WHERE event_id = $1", [e5]); await map(e5, "x1", GONE); // 回到原本连在那个日历
+
 const r3: any = await g.pullFromGoogle(1, "http://site", { minSeconds: 0, deadline: Date.now() + 20_000 });
 check("calendar gone: pull ok", r3.ok !== false, r3);
 check("calendar gone: App event kept", Number((await db.query("SELECT COUNT(*) FROM events WHERE id=$1 AND deleted_at IS NULL", [e5])).rows[0].count) === 1);

@@ -353,10 +353,11 @@ export async function forgetGoogleCalendar(userId: number, calendarId: string) {
   return [...new Set(rows.map((r: any) => Number(r.event_id)))];
 }
 /** 这段时间里还没写进这个人 Google（没有对应，或上次失败）的活动 */
-export async function eventsNeedingGoogle(userId: number, calendarId: number, from: string, to: string) {
+export async function eventsNeedingGoogle(userId: number, calendarId: number, from: string, to: string, mainCalendar: string) {
   return (await sql`SELECT e.id FROM events e WHERE e.calendar_id = ${calendarId} AND e.deleted_at IS NULL
     AND e.start >= ${from} AND e.start < ${to}
     AND NOT EXISTS (SELECT 1 FROM event_google g WHERE g.event_id = e.id AND g.user_id = ${userId} AND g.error IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM event_google g WHERE g.event_id = e.id AND g.user_id = ${userId} AND g.calendar_id IS NOT NULL AND g.calendar_id <> ${mainCalendar})
     ORDER BY e.start, e.id`).map((r: any) => Number(r.id));
 }
 // ---------- 还没从 Google 删成功的（自动再试；读取时略过） ----------
