@@ -92,10 +92,33 @@ async function renderPeople(sec = "member") {
 }
 function drawLabels() {
   const box = $("#lab-list"); if (!box) return;
-  box.innerHTML = (state.config.labelList || []).map((l) => `<button class="lab" data-l="${esc(l.id)}" style="--c:${esc(labelHex(l.color))};--ink:${inkOf(labelHex(l.color))}" ${calAdmin() ? "" : "disabled"} aria-label="${esc(l.name)}" title="${esc(l.name)}"><i></i></button>`).join("");
+  const admin = calAdmin(), list = state.config.labelList || [];
+  // 每个标签一行：颜色圆点（管理员点它改颜色）+ 名字（管理员直接改，其他人只能看）
+  box.innerHTML = list.map((l) => `<div class="lab-row" style="--c:${esc(labelHex(l.color))}">
+    ${admin ? `<button type="button" class="lab-dot" data-l="${esc(l.id)}" aria-label="${esc(t("edit_label_colour", { n: l.name }))}" title="${esc(t("colour"))}"></button>` : '<span class="lab-dot" aria-hidden="true"></span>'}
+    ${admin ? `<input class="input lab-name" data-ln="${esc(l.id)}" maxlength="30" value="${esc(l.name)}" aria-label="${esc(t("label_name"))}" autocomplete="off">` : `<span class="lab-name-ro raw">${esc(l.name)}</span>`}</div>`).join("")
+    + (admin ? `<p class="err" id="lab-err" role="alert" hidden></p><div class="row lab-save" id="lab-save-row" hidden><button type="button" class="btn sm" id="lab-save">${t("save_names")}</button></div>` : "");
+  if (!admin) return;
+  const inputs = () => $$("[data-ln]", box);
+  const dirty = () => inputs().some((i) => i.value.trim() !== (list.find((x) => x.id === i.dataset.ln)?.name || ""));
+  const showErr = (msg) => { const e = $("#lab-err", box); e.textContent = msg || ""; e.hidden = !msg; };
+  box.oninput = (e) => {
+    if (!e.target.matches("[data-ln]")) return;
+    if (e.target.value.trim()) { e.target.removeAttribute("aria-invalid"); if (!inputs().some((i) => !i.value.trim())) showErr(""); }
+    $("#lab-save-row", box).hidden = !dirty();
+  };
   box.onclick = (e) => {
-    const b = e.target.closest("[data-l]"); if (!b || !calAdmin()) return;
-    openLabelDlg(() => drawLabels(), state.config.labelList.find((x) => x.id === b.dataset.l));
+    const b = e.target.closest("[data-l]");
+    if (b) return openLabelDlg(() => drawLabels(), state.config.labelList.find((x) => x.id === b.dataset.l));
+    if (!e.target.closest("#lab-save")) return;
+    const empty = inputs().filter((i) => !i.value.trim());
+    if (empty.length) { empty.forEach((i) => i.setAttribute("aria-invalid", "true")); showErr(t("label_name_empty")); empty[0].focus(); chime("bad"); return; }
+    const names = new Map(inputs().map((i) => [i.dataset.ln, i.value.trim()]));
+    const btn = $("#lab-save", box); setBusy([btn], true);
+    // 只改名字：颜色、模板、id 都照旧
+    api("/api/label-list", { method: "PUT", body: { labels: state.config.labelList.map((x) => ({ ...x, name: names.get(x.id) ?? x.name })) } })
+      .then((r) => { state.config.labelList = r.labelList; drawLabels(); toast(t("saved")); chime("ok"); })
+      .catch((er) => { showErr(er.message); setBusy([btn], false); });
   };
 }
 

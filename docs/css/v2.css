@@ -1318,3 +1318,14 @@ button.cal-month.mp-btn:hover{background:var(--panel-2,rgba(56,189,248,.08))}
 .day-seg button[aria-pressed="true"]{background:#2563eb;color:#fff}
 .day-seg button:focus-visible{outline:2px solid var(--cyan)}
 @media (max-width:860px){.day-seg button{padding:5px 9px;font-size:12.5px}}
+/* Label 页：每个标签一行（颜色圆点 + 名字） */
+#lab-list.labels{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px}
+.lab-row{display:flex;align-items:center;gap:12px;max-width:460px}
+.lab-dot{all:unset;box-sizing:border-box;flex:none;width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 3px color-mix(in srgb,var(--c) 55%,transparent)}
+button.lab-dot{cursor:pointer}
+button.lab-dot:hover{filter:brightness(1.1)}
+button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.lab-name{flex:1;min-width:0}
+.lab-name[aria-invalid="true"]{border-color:var(--bad,#dc2626)}
+.lab-name-ro{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-save{margin-top:4px}
