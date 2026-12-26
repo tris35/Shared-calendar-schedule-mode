@@ -12,7 +12,7 @@ import { handleFeed } from "./routes/calendar-feed.mts";
 import { handlePhotoLink } from "./routes/photo-link.mts";
 import { handleAvatarLink } from "./routes/avatar-link.mts";
 import { getSettings } from "./lib/settings.mts";
-import { pullAll, mainUrl, syncEvent, syncQueue, deletePhotoData, auditGoogleCalendar } from "./lib/gcal.mts";
+import { pullAll, mainUrl, syncEvent, syncQueue, deletePhotoData, auditGoogleCalendar, setCalendarEnabled, syncAll } from "./lib/gcal.mts";
 import { extendAll } from "./lib/repeat.mts";
 import * as db from "./lib/db.mts";
 import { calLabels } from "./lib/dashboard.mts";
@@ -80,6 +80,10 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "backup") { await backupPhotos(true).catch((e) => console.error("[照片备份]", e)); res = Response.json(await saveBackup()); } // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
+      // 维护用（要 cron key）：和「设置」里取消勾选一样（只拿掉对应，App 活动保留，那个 Google 日历不动）
+      else if (seg[2] === "google-untick") { const b: any = await req.json(); const r = await setCalendarEnabled(Number(b.userId), String(b.calendarId), false); res = Response.json({ ok: true, unlinked: r.unlinked.length }); }
+      // 维护用（要 cron key）：和 /api/google/sync-all 一样；done: false → 再呼叫一次
+      else if (seg[2] === "google-sync-all") { const b: any = await req.json(); res = Response.json(await syncAll(Number(b.userId), mainUrl(""))); }
       else res = new Response("not found", { status: 404 });
     } else if (seg[0] === "api") res = await handleApi(req);
     else res = Response.json({ ok: true, app: "shared-calendar" }); // 健康检查
