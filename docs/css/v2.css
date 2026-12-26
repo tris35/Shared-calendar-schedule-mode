@@ -1185,6 +1185,9 @@ dialog.dt-dlg{max-width:min(420px,calc(calc(100*var(--vw)) - 24px))}
 
 /* 一天的时间表：叠在上面的短活动加一圈底色边，跟底层分开 */
 .tl-ev.tl-top{box-shadow:0 0 0 2px var(--panel-solid),0 6px 14px rgba(15,23,42,.28)}
+/* 每个活动都有一圈底色边：同颜色、贴在一起的活动也分得开 */
+.tl-ev[data-ev]{box-shadow:0 0 0 1.5px var(--panel-solid)}
+.tl-ev[data-ev].tl-top{box-shadow:0 0 0 2px var(--panel-solid),0 6px 14px rgba(15,23,42,.28)}
 
 /* 电脑：一天的时间表开大，几乎铺满画面 */
 @media (min-width:861px){
