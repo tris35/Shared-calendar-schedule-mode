@@ -17,7 +17,7 @@ const T = {
   ob_cal: ["建立或加入日历", "Create or join a calendar"], create: ["建立", "Create"], join: ["加入", "Join"], cal_name: ["日历名称", "Calendar name"],
   invite_link: ["邀请连结", "Invite link"], next: ["下一步", "Next"], skip: ["跳过", "Skip"], done: ["完成", "Done"], welcome: ["欢迎，{name}", "Welcome, {name}"],
   month: ["月", "Month"], day: ["日", "Day"],
-  short_calendar: ["日历", "Calendar"], short_photo: ["选片", "Photo"], short_sales: ["销售", "Sales"], short_rates: ["Rates", "Rates"], short_people: ["人员", "People"], short_activity: ["动态", "Activity"],
+  short_calendar: ["日历", "Calendar"], short_photo: ["选片", "Photo"], short_sales: ["销售", "Sales"], short_rates: ["Rates", "Rates"], short_people: ["人员", "People"], short_activity: ["Activity", "Activity"],
   person_ic: ["负责人", "Person In Charge"], need_person: ["请选择负责人", "Please Choose The Person In Charge"], choose_person: ["选择负责人", "Choose Person"],
   loading: ["读取中…", "Loading…"],
   tick_type: ["类型", "Type"], need_ticks: ["请填好红色 * 的栏位", "Please fill in the fields marked *"],
