@@ -56,6 +56,7 @@ function layoutDay(list, ymd) {
 async function stepDay(ymd, n) {
   const nd = addDays(ymd, n);
   state.sel = nd;
+  if (state.calView === "day") { if (nd.slice(0, 7) !== state.cursor) { state.cursor = nd.slice(0, 7); await renderCalendar(); } else { drawMini(); drawDayPage(); } return; }
   if (state.calView === "year") { if (nd.slice(0, 4) !== state.cursor.slice(0, 4)) { state.cursor = nd.slice(0, 7); await renderCalendar(); } }
   else if (nd.slice(0, 7) !== state.cursor) { state.cursor = nd.slice(0, 7); await renderCalendar(); } else drawGrid();
   openDay(nd, n);
@@ -74,7 +75,8 @@ function sameList(all, scroll = 0) {
     };
   });
 }
-function openDay(ymd, dir = 0) {
+// 一天的时间表（全天那一排 + 24 小时）：日的弹窗和「日」页面共用
+function dayBody(ymd) {
   HOUR_PX = PHONE() ? 64 : 72;
   const list = (byDay().get(ymd) || []);
   // 跨好几天、把这一天整天盖住的活动（例如 12 日 0:00 到 13 日 2:30 PM 的请假）：这一天放在「全天」那一排
@@ -93,17 +95,35 @@ function openDay(ymd, dir = 0) {
       <b>${esc(it.e.title)}</b><span>${esc(fmtTime(it.e.start))}${it.e.end ? " – " + esc(fmtTime(it.e.end)) : ""}</span></button>`).join("");
   const isToday = ymd === ymdIn(Date.now());
   const nowTop = isToday ? ((Date.now() - Date.parse(wallToIso(ymd))) / 60000) * (HOUR_PX / 60) : -1;
+  const html = `${allDay.length ? `<div class="day-allday"><span class="lbl">${t("all_day_short")}</span>${allDay.map((e) => `<button class="chip" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}"><b class="raw">${esc(e.title)}</b></button>`).join("")}</div>` : ""}
+    <div class="day-scroll" id="day-scroll"><div class="tl" style="height:${24 * HOUR_PX}px">
+      ${Array.from({ length: 24 }, (_, h) => `<div class="tl-hour" data-hour="${h}" style="top:${h * HOUR_PX}px;height:${HOUR_PX}px"><span>${h ? esc(hourLbl(h)) : ""}</span></div>`).join("")}
+      ${nowTop >= 0 ? `<div class="tl-now" style="top:${nowTop}px"></div>` : ""}
+      ${blocks}${moreBtns}
+    </div></div>`;
+  return { html, laid, timed, nowTop, isToday, wk, my };
+}
+function dayClick(e, ymd, laid) {
+  const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
+  const mo = e.target.closest("[data-more]");
+  if (mo) return sameList(laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e)); // 「+N」：列出这段时间的全部活动
+  const ev = e.target.closest("[data-ev]"); if (ev) return openDetail(Number(ev.dataset.ev));
+  if (e.target.closest("#day-new")) return openForm(null, ymd);
+  const hr = e.target.closest("[data-hour]"); if (hr && canEdit()) openForm(null, ymd, Number(hr.dataset.hour));
+}
+// 卷到第一个活动（或早上 8 点）
+function dayScrollTo(sc, ymd, b) {
+  const first = b.timed.length ? Math.min(...b.timed.map((e) => dayParts(e, ymd).top)) : 8 * HOUR_PX;
+  sc.scrollTop = Math.max(0, Math.min(first, b.isToday ? b.nowTop : first) - HOUR_PX * 0.6);
+}
+function openDay(ymd, dir = 0) {
+  const b = dayBody(ymd), { wk, my, isToday } = b;
   const d = showDlg("#dlg-day", `<div class="dlg day-dlg">
     <div class="day-head"><div class="day-date"><span>${esc(wk)}</span><b class="${isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(my)}</div>
       <button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button>
       <button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     ${canEdit() ? `<button class="day-new" id="day-new" aria-label="${t("new_event")}">${ICON.plus}<span class="t">${t("new_event")}</span></button>` : ""}
-    ${allDay.length ? `<div class="day-allday"><span class="lbl">${t("all_day_short")}</span>${allDay.map((e) => `<button class="chip" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}"><b class="raw">${esc(e.title)}</b></button>`).join("")}</div>` : ""}
-    <div class="day-scroll" id="day-scroll"><div class="tl" style="height:${24 * HOUR_PX}px">
-      ${Array.from({ length: 24 }, (_, h) => `<div class="tl-hour" data-hour="${h}" style="top:${h * HOUR_PX}px;height:${HOUR_PX}px"><span>${h ? esc(hourLbl(h)) : ""}</span></div>`).join("")}
-      ${nowTop >= 0 ? `<div class="tl-now" style="top:${nowTop}px"></div>` : ""}
-      ${blocks}${moreBtns}
-    </div></div></div>`, (dd) => {
+${b.html}</div>`, (dd) => {
       const box = dd.querySelector(".day-dlg");
       if (dir) box.classList.add(dir > 0 ? "slide-next" : "slide-prev");
       // 左右滑动 → 下一天 / 前一天
@@ -113,21 +133,9 @@ function openDay(ymd, dir = 0) {
         const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
         if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stepDay(ymd, dx < 0 ? 1 : -1);
       }, { passive: true });
-      box.onclick = (e) => {
-        const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
-        const mo = e.target.closest("[data-more]");
-        if (mo) { // 「+N」：列出这段时间的全部活动
-          const all = laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e);
-          return sameList(all);
-        }
-        const ev = e.target.closest("[data-ev]"); if (ev) return openDetail(Number(ev.dataset.ev));
-        if (e.target.closest("#day-new")) return openForm(null, ymd);
-        const hr = e.target.closest("[data-hour]"); if (hr && canEdit()) openForm(null, ymd, Number(hr.dataset.hour));
-      };
+      box.onclick = (e) => dayClick(e, ymd, b.laid);
     });
-  // 卷到第一个活动（或早上 8 点）
-  const first = timed.length ? Math.min(...timed.map((e) => dayParts(e, ymd).top)) : 8 * HOUR_PX;
-  const sc = $("#day-scroll", d); sc.scrollTop = Math.max(0, Math.min(first, isToday ? nowTop : first) - HOUR_PX * 0.6);
+  dayScrollTo($("#day-scroll", d), ymd, b);
 }
 function refreshDay() { const d = $("#dlg-day"); if (d?.open && state.sel) openDay(state.sel); }
 
