@@ -162,7 +162,7 @@ function drawGrid() {
   }).join("") + bars.join("");
   // 长条的位置：日期数字的下面
   const num = grid.querySelector(".cal-cell .cal-num");
-  if (num) grid.style.setProperty("--bar-top", `${Math.round(num.getBoundingClientRect().bottom - num.closest(".cal-cell").getBoundingClientRect().top + 3)}px`);
+  if (num) grid.style.setProperty("--bar-top", `${Math.round((num.getBoundingClientRect().bottom - num.closest(".cal-cell").getBoundingClientRect().top) / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1) + 3)}px`);
   grid.onclick = (e) => {
     const bar = e.target.closest(".cal-bar"); if (bar) return openDetail(Number(bar.dataset.ev)); // 点长条 = 直接打开活动
     const c = e.target.closest("[data-day]"); if (!c) return;
