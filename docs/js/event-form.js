@@ -209,7 +209,7 @@ function openRemindPicker(f) {
 function openRemindCustom(f) {
   let d = document.getElementById("rp-dlg");
   if (!d) { d = document.createElement("dialog"); d.id = "rp-dlg"; d.className = "confirm-dlg rp-dlg"; document.body.append(d); }
-  const units = f.all_day ? ["day", "week"] : ["min", "hour", "day", "week"];
+  const units = ["min", "hour", "day", "week"]; // 全天活动也可以选分钟 / 小时（从那天 0:00 往前算）
   let rows = (f.reminders ?? (f.remind ? [{ n: 1, u: "day" }] : [])).map((r) => ({ ...r }));
   if (!rows.length) rows = [{ n: 1, u: f.all_day ? "day" : "hour" }];
   const draw = (focus) => {
