@@ -113,7 +113,7 @@ const T = {
   // 提醒、地点、网址、文件（跟 TimeTree 一样）
   remind: ["提醒", "Remind"], rm_none: ["不提醒", "No reminder"], rm_add: ["新增提醒", "Add notification"], rm_notif: ["提醒", "Notification"],
   rm_u_min: ["分钟前", "min before"], rm_u_hour: ["小时前", "hour before"], rm_u_day: ["天前", "day before"], rm_u_week: ["周前", "week before"],
-  rm_fmt: ["{n} {u}", "{n} {u}"], rm_at_start: ["准时", "At start"], rm_same_day: ["当天", "On the day"], rm_legacy: ["前一天 12:00", "Day before at 12:00"],
+  rm_fmt: ["{n} {u}", "{n} {u}"], rm_at_start: ["准时", "At start"], rm_same_day: ["当天", "On the day"], rm_legacy: ["前一天 12:00", "Day before at 12:00"], rm_custom: ["自定义", "Custom"],
   dt_pick_start: ["选择开始时间", "Choose Start"], dt_pick_end: ["选择结束时间", "Choose End"], dt_ok: ["确定", "Done"], dt_hour: ["时", "Hour"], dt_min: ["分", "Minute"], dt_prev: ["上个月", "Previous month"], dt_next: ["下个月", "Next month"],
   end_date: ["结束日期", "End date"], location: ["地点", "Location"], loc_ph: ["新增地点", "Add a location"], open_map: ["打开 Google 地图", "Open Google Maps"], url: ["网址", "URL"], url_ph: ["新增网址", "Add URL"],
   files: ["文件", "Files"], file_add: ["附加文件", "Add files"], file_big: ["文件太大（上限 10MB）", "File too large (max 10 MB)"], cf_file: ["删除这个文件？", "Delete this file?"], file_dl: ["下载 {n}", "Download {n}"],
