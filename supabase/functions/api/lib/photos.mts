@@ -1,5 +1,17 @@
-// 照片档案：线上存在 Supabase Storage 的私人 bucket「photos」；本地测试存在资料夹（LOCAL_PHOTO_DIR）
+// 照片档案：有设定 R2_* 时存在 Cloudflare R2（10 GB 免费）；否则存在 Supabase Storage 的私人 bucket「photos」；本地测试存在资料夹（LOCAL_PHOTO_DIR）
+// 搬家期间：R2 里找不到的旧照片，会再去 Supabase 找
+import { AwsClient } from "aws4fetch";
 import { env } from "./env.mts";
+
+// ---------- Cloudflare R2（S3 介面） ----------
+let r2c: AwsClient | null = null;
+function r2() {
+  const acct = env("R2_ACCOUNT_ID"), id = env("R2_ACCESS_KEY_ID"), secret = env("R2_SECRET_ACCESS_KEY"), bucket = env("R2_BUCKET");
+  if (!acct || !id || !secret || !bucket) return null;
+  r2c ||= new AwsClient({ accessKeyId: id, secretAccessKey: secret, service: "s3", region: "auto" });
+  const host = `https://${acct}.r2.cloudflarestorage.com`;
+  return { aws: r2c, host, url: (b: string, key: string) => `${host}/${b}/${encodeURIComponent(key)}`, bucket, backup: env("R2_BACKUP_BUCKET") || `${bucket}-backup` };
+}
 
 const BUCKET = "photos";
 function storage() {
@@ -12,6 +24,12 @@ function storage() {
 const localPath = (key: string) => `${env("LOCAL_PHOTO_DIR")}/${key.replace(/[^\w.-]/g, "_")}`;
 
 export async function putPhoto(key: string, data: ArrayBuffer, mime: string) {
+  const r = r2();
+  if (r) {
+    const res = await r.aws.fetch(r.url(r.bucket, key), { method: "PUT", headers: { "Content-Type": mime }, body: data });
+    if (!res.ok) throw new Error(`照片上传失败（R2 ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}）`);
+    return;
+  }
   const s = storage();
   if (!s) { await Deno.writeFile(localPath(key), new Uint8Array(data)); return; }
   const res = await fetch(`${s.base}/${encodeURIComponent(key)}`, { method: "POST", headers: { ...s.headers, "Content-Type": mime, "x-upsert": "true" }, body: data });
@@ -19,6 +37,13 @@ export async function putPhoto(key: string, data: ArrayBuffer, mime: string) {
 }
 
 export async function getPhotoData(key: string): Promise<ArrayBuffer | null> {
+  const r = r2();
+  if (r) {
+    const res = await r.aws.fetch(r.url(r.bucket, key));
+    if (res.ok) return await res.arrayBuffer();
+    if (res.status !== 404) throw new Error(`读取照片失败（R2 ${res.status}）`);
+    // R2 没有 → 可能是还没搬过来的旧照片，往下去 Supabase 找
+  }
   const s = storage();
   if (!s) { try { return (await Deno.readFile(localPath(key))).buffer as ArrayBuffer; } catch { return null; } }
   const res = await fetch(`${s.base}/${encodeURIComponent(key)}`, { headers: s.headers });
@@ -28,6 +53,8 @@ export async function getPhotoData(key: string): Promise<ArrayBuffer | null> {
 }
 
 export async function deletePhotoData(key: string) {
+  const r = r2();
+  if (r) await r.aws.fetch(r.url(r.bucket, key), { method: "DELETE" }).catch(() => {});
   const s = storage();
   if (!s) { await Deno.remove(localPath(key)).catch(() => {}); return; }
   await fetch(`${s.base}/${encodeURIComponent(key)}`, { method: "DELETE", headers: s.headers }).catch(() => {});
@@ -43,6 +70,13 @@ async function ensureBackupBucket(s: { headers: Record<string, string> }) {
   bucketReady = true;
 }
 export async function backupPhoto(key: string) {
+  const r = r2();
+  if (r) { // R2 里复制到备份 bucket（伺服器内复制，不用下载）
+    const res = await r.aws.fetch(r.url(r.backup, key), { method: "PUT", headers: { "x-amz-copy-source": `/${r.bucket}/${encodeURIComponent(key)}` } });
+    if (res.ok) return;
+    if (res.status !== 404) throw new Error(`照片备份失败（R2 ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}）`);
+    // 来源不在 R2（旧照片还在 Supabase）→ 往下用 Supabase 的备份
+  }
   const s = storage();
   if (!s) { // 本地测试：复制到 LOCAL_PHOTO_DIR/backup
     await Deno.mkdir(`${env("LOCAL_PHOTO_DIR")}/backup`, { recursive: true });
@@ -58,6 +92,8 @@ export async function backupPhoto(key: string) {
   }
 }
 export async function dropPhotoBackup(key: string) {
+  const r = r2();
+  if (r) await r.aws.fetch(r.url(r.backup, key), { method: "DELETE" }).catch(() => {});
   const s = storage();
   if (!s) { await Deno.remove(`${env("LOCAL_PHOTO_DIR")}/backup/${key.replace(/[^\w.-]/g, "_")}`).catch(() => {}); return; }
   await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${BACKUP}/${encodeURIComponent(key)}`, { method: "DELETE", headers: s.headers }).catch(() => {});
