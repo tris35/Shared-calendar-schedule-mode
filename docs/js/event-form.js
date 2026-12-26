@@ -399,7 +399,7 @@ function drawForm() {
       <section class="ef-sec ef-note"><span class="ef-ico" aria-hidden="true">${ICON.note}</span><div class="ef-main">
         <span class="ef-cap">${t("notes")}</span>
         <textarea class="input ef-notes" id="f-notes" maxlength="5000" placeholder="${t("notes")}" aria-label="${t("notes")}">${esc(f.notes)}</textarea>
-        <input class="input" id="f-loc" maxlength="300" value="${esc(f.location || "")}" placeholder="${t("loc_ph")}" aria-label="${t("location")}" autocomplete="off">
+        <div class="ef-loc"><input class="input" id="f-loc" maxlength="300" value="${esc(f.location || "")}" placeholder="${t("loc_ph")}" aria-label="${t("location")}" autocomplete="off"><button type="button" class="btn ghost sm" id="f-map">📍 ${t("open_map")}</button></div>
         <input class="input" id="f-url" maxlength="1000" value="${esc(f.url || "")}" placeholder="${t("url_ph")}" aria-label="${t("url")}" inputmode="url" autocomplete="off">
         <div class="ef-files">${(f.files || []).map((x) => `<span class="file-chip">📎 ${esc(x.name)}</span>`).join("")}${(f.newFiles || []).map((x, i) => `<span class="file-chip new">📎 ${esc(x.name)}<button type="button" class="ef-q-x" data-rmfile="${i}" aria-label="${t("delete")}">✕</button></span>`).join("")}</div>
         <label class="btn ghost sm ef-file-btn">📎 ${t("file_add")}<input type="file" id="f-files" multiple hidden></label>
@@ -445,6 +445,7 @@ function drawForm() {
     });
     $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
     $("#f-rep", d).onclick = () => { readForm(); openRepeatPicker(f); };
+    $("#f-map", d).onclick = () => window.open(mapHref($("#f-loc", d).value), "_blank", "noopener");
     $("#f-rem", d).onclick = () => { readForm(); openRemindPicker(f); };
     $("#f-files", d).onchange = (ev) => {
       readForm();

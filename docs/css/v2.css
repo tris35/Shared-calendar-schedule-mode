@@ -1139,6 +1139,9 @@ dialog.search-dlg::backdrop,[data-theme="light"] dialog.search-dlg::backdrop{bac
 .rm-row .ef-lbl{min-width:0}
 .ef-note .ef-main .input + .input{margin-top:0}
 .ef-files{display:flex;flex-wrap:wrap;gap:6px}
+.ef-loc{display:flex;gap:8px;align-items:center}
+.ef-loc .input{flex:1;min-width:0}
+.ef-loc .btn{flex:none;white-space:nowrap}
 .ef-files:empty{display:none}
 .file-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px}
 .file-chip .ef-q-x{position:static;width:20px;height:20px}
