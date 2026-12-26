@@ -139,6 +139,50 @@ async function fixDesc(items: any[], apply: boolean) {
   return out;
 }
 
+// 拿掉「在共享日历中打开（看照片、留言）」那一行（没有照片、留言的活动不需要），其他文字不动
+const LINK_RE = /在共享日[历曆]中打[开開]（看照片、留言）|Open in Shared Calendar \(photos, comments\)/;
+function stripLinkLine(d: string) {
+  const out = d.split("\n").filter((x) => !LINK_RE.test(x));
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+}
+async function stripLink(items: any[], apply: boolean) {
+  const link = (await q("SELECT * FROM google_links WHERE user_id = 1"))[0];
+  const tok = await token(link.refresh_token);
+  const call = async (url: string, init: RequestInit = {}) => {
+    for (let i = 0; ; i++) {
+      const r = await fetch(url, { ...init, headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" } });
+      if ((r.status === 429 || r.status === 403) && i < 4) { await new Promise((ok) => setTimeout(ok, 1000 * 2 ** i)); continue; }
+      return r;
+    }
+  };
+  const out: any[] = [];
+  for (const it of items) {
+    const r: any = { event_id: it.event_id };
+    try {
+      const path = `${API}/calendars/${enc(it.cal)}/events/${enc(it.gid)}`;
+      const gr = await call(path);
+      if (gr.status === 404 || gr.status === 410) { r.missing = true; out.push(r); continue; }
+      if (!gr.ok) throw new Error(`读不到（${gr.status}）`);
+      const o: any = await gr.json();
+      if (o.status === "cancelled") { r.missing = true; out.push(r); continue; }
+      const d = o.description || "";
+      const c = stripLinkLine(d);
+      if (c !== d) {
+        r.changed = true;
+        if (apply) {
+          const pr = await call(path, { method: "PATCH", body: JSON.stringify({ description: c }) });
+          if (!pr.ok) throw new Error(`改不了（${pr.status}）`);
+          const saved: any = await pr.json();
+          await q("UPDATE event_google SET etag = $3 WHERE event_id = $1 AND google_event_id = $2", [it.event_id, it.gid, saved.etag || null]);
+          r.fixed = true;
+        } else { r.before = d; r.after = c; }
+      }
+    } catch (err: any) { r.error = String(err?.message || err); }
+    out.push(r);
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   const kv = (await q("SELECT value FROM kv WHERE key = 'app'"))[0]?.value || {};
   const got = req.headers.get("x-cron-key") || "";
@@ -148,6 +192,7 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 });
   try {
     const { items = [], apply = false, mode = "" } = await req.json();
+    if (mode === "striplink") return Response.json({ ok: true, apply, results: await stripLink(items, !!apply) });
     if (mode === "fixdesc") return Response.json({ ok: true, apply, results: await fixDesc(items, !!apply) });
     return Response.json({ ok: true, apply, results: await run(items, !!apply) });
   } catch (e: any) {
