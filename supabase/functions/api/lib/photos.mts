@@ -36,6 +36,15 @@ export async function putPhoto(key: string, data: ArrayBuffer, mime: string) {
   if (!res.ok) throw new Error(`照片上传失败（${res.status} ${await res.text().catch(() => "")}）`);
 }
 
+/** R2 的限时直接网址（浏览器直接从 R2 下载，不经过 Supabase、不占 Supabase 流量）；没设定 R2 → null */
+export async function photoDirectUrl(key: string, seconds = 3600): Promise<string | null> {
+  const r = r2();
+  if (!r) return null;
+  const u = new URL(r.url(r.bucket, key));
+  u.searchParams.set("X-Amz-Expires", String(seconds));
+  return (await r.aws.sign(new Request(u, { method: "GET" }), { aws: { signQuery: true } })).url;
+}
+
 export async function getPhotoData(key: string): Promise<ArrayBuffer | null> {
   const r = r2();
   if (r) {
