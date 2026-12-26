@@ -11,35 +11,46 @@ function dayParts(e, ymd) {
   const a = Math.max(s, s0), b = Math.min(Math.max(end, s + 30 * 60000), e0);
   return { top: ((a - s0) / 60000) * (HOUR_PX / 60), h: Math.max(26, ((b - a) / 60000) * (HOUR_PX / 60)), a, b };
 }
-// 同一时间的活动：最长的铺满在最底层；跟它重叠的短活动往右缩一格、叠在上面；短的之间又重叠就再缩一格
-// 每个活动得到 left / w（占可用宽度的比例）和 depth（第几层）
+// 同一时间的活动（像 Google 日历）：活动的标题永远不会被别的活动盖住
+// - 开始时间差不到 45 分钟（手机标题会换行：70 分钟）：并排
+// - 晚这么多以上开始：可以叠在早的那个下半部（往右缩一点），早的标题还看得到
+// - 有空的位置就往右伸长，不挤在窄窄一条
+// 每个活动得到 left / w（占可用宽度的比例）、ind（往右缩几 px）和 z（越晚开始越上面）
 function layoutDay(list, ymd) {
-  const items = list.map((e) => ({ e, ...dayParts(e, ymd) }));
+  const NEAR = (PHONE() ? 70 : 45) * 60000;
+  const items = list.map((e) => ({ e, ...dayParts(e, ymd) })).sort((x, y) => x.a - y.a || y.b - x.b);
+  const hit = (x, y) => x.a < y.b && y.a < x.b;
   // 一串连在一起的重叠活动 = 一组（gid）
   let gid = 0, prevEnd = -1;
-  for (const it of [...items].sort((x, y) => x.a - y.a || y.b - x.b)) { if (it.a >= prevEnd) gid++; it.gid = gid; prevEnd = Math.max(prevEnd, it.b); }
-  // 长的先放（一样长：早的先放）；每个放在跟它重叠、已经放好的活动的上一层
-  // 开始和结束完全一样的活动：同一层，并排平分
-  const placed = [];
-  for (const it of [...items].sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.a - y.a)) {
-    const twin = placed.find((p) => p.a === it.a && p.b === it.b);
-    if (twin) { it.depth = twin.depth; it.twins = twin.twins; it.twins.push(it); placed.push(it); continue; }
-    const under = placed.filter((p) => p.a < it.b && it.a < p.b);
-    it.depth = under.length ? Math.max(...under.map((p) => p.depth)) + 1 : 0;
-    it.twins = [it];
-    placed.push(it);
+  for (const it of items) { if (it.a >= prevEnd) gid++; it.gid = gid; prevEnd = Math.max(prevEnd, it.b); }
+  const MAX = PHONE() ? 6 : 8;
+  for (let g = 1; g <= gid; g++) {
+    const grp = items.filter((it) => it.gid === g), cols = [];
+    for (const it of grp) {
+      // 先找完全空的一栏；没有就叠在「晚 45 分钟以上」的那一栏（选最近开始的）；都不行就开新一栏
+      let c = cols.findIndex((col) => !col.some((p) => hit(p, it)));
+      if (c < 0) {
+        let best = -1, bestA = -1;
+        cols.forEach((col, i) => { const on = col.filter((p) => hit(p, it)); if (on.every((p) => it.a - p.a >= NEAR)) { const la = Math.max(...on.map((p) => p.a)); if (la >= bestA) { best = i; bestA = la; } } });
+        c = best;
+      }
+      if (c < 0) { c = cols.length; cols.push([]); }
+      it.nest = cols[c].filter((p) => hit(p, it)).reduce((m, p) => Math.max(m, p.nest + 1), 0);
+      it.col = c; cols[c].push(it);
+    }
+    const n = Math.min(cols.length, MAX);
+    grp.forEach((it, i) => {
+      it.z = 2 + i; it.hidden = cols.length > MAX && it.col >= MAX - 1;
+      // 往右伸：右边那几栏在这段时间没有「开始时间差不到 45 分钟」的活动就可以占
+      let span = 1;
+      while (it.col + span < n && !cols[it.col + span].some((p) => hit(p, it) && Math.abs(p.a - it.a) < NEAR)) span++;
+      if (cols.length > MAX && it.col + span > MAX - 1 && it.col < MAX - 1) span = MAX - 1 - it.col;
+      const col = Math.min(it.col, n - 1);
+      it.left = col / n; it.w = (it.hidden ? 1 : span) / n; it.ind = it.nest * 12;
+      it.over = it.nest > 0 || cols.slice(it.col + 1, it.col + span).some((cl) => cl.some((p) => hit(p, it)));
+    });
   }
-  // 太多层：最多 MAX 层（手机 3、电脑 5），其余收进「+N」
-  const MAX = PHONE() ? 3 : 5;
-  const deep = new Map(); for (const it of items) deep.set(it.gid, Math.max(deep.get(it.gid) || 0, it.depth));
-  for (const it of items) {
-    const top = Math.min(deep.get(it.gid), MAX - 1), step = top ? Math.min(0.25, 0.7 / top) : 0;
-    it.hidden = deep.get(it.gid) > MAX - 1 && it.depth >= MAX - 1;
-    const d = Math.min(it.depth, MAX - 1);
-    const n = it.twins.length, k = it.twins.indexOf(it), w = 1 - d * step;
-    it.left = d * step + (w * k) / n; it.w = w / n;
-  }
-  return items.sort((x, y) => x.depth - y.depth || x.a - y.a);
+  return items;
 }
 // 一天的时间表：换到前一天 / 下一天（换月份时先读那个月的活动）
 async function stepDay(ymd, n) {
@@ -77,8 +88,8 @@ function openDay(ymd, dir = 0) {
   const laid = layoutDay(timed, ymd);
   const more = new Map(); for (const it of laid) if (it.hidden) { if (!more.has(it.gid)) more.set(it.gid, []); more.get(it.gid).push(it); }
   const moreBtns = [...more.values()].map((hid) => { const top = Math.min(...hid.map((x) => x.top)), bot = Math.max(...hid.map((x) => x.top + x.h)), h0 = hid[0];
-    return `<button class="tl-ev tl-more tl-top" data-more="${hid.map((x) => x.e.id).join(",")}" data-gid="${h0.gid}" style="z-index:${2 + h0.depth};top:${top}px;height:${bot - top}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${h0.left});width:calc((100% - var(--gut) - 8px) * ${h0.w} - 3px)">+${hid.length}</button>`; }).join("");
-  const blocks = laid.filter((it) => !it.hidden).map((it, i) => `<button class="tl-ev rise${it.depth ? " tl-top" : ""}" data-ev="${it.e.id}" style="--i:${i};--c:${esc(evColor(it.e))};--ink:${inkOf(evColor(it.e))};z-index:${2 + it.depth};top:${it.top}px;height:${it.h}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${it.left});width:calc((100% - var(--gut) - 8px) * ${it.w} - 3px)">
+    return `<button class="tl-ev tl-more" data-more="${hid.map((x) => x.e.id).join(",")}" data-gid="${h0.gid}" style="z-index:${2 + h0.z};top:${top}px;height:${bot - top}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${h0.left});width:calc((100% - var(--gut) - 8px) * ${h0.w} - 3px)">+${hid.length}</button>`; }).join("");
+  const blocks = laid.filter((it) => !it.hidden).map((it, i) => `<button class="tl-ev rise${it.over ? " tl-top" : ""}${PHONE() && it.w < 0.34 ? " tl-narrow" : ""}" data-ev="${it.e.id}" style="--i:${i};--c:${esc(evColor(it.e))};--ink:${inkOf(evColor(it.e))};z-index:${it.z};top:${it.top}px;height:${it.h}px;left:calc(var(--gut) + (100% - var(--gut) - 8px) * ${it.left} + ${it.ind}px);width:calc((100% - var(--gut) - 8px) * ${it.w} - 3px - ${it.ind}px)">
       <b>${esc(it.e.title)}</b><span>${esc(fmtTime(it.e.start))}${it.e.end ? " – " + esc(fmtTime(it.e.end)) : ""}</span></button>`).join("");
   const isToday = ymd === ymdIn(Date.now());
   const nowTop = isToday ? ((Date.now() - Date.parse(wallToIso(ymd))) / 60000) * (HOUR_PX / 60) : -1;

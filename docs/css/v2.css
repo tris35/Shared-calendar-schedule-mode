@@ -1192,3 +1192,7 @@ dialog.dt-dlg{max-width:min(420px,calc(calc(100*var(--vw)) - 24px))}
   .day-dlg{height:100%;display:flex;flex-direction:column}
   .day-scroll{flex:1;max-height:none}
 }
+/* 手机上窄窄的活动：只放标题（时间点进去看），标题才放得下 */
+.tl-ev.tl-narrow{padding:4px 4px}
+.tl-ev.tl-narrow span{display:none}
+.tl-ev.tl-narrow b{font-size:11.5px;line-height:1.2;overflow-wrap:anywhere}
