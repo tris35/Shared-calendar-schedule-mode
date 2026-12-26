@@ -106,10 +106,9 @@ function dayBody(ymd) {
 }
 // 一天：时间表 / 清单（左边时间，中间标题和备注，右边负责人）—— 记住上次选的
 const dayMode = () => store.get("day_mode") || "time";
-const DAY_MODE_ICON = { time: '<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>', list: ICON.clock };
 function dayModeBtn() {
-  const next = dayMode() === "list" ? "time" : "list";
-  return `<button class="icon-btn day-mode" data-daymode="${next}" aria-label="${t(next === "list" ? "day_as_list" : "day_as_time")}" title="${t(next === "list" ? "day_as_list" : "day_as_time")}">${DAY_MODE_ICON[dayMode()]}</button>`;
+  const m = dayMode(), b = (k) => `<button type="button" data-daymode="${k}" aria-pressed="${m === k}">${t(k === "list" ? "day_list" : "day_time")}</button>`;
+  return `<div class="day-seg" role="group" aria-label="${t("view")}">${b("time")}${b("list")}</div>`;
 }
 function dayListHtml(allDay, timed) {
   const rows = [...allDay, ...[...timed].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))];
@@ -127,7 +126,7 @@ function dayListHtml(allDay, timed) {
 }
 function dayClick(e, ymd, laid) {
   const md = e.target.closest("[data-daymode]");
-  if (md) { store.set("day_mode", md.dataset.daymode); chime("ok"); return state.calView === "day" && $("#day-page") && !e.target.closest("#dlg-day") ? drawDayPage() : openDay(ymd); }
+  if (md) { if (md.dataset.daymode === dayMode()) return; store.set("day_mode", md.dataset.daymode); chime("ok"); return state.calView === "day" && $("#day-page") && !e.target.closest("#dlg-day") ? drawDayPage() : openDay(ymd); }
   const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
   const mo = e.target.closest("[data-more]");
   if (mo) return sameList(laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e)); // 「+N」：列出这段时间的全部活动
