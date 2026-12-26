@@ -192,8 +192,6 @@ export async function eventDescription(e: any, siteUrl: string, tz: string, html
         if (f.comment_count) for (const c of await db.listComments({ photo_id: f.id })) lines.push(`    ↳ ${c.author || L("anon")} (${fmtShort(c.created_at, tz, lang)}): ${c.body}`);
       }
     }
-    // 有照片或留言才放「在共享日历中打开」的连结
-    lines.push("", link(`${siteUrl}/#event-${e.id}`, L("open")));
   }
   return lines.join("\n");
 }
@@ -229,7 +227,7 @@ async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang
     reminders,
     location: e.location || null,
     extendedProperties: { private: { familyCalendarId: String(e.id) } },
-    source: { title: desc(lang, "calendar"), url: `${siteUrl}/#event-${e.id}` },
+    source: null, // 规则：Google 里只放照片连结和留言，不放「在 App 打开」的连结
     status: "confirmed",
   };
 }
@@ -240,7 +238,21 @@ function googleIdFor(eventId: number, userId: number, secret: string) {
 }
 
 async function syncOne(l: Link, e: any, body: any, s: Settings) {
-  const prev = await db.getEventGoogle(e.id, l.user_id);
+  let prev = await db.getEventGoogle(e.id, l.user_id);
+  // 规则：已经连到 Google 某个活动的行程，只改那一个活动，不另外建立副本。
+  // 这个人还没有对应、但别人已经连到一个 Google 活动，而这个人也打得开它（例如共享的日历）→ 直接用那一个
+  if (!prev) {
+    for (const m of (await db.listEventGoogle(e.id)) as any[]) {
+      if (m.user_id === l.user_id || !m.google_event_id || !m.calendar_id) continue;
+      const r = await gfetch(l, `/calendars/${encodeURIComponent(m.calendar_id)}/events/${encodeURIComponent(m.google_event_id)}`);
+      const ev: any = r.ok ? await r.json().catch(() => null) : null;
+      if (ev && ev.status !== "cancelled") {
+        await db.setEventGoogle(e.id, l.user_id, { google_event_id: m.google_event_id, calendar_id: m.calendar_id, etag: ev.etag ?? null });
+        prev = await db.getEventGoogle(e.id, l.user_id);
+        break;
+      }
+    }
+  }
   const gid = prev?.google_event_id || googleIdFor(e.id, l.user_id, s.secret);
   try {
     const json = JSON.stringify({ ...body, id: gid });
@@ -260,6 +272,8 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
       const minimal = { colorId: body.colorId ?? null, reminders: body.reminders, extendedProperties: body.extendedProperties };
       res = await gfetch(l, `/calendars/${cal}/events/${encodeURIComponent(gid)}`, { method: "PATCH", body: JSON.stringify(minimal) });
     }
+    // 原本的 Google 活动（不是 App 建立的）找不到了：不再建立一个新的（规则：不复制）
+    if ((res.status === 404 || res.status === 410) && prev && !String(gid).startsWith("fc")) throw new Error("Google 上找不到原本的活动，没有另外建立");
     if (res.status === 404 || res.status === 410) {
       res = await gfetch(l, `/calendars/${cal}/events`, { method: "POST", body: json }); // 不存在 → 建立
       if (res.status === 409) res = await put();             // 别的同步刚建立了 → 改成更新
