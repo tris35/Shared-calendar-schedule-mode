@@ -1272,3 +1272,8 @@ button.cal-month.mp-btn:hover{background:var(--panel-2,rgba(56,189,248,.08))}
 .rm-opt input{width:20px;height:20px;accent-color:var(--blue);margin:0}
 .rm-custom{justify-content:space-between;color:var(--cyan);font-weight:600}
 .rm-custom svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+/* 动态：一行不要因为太长把「›」挤到下一行；日期前面用小日历图示（不用 📅，手机会显示 7 月 17 日） */
+.item.act-open{flex-wrap:nowrap}
+.act-text{min-width:0}
+.act-day{display:block}
+.act-day svg{width:14px;height:14px;vertical-align:-2px;margin-right:5px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}

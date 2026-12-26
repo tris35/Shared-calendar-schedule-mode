@@ -11,9 +11,9 @@ async function renderActivity() {
     if (a.n_events > 0) return `<div class="act-grp" data-grp="${a.id}"><div class="item rise act-open" style="--i:${i}" role="button" tabindex="0" aria-expanded="false" data-list="${a.id}">${avatar(a.emoji, a.color, "sm", a.avatar)}
         <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}</div><span class="act-when" data-t="${esc(a.created_at)}">${esc(ago(a.created_at))}</span><span class="act-go act-chev" aria-hidden="true">›</span></div><div class="act-sub" hidden></div></div>`;
     const open = a.event_id && a.ev_exists;
-    const day = a.ev_start ? `<div class="sub act-day">📅 ${esc(fmtDay(ymdIn(a.ev_start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${a.ev_all_day ? "" : " · " + esc(fmtTime(a.ev_start))}${a.ev_deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div>` : "";
+    const day = a.ev_start ? `<div class="sub act-day">${ICON.calendar}${esc(fmtDay(ymdIn(a.ev_start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${a.ev_all_day ? "" : " · " + esc(fmtTime(a.ev_start))}${a.ev_deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div>` : "";
     return `<div class="item rise${open ? " act-open" : ""}" style="--i:${i}" ${open ? `role="button" tabindex="0" data-ev="${a.event_id}" ${a.ev_deleted ? 'data-gone="1"' : ""}` : ""}>${avatar(a.emoji, a.color, "sm", a.avatar)}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when" data-t="${esc(a.created_at)}">${esc(ago(a.created_at))}</span>${open && !a.ev_deleted ? `<span class="act-go" aria-hidden="true">›</span>` : ""}</div>`;
+        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when" data-t="${esc(a.created_at)}">${esc(ago(a.created_at))}</span></div>`; // 只有一个活动：整行点了就打开，不用「›」
   };
   const load = async (before) => {
     try {
@@ -36,7 +36,7 @@ async function renderActivity() {
     try {
       const list = await api(`/api/activity/${r.dataset.list}/events`);
       box.dataset.done = "1";
-      box.innerHTML = list.map((e) => `<div class="item act-open act-ev" role="button" tabindex="0" data-ev="${e.id}" ${e.deleted ? 'data-gone="1"' : ""}><div class="grow"><b class="raw">${esc(e.title)}</b><div class="sub act-day">📅 ${esc(fmtDay(ymdIn(e.start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${e.all_day ? "" : " · " + esc(fmtTime(e.start))}${e.deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div></div>${e.deleted ? "" : '<span class="act-go" aria-hidden="true">›</span>'}</div>`).join("");
+      box.innerHTML = list.map((e) => `<div class="item act-open act-ev" role="button" tabindex="0" data-ev="${e.id}" ${e.deleted ? 'data-gone="1"' : ""}><div class="grow"><b class="raw">${esc(e.title)}</b><div class="sub act-day">${ICON.calendar}${esc(fmtDay(ymdIn(e.start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${e.all_day ? "" : " · " + esc(fmtTime(e.start))}${e.deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div></div>${e.deleted ? "" : '<span class="act-go" aria-hidden="true">›</span>'}</div>`).join("");
     } catch (er) { box.textContent = er.message; }
   };
   const go = (e) => {
