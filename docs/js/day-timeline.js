@@ -66,7 +66,10 @@ function sameList(all, scroll = 0) {
 function openDay(ymd, dir = 0) {
   HOUR_PX = PHONE() ? 64 : 72;
   const list = (byDay().get(ymd) || []);
-  const allDay = list.filter((e) => e.all_day), timed = list.filter((e) => !e.all_day);
+  // 跨好几天、把这一天整天盖住的活动（例如 12 日 0:00 到 13 日 2:30 PM 的请假）：这一天放在「全天」那一排
+  const s0 = Date.parse(wallToIso(ymd)), e0 = Date.parse(wallToIso(addDays(ymd, 1)));
+  const wholeDay = (e) => e.all_day || (e.end && Date.parse(e.start) <= s0 && Date.parse(e.end) >= e0);
+  const allDay = list.filter(wholeDay), timed = list.filter((e) => !wholeDay(e));
   const d0 = new Date(ymd + "T12:00:00Z");
   const wk = d0.toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }).toUpperCase();
   const my = d0.toLocaleDateString(loc(), { month: "long", year: "numeric", timeZone: "UTC" });
