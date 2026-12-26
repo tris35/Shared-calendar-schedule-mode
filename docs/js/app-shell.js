@@ -91,7 +91,7 @@ window.appGo = (page) => go(page);
 function go(page) {
   page = PAGE_ALIAS[page] || page;
   chime(page);
-  state.page = page;
+  state.page = page; document.body.classList.remove("scroll-hide");
   try { history.replaceState(null, "", "#" + page); } catch {}
   $$(".nav-btn").forEach((b) => (b.dataset.nav === page ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   $$("[data-grp]").forEach((b) => b.classList.toggle("here", !!$(`#sub-${b.dataset.grp} [data-nav="${page}"]`)));
@@ -115,7 +115,7 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=299"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=300"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
     const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
@@ -176,3 +176,17 @@ window.addEventListener("message", async (e) => {
   await openDetail(Number(e.data.id));
   $("#dlg").addEventListener("close", () => { try { document.querySelector(".frame-page iframe")?.contentWindow?.TheLegendDashboard?.reload?.(); } catch {} }, { once: true });
 });
+
+// 往上滑（看下面）→ 底部分页和右下「+」收起来；往下滑或回到顶 → 出来
+(() => {
+  const last = new WeakMap();
+  const setHide = (on) => document.body.classList.toggle("scroll-hide", on);
+  document.addEventListener("scroll", (e) => {
+    const el = e.target === document ? document.scrollingElement : e.target;
+    if (!el || el.closest?.("dialog")) return;
+    const y = el.scrollTop, prev = last.get(el) ?? y; last.set(el, y);
+    if (y < 40) return setHide(false);
+    if (y - prev > 8) setHide(true); else if (prev - y > 8) setHide(false);
+  }, { capture: true, passive: true });
+  window.addEventListener("hashchange", () => setHide(false));
+})();

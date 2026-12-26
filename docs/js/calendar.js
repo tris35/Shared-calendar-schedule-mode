@@ -11,7 +11,7 @@ async function renderCalendar() {
   const yearView = state.calView === "year";
   const monthName = yearView ? new Date(Date.UTC(y, 0, 1)).toLocaleDateString(loc(), { year: "numeric", timeZone: "UTC" })
     : new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(loc(), { year: "numeric", month: PHONE() ? "short" : "long", timeZone: "UTC" }); // 手机：Nov 2026
-  $("#main").innerHTML = topBar(t("nav_calendar"), `<button class="btn ghost search-btn" id="search-btn" aria-label="${t("search")}">${ICON.search}<span class="t">${t("search")}</span></button>` + (canEdit() ? `<button class="icon-btn" id="trash-btn" aria-label="${t("trash")}" title="${t("trash")}">${ICON.trash}</button><button class="btn" id="new-ev" aria-label="${t("new_event")}">${ICON.plus}<span class="t">${t("new_event")}</span></button>` : "")) + `
+  $("#main").innerHTML = topBar(t("nav_calendar"), `<button class="btn ghost search-btn" id="search-btn" aria-label="${t("search")}">${ICON.search}<span class="t">${t("search")}</span></button>` + (canEdit() ? `<button class="icon-btn" id="trash-btn" aria-label="${t("trash")}" title="${t("trash")}">${ICON.trash}</button>` : "")) + (canEdit() ? `<button class="fab" id="new-ev" aria-label="${t("new_event")}" title="${t("new_event")}">${ICON.plus}</button>` : "") + `
     <section class="page wide">
       <button class="warn-bar" id="untag-bar" hidden></button>
       <div class="cal-head">

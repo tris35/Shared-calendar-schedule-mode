@@ -1214,3 +1214,18 @@ dialog.dt-dlg{max-width:min(420px,calc(calc(100*var(--vw)) - 24px))}
 .tl-ev.tl-narrow{padding:4px 4px}
 .tl-ev.tl-narrow span{display:none}
 .tl-ev.tl-narrow b{font-size:11.5px;line-height:1.2;overflow-wrap:anywhere}
+
+/* 日历右下角的圆形「+」新增活动；往上滑时和底部分页一起收起来 */
+.fab{position:fixed;right:20px;bottom:calc(28px + env(safe-area-inset-bottom,0px));z-index:45;width:58px;height:58px;border-radius:18px;border:none;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 10px 26px rgba(37,99,235,.45);cursor:pointer;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.fab svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+.fab:active{transform:scale(.94)}
+body.scroll-hide .fab{transform:translateY(calc(100% + 140px));opacity:0;pointer-events:none}
+@media (max-width:860px){
+  .fab{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+  .side{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+  body.scroll-hide .side{transform:translateY(calc(100% + 24px))}
+}
+.link-btn{background:none;border:none;padding:0 2px;color:var(--cyan,#38bdf8);text-decoration:underline;font:inherit;cursor:pointer}
+.btn.need-send{animation:need-send .9s ease 2;box-shadow:0 0 0 3px rgba(239,68,68,.55)}
+@keyframes need-send{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@media (prefers-reduced-motion:reduce){.fab,.side{transition:none}.btn.need-send{animation:none}}
