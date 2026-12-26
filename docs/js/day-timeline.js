@@ -19,10 +19,14 @@ function layoutDay(list, ymd) {
   let gid = 0, prevEnd = -1;
   for (const it of [...items].sort((x, y) => x.a - y.a || y.b - x.b)) { if (it.a >= prevEnd) gid++; it.gid = gid; prevEnd = Math.max(prevEnd, it.b); }
   // 长的先放（一样长：早的先放）；每个放在跟它重叠、已经放好的活动的上一层
+  // 开始和结束完全一样的活动：同一层，并排平分
   const placed = [];
   for (const it of [...items].sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.a - y.a)) {
+    const twin = placed.find((p) => p.a === it.a && p.b === it.b);
+    if (twin) { it.depth = twin.depth; it.twins = twin.twins; it.twins.push(it); placed.push(it); continue; }
     const under = placed.filter((p) => p.a < it.b && it.a < p.b);
     it.depth = under.length ? Math.max(...under.map((p) => p.depth)) + 1 : 0;
+    it.twins = [it];
     placed.push(it);
   }
   // 太多层：最多 MAX 层（手机 3、电脑 5），其余收进「+N」
@@ -32,7 +36,8 @@ function layoutDay(list, ymd) {
     const top = Math.min(deep.get(it.gid), MAX - 1), step = top ? Math.min(0.25, 0.7 / top) : 0;
     it.hidden = deep.get(it.gid) > MAX - 1 && it.depth >= MAX - 1;
     const d = Math.min(it.depth, MAX - 1);
-    it.left = d * step; it.w = 1 - d * step;
+    const n = it.twins.length, k = it.twins.indexOf(it), w = 1 - d * step;
+    it.left = d * step + (w * k) / n; it.w = w / n;
   }
   return items.sort((x, y) => x.depth - y.depth || x.a - y.a);
 }
