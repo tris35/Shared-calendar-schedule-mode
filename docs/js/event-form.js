@@ -406,6 +406,7 @@ function drawForm() {
         <textarea class="input" id="f-ptext" maxlength="2000" placeholder="${t("post_ph")}" style="min-height:58px">${esc(f.ptext || "")}</textarea>
         <div class="thumbs" id="f-pthumbs">${(f.pfiles || []).map((x) => `<img src="${x.url}" alt="">`).join("")}</div>
         <div class="row" style="justify-content:space-between"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="f-pfiles" accept="image/*" multiple hidden></label><button type="button" class="btn sm" id="f-padd">${t("post")}</button></div>
+        <p class="err" id="m-post" role="alert" hidden></p>
       </div></section>` : ""}
       <p class="err" id="f-err"></p>
     </div>
@@ -427,6 +428,7 @@ function drawForm() {
     $("#f-st", d)?.addEventListener("input", () => { if (f.errs.et) chkTime(); });
     fm.addEventListener("click", (e) => {
       if (e.target.closest("#f-padd")) { readForm(); queuePost(f); return drawForm(); }
+      if (e.target.closest("#f-pclear")) { readForm(); f.ptext = ""; f.pfiles = []; return drawForm(); }
       const rm = e.target.closest("[data-rmpost]"); if (rm) { readForm(); f.posts.splice(Number(rm.dataset.rmpost), 1); return drawForm(); }
       const rf = e.target.closest("[data-rmfile]"); if (rf) { readForm(); f.newFiles.splice(Number(rf.dataset.rmfile), 1); return drawForm(); }
       const x = e.target.closest("[data-tpl],[data-tick],[data-xb],[data-lab],#add-lab"); if (!x) return;
@@ -487,10 +489,22 @@ function readForm() {
   if ($("#f-person")) f.person_id = $("#f-person").value;
   $$("#ev-form [data-x]").forEach((i) => { f.extra = { ...(f.extra || {}), [i.dataset.x]: i.value.trim() }; });
 }
+// 留言 / 照片写了但还没按「发送」：不让保存或关掉，提醒先按发送（或清除）
+function unsentPost() {
+  if (!form || !document.getElementById("ev-form")) return false;
+  const tx = ($("#f-ptext")?.value || "").trim(), n = (form.pfiles || []).length;
+  if (!tx && !n) return false;
+  const m = $("#m-post"), b = $("#f-padd");
+  if (m) { m.innerHTML = `${esc(t("send_first"))} <button type="button" class="link-btn" id="f-pclear">${esc(t("clear_post"))}</button>`; m.hidden = false; }
+  b?.classList.remove("need-send"); void b?.offsetWidth; b?.classList.add("need-send");
+  chime("bad"); focusFirst(b);
+  return true;
+}
 async function saveForm() {
   const f = form;
   if (f.saving) return; // 同一个请求不发两次
   readForm();
+  if (unsentPost()) return;
   const err = (m) => { $("#f-err").textContent = m; chime("bad"); };
   $("#f-err").textContent = "";
   // 检查：错误放在那一格下面，跳到第一个错的地方（填好的都保留）

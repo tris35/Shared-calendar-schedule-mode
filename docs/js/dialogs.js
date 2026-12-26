@@ -30,7 +30,9 @@ function showDlg(sel, html, wire) {
   const d = $(sel);
   d.innerHTML = html;
   d.classList.remove("search-dlg");
-  d.onclick = (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); };
+  const blocked = () => typeof unsentPost === "function" && unsentPost();
+  d.onclick = (e) => { if ((e.target === d || e.target.closest("[data-close]")) && !blocked()) d.close(); };
+  d.oncancel = (e) => { if (blocked()) e.preventDefault(); };
   wire?.(d);
   // 只有第一次打开时有动画（之后重画内容不会闪）
   if (!d.open) { d.firstElementChild?.classList.add("anim"); d.showModal(); }
