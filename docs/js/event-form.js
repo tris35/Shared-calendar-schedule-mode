@@ -131,15 +131,38 @@ function rpNormalize(r, date) {
 }
 // TimeTree 的常用选项（跟着活动日期）
 function rpPresets(date) {
-  const [n, w] = nthOf(date);
   return [
     { l: t("rp_none"), r: rpBlank() },
     { l: t("rp_daily"), r: { ...rpBlank(), freq: "daily" } },
-    { l: t("rp_p_week", { w: wdName(w) }), r: { ...rpBlank(), freq: "weekly" } },
-    { l: t("rp_p_weekdays"), r: { ...rpBlank(), freq: "weekly", weekdays: [1, 2, 3, 4, 5] } },
-    { l: t("rp_p_nth", { n: nthShort(n), w: wdName(w) }), r: { ...rpBlank(), freq: "monthly", monthly_by: "nth" } },
+    { l: t("rp_weekly"), r: { ...rpBlank(), freq: "weekly" } },
+    { l: t("rp_monthly"), r: { ...rpBlank(), freq: "monthly" } },
     { l: t("rp_yearly"), r: { ...rpBlank(), freq: "yearly" } },
   ];
+}
+// 这一天是不是其中一次（跟后端 repeat.mts 的 hits 一样）：用来算「重复几次后」的最后一天
+function rpHits(r, first, d) {
+  if (d < first) return false;
+  const every = r.every || 1, diff = (a, b2) => Math.round((Date.parse(b2) - Date.parse(a)) / 86400000);
+  const [fy, fm, fd] = first.split("-").map(Number), [y, m, day] = d.split("-").map(Number);
+  if (r.freq === "daily") return diff(first, d) % every === 0;
+  if (r.freq === "weekly") {
+    const days = r.weekdays?.length ? r.weekdays : [ymdDow(first)], mon = ymdAdd(first, -((ymdDow(first) + 6) % 7));
+    return days.includes(ymdDow(d)) && Math.floor(diff(mon, d) / 7) % every === 0;
+  }
+  if (r.freq === "monthly") {
+    if (((y - fy) * 12 + (m - fm)) % every !== 0) return false;
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    if (r.monthly_by === "nth") return (r.nth?.length ? r.nth : [nthOf(first)]).some(([n, w]) => ymdDow(d) === w && (n === -1 ? day + 7 > dim : Math.ceil(day / 7) === n));
+    return (r.monthdays?.length ? r.monthdays : [fd]).includes(day);
+  }
+  if ((y - fy) % every !== 0 || m !== fm) return false;
+  if (fm === 2 && fd === 29 && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0))) return day === 28;
+  return day === fd;
+}
+function rpNthDate(r, first, n) {
+  let last = first, k = 0;
+  for (let i = 0, d = first; i < 40000 && k < n; i++, d = ymdAdd(d, 1)) if (rpHits(r, first, d)) { k++; last = d; }
+  return last;
 }
 const rpKey = (r) => JSON.stringify(rpBody(r));
 // 自订的说明：「每周的星期日」「每月第1个星期日」「每 2 个月的 6 日、20 日」
@@ -345,37 +368,40 @@ function openRepeatPicker(f) {
   };
   const editor = (c, focus) => {
     const opt = (v, l, x) => `<option value="${v}"${String(x) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
-    const sw = (attr, on, label) => `<label class="rp-sw"><span>${esc(label)}</span><span class="ef-switch"><input type="checkbox" ${attr}${on ? " checked" : ""}><i aria-hidden="true"></i></span></label>`;
+    c.end ||= c.until ? "date" : "never"; c.count ||= 10;
     let spec = "";
-    if (c.freq === "weekly") spec = `<h3 class="rp-h">${t("rp_spec")}</h3><div class="rp-box">${WD_ORDER.map((i) => sw(`data-wd="${i}"`, c.weekdays.includes(i), wdName(i))).join("")}</div>`;
+    // 每周：选星期一 … 日（可以几天）
+    if (c.freq === "weekly") spec = `<div class="rp-wd" role="group" aria-label="${t("rp_on")}">${WD_ORDER.map((i) => `<button type="button" data-wd="${i}" aria-pressed="${c.weekdays.includes(i)}" aria-label="${esc(wdName(i))}">${esc(fmtDay(ymdAdd("2026-12-13", i), { weekday: lang === "zh" ? "narrow" : "short" }))}</button>`).join("")}</div>`;
     if (c.freq === "monthly") {
-      spec = `<h3 class="rp-h">${t("rp_spec")}</h3><div class="rp-box"><div class="ef-row"><label for="rp-pat">${t("rp_pattern")}</label><select class="input" id="rp-pat">${opt("date", t("rp_pat_date"), c.monthly_by)}${opt("nth", t("rp_pat_nth"), c.monthly_by)}</select></div></div>`;
+      spec = `<div class="rp-box"><div class="ef-row"><label for="rp-pat">${t("rp_pattern")}</label><select class="input" id="rp-pat">${opt("date", t("rp_pat_date"), c.monthly_by)}${opt("nth", t("rp_pat_nth"), c.monthly_by)}</select></div></div>`;
       spec += c.monthly_by === "nth"
         ? `<div class="rp-box">${c.nth.map(([k, w], i) => `<div class="rp-nth"><select class="input" data-nk="${i}" aria-label="${t("rp_pat_nth")}">${NTHS.map((x) => opt(x, nthName(x), k)).join("")}</select><select class="input" data-nw="${i}" aria-label="${t("rp_on")}">${WD_ORDER.map((x) => opt(x, wdName(x), w)).join("")}</select>${c.nth.length > 1 ? `<button type="button" class="rp-rm" data-nrm="${i}" aria-label="${t("delete")}">×</button>` : ""}</div>`).join("")}
             <button type="button" class="rp-add" id="rp-add">＋ ${t("rp_add")}</button></div>`
         : `<div class="rp-days" role="group" aria-label="${t("rp_pat_date")}">${Array.from({ length: 31 }, (_, i) => i + 1).map((x) => `<button type="button" data-md="${x}" aria-pressed="${c.monthdays.includes(x)}">${x}</button>`).join("")}</div>`;
     }
+    const end = (v, label, extra) => `<label class="rp-endo"><input type="radio" name="rp-end" value="${v}"${c.end === v ? " checked" : ""}><span>${label}</span>${extra || ""}</label>`;
     d.innerHTML = `<div class="dlg cf rp"><h2>${t("rp_custom")}</h2><div class="rp-ed">
-      <div class="rp-box">
-        <div class="ef-row"><label for="rp-f">${t("rp_freq")}</label><select class="input" id="rp-f">${RP_FREQS.map((x) => opt(x, t("rp_" + x), c.freq)).join("")}</select></div>
-        <div class="ef-row"><label for="rp-n">${t("rp_every")}</label><span class="ef-rp-n"><input class="input" type="number" id="rp-n" min="1" max="99" inputmode="numeric" value="${esc(c.every)}"><span>${t("rp_u_" + c.freq)}</span></span></div>
-      </div>
-      <p class="rp-sum">${esc(rpSummary(c, f.date))}</p>
+      <div class="rp-box"><div class="ef-row"><label for="rp-n">${t("rp_cycle")}</label><span class="ef-rp-n"><span>${t("rp_each")}</span><input class="input" type="number" id="rp-n" min="1" max="99" inputmode="numeric" value="${esc(c.every)}"><select class="input" id="rp-f" aria-label="${t("rp_cycle")}">${RP_FREQS.map((x) => opt(x, t("rp_u_" + x), c.freq)).join("")}</select></span></div></div>
       ${spec}
-      <h3 class="rp-h">${t("rp_end_h")}</h3><div class="rp-box">${sw('id="rp-endsw"', !!c.until, t("rp_end_set"))}
-        ${c.until ? `<div class="ef-row"><label for="rp-until">${t("date")}</label><input class="input" type="date" id="rp-until" min="${esc(f.date)}" value="${esc(c.until)}" aria-describedby="rp-err"></div>` : ""}</div>
+      <p class="rp-sum">${esc(rpSummary(c, f.date))}</p>
+      <h3 class="rp-h">${t("rp_end_h")}</h3><div class="rp-box rp-end" role="radiogroup" aria-label="${t("rp_end_h")}">
+        ${end("never", t("rp_end_never"))}
+        ${end("date", t("rp_end_date"), `<input class="input" type="date" id="rp-until" min="${esc(f.date)}" value="${esc(c.until || ymdAdd(f.date, 90))}" aria-label="${t("rp_end_date")}" aria-describedby="rp-err"${c.end === "date" ? "" : " disabled"}>`)}
+        ${end("count", t("rp_end_count_a"), `<input class="input" type="number" id="rp-cnt" min="1" max="999" inputmode="numeric" value="${esc(c.count)}" aria-label="${t("rp_end_count_b")}"${c.end === "count" ? "" : " disabled"}><span>${t("rp_end_count_b")}</span>`)}
+      </div>
       <p class="f-msg" id="rp-err" hidden></p>
     </div><div class="cf-btns"><button type="button" class="btn ghost" id="rp-back">${t("cancel")}</button><button type="button" class="btn" id="rp-ok">${t("save")}</button></div></div>`;
     const read = () => {
       c.every = Math.max(1, Math.min(99, Math.round(Number($("#rp-n", d).value)) || 1));
-      if ($("#rp-until", d)) c.until = $("#rp-until", d).value || c.until;
+      c.count = Math.max(1, Math.min(999, Math.round(Number($("#rp-cnt", d).value)) || 1));
+      if (c.end === "date") c.until = $("#rp-until", d).value || c.until;
     };
     const redraw = (sel) => { read(); editor(c, sel); };
     $("#rp-n", d).oninput = () => { read(); $(".rp-sum", d).textContent = rpSummary(c, f.date); };
     $("#rp-f", d).onchange = (e) => { c.freq = e.target.value; redraw("#rp-f"); };
     $("#rp-pat", d)?.addEventListener("change", (e) => { c.monthly_by = e.target.value; redraw("#rp-pat"); });
-    d.querySelectorAll("[data-wd]").forEach((b) => (b.onchange = () => {
-      const i = Number(b.dataset.wd), next = b.checked ? [...c.weekdays, i] : c.weekdays.filter((x) => x !== i);
+    d.querySelectorAll("[data-wd]").forEach((b) => (b.onclick = () => {
+      const i = Number(b.dataset.wd), next = c.weekdays.includes(i) ? c.weekdays.filter((x) => x !== i) : [...c.weekdays, i];
       if (next.length) c.weekdays = next; // 至少留一天
       redraw(`[data-wd="${i}"]`);
     }));
@@ -388,14 +414,17 @@ function openRepeatPicker(f) {
     d.querySelectorAll("[data-nw]").forEach((s2) => (s2.onchange = () => { c.nth[Number(s2.dataset.nw)][1] = Number(s2.value); redraw(`[data-nw="${s2.dataset.nw}"]`); }));
     d.querySelectorAll("[data-nrm]").forEach((b) => (b.onclick = () => { c.nth.splice(Number(b.dataset.nrm), 1); redraw("#rp-add"); }));
     $("#rp-add", d)?.addEventListener("click", () => { c.nth.push([...nthOf(f.date)]); redraw("#rp-add"); });
-    $("#rp-endsw", d).onchange = (e) => { read(); c.until = e.target.checked ? c.until || ymdAdd(f.date, 90) : ""; editor(c, e.target.checked ? "#rp-until" : "#rp-endsw"); };
+    d.querySelectorAll('[name="rp-end"]').forEach((r) => (r.onchange = () => { read(); c.end = r.value; if (c.end === "date") c.until ||= ymdAdd(f.date, 90); editor(c, c.end === "date" ? "#rp-until" : c.end === "count" ? "#rp-cnt" : `[value="never"]`); }));
     $("#rp-back", d).onclick = list;
     $("#rp-ok", d).onclick = () => {
       read();
+      if (c.end === "never") c.until = "";
+      if (c.end === "count") c.until = rpNthDate(c, f.date, c.count); // 重复 N 次 = 第 N 次那天结束
       if (c.until && c.until < f.date) { const m = $("#rp-err", d); m.textContent = t("rp_until_bad"); m.hidden = false; $("#rp-until", d)?.setAttribute("aria-invalid", "true"); $("#rp-until", d)?.focus(); return; }
-      apply(c);
+      const { end: _e, count: _c, ...r } = c;
+      apply(r);
     };
-    (focus && d.querySelector(focus) || $("#rp-f", d)).focus();
+    (focus && d.querySelector(focus) || $("#rp-n", d)).focus();
   };
   d.onclick = (e) => { if (e.target === d) d.close(); };
   list();
