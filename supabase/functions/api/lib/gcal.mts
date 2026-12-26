@@ -242,10 +242,9 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
   // 规则：已经连到 Google 某个活动的行程，只改那一个活动，不另外建立副本。
   // 这个人还没有对应、但别人已经连到一个 Google 活动，而这个人也打得开它（例如共享的日历）→ 直接用那一个
   if (!prev) {
-    // 只用这个人还在同步的日历里的（取消勾选的日历不用 → 会在主日历建立一个）
-    const synced = new Set([l.calendar_id, ...(await db.listGoogleCals(l.user_id)).filter((c: any) => c.enabled).map((c: any) => c.calendar_id)]);
+    // 只用主日历里的（别的日历不写 → 会在主日历建立一个）
     for (const m of (await db.listEventGoogle(e.id)) as any[]) {
-      if (m.user_id === l.user_id || !m.google_event_id || !m.calendar_id || !synced.has(m.calendar_id)) continue;
+      if (m.user_id === l.user_id || !m.google_event_id || m.calendar_id !== l.calendar_id) continue;
       const r = await gfetch(l, `/calendars/${encodeURIComponent(m.calendar_id)}/events/${encodeURIComponent(m.google_event_id)}`);
       const ev: any = r.ok ? await r.json().catch(() => null) : null;
       if (ev && ev.status !== "cancelled") {
@@ -255,6 +254,8 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
       }
     }
   }
+  // 只写主日历：还连在别的 Google 日历（例如 tlwcalender）的活动不写，那个日历完全不动；取消勾选它之后才写进主日历
+  if (prev?.calendar_id && prev.calendar_id !== l.calendar_id) return { ok: true, skipped: true, otherCalendar: true };
   const gid = prev?.google_event_id || googleIdFor(e.id, l.user_id, s.secret);
   try {
     const json = JSON.stringify({ ...body, id: gid });
@@ -707,7 +708,7 @@ export async function syncAll(userId: number, siteUrl: string, opts: { deadline?
   const tz = (await getSettings()).timezone;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const from = wallToUtc(today, 0, 0, tz).toISOString(), to = wallToUtc(addDays(SYNC_ALL_UNTIL, 1), 0, 0, tz).toISOString();
-  const ids = await db.eventsNeedingGoogle(userId, l.app_calendar_id, from, to);
+  const ids = await db.eventsNeedingGoogle(userId, l.app_calendar_id, from, to, l.calendar_id);
   let ok = 0, failed = 0, lastError = "", rateLimited = false;
   for (const id of ids) {
     if (Date.now() > deadline) break;
@@ -721,7 +722,7 @@ export async function syncAll(userId: number, siteUrl: string, opts: { deadline?
     else { failed++; lastError = res.error; if (/rate ?limit|quota/i.test(String(res.error))) { rateLimited = true; break; } } // 还是太多 → 先停，下次再接着做
     await pause(gap);
   }
-  const left = (await db.eventsNeedingGoogle(userId, l.app_calendar_id, from, to)).length;
+  const left = (await db.eventsNeedingGoogle(userId, l.app_calendar_id, from, to, l.calendar_id)).length;
   return { from: today, to: SYNC_ALL_UNTIL, total: ids.length, ok, failed, left, lastError, rateLimited, done: left === 0 };
 }
 
