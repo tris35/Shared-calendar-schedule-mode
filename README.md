@@ -157,7 +157,12 @@ Create an OAuth client (Web application) in Google Cloud with redirect URI
 ---
 
 ## 🧪 Local test
-Needs Deno and a local Postgres:
+Run every test (the same ones GitHub runs on each push, see `.github/workflows/test.yml`) on an empty Postgres:
+```bash
+createdb caltest
+TEST_DB_URL=postgres://localhost/caltest ./test/run-all.sh
+```
+To run the app locally (needs Deno and a local Postgres):
 ```bash
 createdb cal
 for f in supabase/migrations/*.sql; do case $f in *0100_supabase*|*0500_keep_warm*) ;; *) psql -d cal -f "$f";; esac; done
