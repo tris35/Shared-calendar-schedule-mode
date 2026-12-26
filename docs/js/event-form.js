@@ -230,6 +230,9 @@ function openDtPicker(f, which, part) {
   const isStart = which === "start";
   const draft = { date: isStart ? f.date : (f.date2 || f.date), time: isStart ? f.st : (f.et || f.st || "10:00") };
   let mode = f.all_day ? "date" : part, view = draft.date.slice(0, 7);
+  // 双击（同一个选项 0.45 秒内点两下）＝选好直接确定；点了会重画，所以不用浏览器的 dblclick
+  let last = { k: "", t: 0 };
+  const tap = (k) => { const n = Date.now(), prev = last; last = { k, t: n }; return n - prev.t < 450 ? prev.k : null; };
   const dows = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(loc(), { weekday: "narrow", timeZone: "UTC" }));
   const draw = (focus) => {
     const [vy, vm] = view.split("-").map(Number);
@@ -249,9 +252,11 @@ function openDtPicker(f, which, part) {
       <div class="cf-btns"><button type="button" class="btn ghost" id="dt-x">${t("cancel")}</button><button type="button" class="btn" id="dt-ok">${t("dt_ok")}</button></div></div>`;
     d.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { mode = b.dataset.mode; if (mode === "date") view = draft.date.slice(0, 7); draw(`[data-mode="${mode}"]`); }));
     d.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => { const x = new Date(Date.UTC(vy, vm - 1 + Number(b.dataset.nav), 1)); view = x.toISOString().slice(0, 7); draw(`[data-nav="${b.dataset.nav}"]`); }));
-    d.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { draft.date = b.dataset.day; view = draft.date.slice(0, 7); if (!f.all_day) { mode = "time"; draw(`[data-h="${draft.time.slice(0, 2)}"]`); } else draw(`[data-day="${draft.date}"]`); }));
-    d.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { draft.time = b.dataset.h + draft.time.slice(2); draw(`[data-h="${b.dataset.h}"]`); }));
-    d.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { draft.time = draft.time.slice(0, 3) + b.dataset.m; draw(`[data-m="${b.dataset.m}"]`); }));
+    const ok = () => $("#dt-ok", d)?.click();
+    d.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { const p = tap("d" + b.dataset.day); draft.date = b.dataset.day; if (p === "d" + b.dataset.day) return ok(); view = draft.date.slice(0, 7); if (!f.all_day) { mode = "time"; draw(`[data-h="${draft.time.slice(0, 2)}"]`); } else draw(`[data-day="${draft.date}"]`); }));
+    // 双击日期时，第二下会落在刚换出来的小时上 → 当成双击日期，确定，不改时间
+    d.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { const p = tap("h" + b.dataset.h); if (p?.startsWith("d")) return ok(); draft.time = b.dataset.h + draft.time.slice(2); if (p === "h" + b.dataset.h) return ok(); draw(`[data-h="${b.dataset.h}"]`); }));
+    d.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { const p = tap("m" + b.dataset.m); draft.time = draft.time.slice(0, 3) + b.dataset.m; if (p === "m" + b.dataset.m) return ok(); draw(`[data-m="${b.dataset.m}"]`); }));
     $("#dt-x", d).onclick = () => d.close();
     $("#dt-ok", d).onclick = () => { applyDt(f, which, draft); d.close(); drawForm(); $(`[data-dt="${which}"][data-part="${part}"]`)?.focus(); };
     const on = (focus && d.querySelector(focus)) || d.querySelector('.dt-opt[aria-pressed="true"], .dt-day[aria-pressed="true"]');

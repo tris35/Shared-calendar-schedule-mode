@@ -1194,9 +1194,14 @@ dialog.dt-dlg{max-width:min(420px,calc(calc(100*var(--vw)) - 24px))}
   /* 新增／修改活动：跟一天的时间表一样大，分两栏 */
   dialog#dlg:has(> form.ef){width:min(1100px,calc(calc(100*var(--vw)) - 48px));max-width:min(1100px,calc(calc(100*var(--vw)) - 48px));height:calc(calc(100*var(--dvh)) - 48px);max-height:calc(calc(100*var(--dvh)) - 48px)}
   dialog#dlg > form.ef{height:100%;max-height:none}
-  dialog#dlg > form.ef > .dlg-body{flex:1;display:block;column-count:2;column-gap:36px;column-rule:1px solid var(--line)}
-  dialog#dlg > form.ef > .dlg-body > *{break-inside:avoid}
-  dialog#dlg > form.ef > .dlg-body > .ef-top{column-span:all;margin-bottom:8px}
+  /* 两栏：左＝时间、标签；右＝备注、照片与留言（只会往下卷，不会往旁边跑） */
+  dialog#dlg > form.ef > .dlg-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;row-gap:0;align-content:start;overflow-x:hidden}
+  dialog#dlg > form.ef > .dlg-body > *{grid-column:1/-1}
+  dialog#dlg > form.ef > .dlg-body > .ef-time{grid-column:1;grid-row:2}
+  dialog#dlg > form.ef > .dlg-body > .ef-label{grid-column:1;grid-row:3}
+  dialog#dlg > form.ef > .dlg-body > .ef-note{grid-column:2;grid-row:2}
+  dialog#dlg > form.ef > .dlg-body > .ef-posts{grid-column:2;grid-row:3}
+  dialog#dlg > form.ef > .dlg-body > .ef-label,dialog#dlg > form.ef > .dlg-body > .ef-posts{align-self:start}
 }
 /* 手机上窄窄的活动：只放标题（时间点进去看），标题才放得下 */
 .tl-ev.tl-narrow{padding:4px 4px}
