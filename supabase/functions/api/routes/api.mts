@@ -10,7 +10,7 @@ import * as rep from "../lib/repeat.mts";
 import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from "../lib/settings.mts";
 import { buildBackup } from "../lib/backup.mts";
 import { chat, claudeEnabled } from "../lib/claude.mts";
-import { syncEvent, syncQueue, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "../lib/gcal.mts";
+import { syncEvent, syncQueue, syncAll, retryPendingDeletes, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "../lib/gcal.mts";
 import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "../lib/auth.mts";
 import { tr, langFrom, normLang, LANG_CODES, desc } from "../lib/i18n.mts";
 
@@ -724,7 +724,8 @@ export async function handleApi(req: Request): Promise<Response> {
       if (seg[1] === "calendars" && seg[2] && method === "PUT") {
         const r = await setCalendarEnabled(gu, decodeURIComponent(seg[2]), !!(await body()).enabled);
         later(ensureWatch(gu, siteUrl));
-        return Response.json(r);
+        if (r.unlinked.length) later(syncQueue(r.unlinked, siteUrl)); // 失去对应的活动 → 写进主日历（没做完的由 sync-all 接着做）
+        return Response.json({ ok: true, unlinked: r.unlinked.length });
       }
       // 改成和另一个 Google 日历双向同步（例如「拍摄」）
       if (seg[1] === "sync-calendar" && method === "POST") {
@@ -737,24 +738,12 @@ export async function handleApi(req: Request): Promise<Response> {
         const force = !!(await body()).force; // 切换日历后的第一次完整读取：网页会连续呼叫直到 done
         later(ensureWatch(gu, siteUrl)); // 确保 Google 有变更会马上通知（已开通就不做事）
         later(retryFailedSyncs(siteUrl, gu)); // 之前同步失败的行程自动再试
+        later(retryPendingDeletes(gu)); // 之前从 Google 删不掉的再试
         return Response.json(await pullFromGoogle(gu, siteUrl, { minSeconds: force ? 0 : 15 }));
       }
       if (seg[1] === "sync-all" && method === "POST") {
-        // 同步最近 60 天到未来 1 年的行程（每次最多约 45 秒，没做完可再按一次）
-        const from = new Date(Date.now() - 60 * 86400000).toISOString(), to = new Date(Date.now() + 365 * 86400000).toISOString();
-        const gl2: any = await db.getGoogleLink(gu);
-        const events = await db.listEvents({ from, to, calendarId: gl2?.app_calendar_id ?? -1 });
-        const deadline = Date.now() + 45_000;
-        let ok = 0, failed = 0, lastError = "";
-        for (const e of events) {
-          if (Date.now() > deadline) break;
-          // 只补上 Google 还没有的（已经同步好的不重写，避免改掉 Google 上的资料）
-          const m: any = await db.getEventGoogle(e.id, gu);
-          if (m && !m.error) { ok++; continue; }
-          const res: any = await syncEvent(e.id, siteUrl, gu);
-          if (res.ok) ok++; else if (!res.skipped) { failed++; lastError = res.error; }
-        }
-        return Response.json({ total: events.length, ok, failed, lastError, done: ok + failed >= events.length });
+        // 今天到 2029-12-31、还没写进 Google 的活动 → 写进去（没有对应的 → 主日历）。每次约 45 秒，done: false 就再呼叫一次
+        return Response.json(await syncAll(gu, siteUrl));
       }
     }
 

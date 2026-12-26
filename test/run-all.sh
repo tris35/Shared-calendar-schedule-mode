@@ -13,7 +13,7 @@ done
 failed=()
 deno test -A --config "$CFG" test/dashboard.test.ts || failed+=(dashboard)
 # v2.test.ts 还没更新（有几项已经过时），先不跑
-for t in flow details repeat recurring readonly-google; do
+for t in flow details repeat recurring readonly-google main-calendar; do
   echo "===== $t ====="
   deno run -A --config "$CFG" "test/$t.test.ts" || failed+=("$t")
 done

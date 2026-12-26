@@ -242,8 +242,10 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
   // 规则：已经连到 Google 某个活动的行程，只改那一个活动，不另外建立副本。
   // 这个人还没有对应、但别人已经连到一个 Google 活动，而这个人也打得开它（例如共享的日历）→ 直接用那一个
   if (!prev) {
+    // 只用这个人还在同步的日历里的（取消勾选的日历不用 → 会在主日历建立一个）
+    const synced = new Set([l.calendar_id, ...(await db.listGoogleCals(l.user_id)).filter((c: any) => c.enabled).map((c: any) => c.calendar_id)]);
     for (const m of (await db.listEventGoogle(e.id)) as any[]) {
-      if (m.user_id === l.user_id || !m.google_event_id || !m.calendar_id) continue;
+      if (m.user_id === l.user_id || !m.google_event_id || !m.calendar_id || !synced.has(m.calendar_id)) continue;
       const r = await gfetch(l, `/calendars/${encodeURIComponent(m.calendar_id)}/events/${encodeURIComponent(m.google_event_id)}`);
       const ev: any = r.ok ? await r.json().catch(() => null) : null;
       if (ev && ev.status !== "cancelled") {
@@ -290,6 +292,7 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
     }
     // 记住我们写入的版本：之后从 Google 读回时，看到同一个版本就知道是自己写的，不会当成别人修改
     await db.setEventGoogle(e.id, l.user_id, { google_event_id: gid, calendar_id: calId, etag: saved.etag ?? null });
+    await db.removePendingDelete(l.user_id, calId, gid); // 从回收站复原的：之前排着要删的那一笔不要再删
     return { ok: true };
   } catch (err: any) {
     const error = String(err?.message || err);
@@ -325,18 +328,40 @@ export async function syncEvent(eventId: number, siteUrl: string, onlyUserId?: n
   return failed.length ? { ok: false, error: failed[0].error } : { ok: true };
 }
 
-/** 行程被删除前先取对应，删除后再删掉每个人 Google 日历上的那一笔 */
+/** 行程被删除前先取对应，删除后再删掉每个人 Google 日历上的那一笔。
+ *  先记下「要删」，删成功才拿掉：失败（例如 Google 说太多请求）会自动再试，读取 Google 时也会略过它，不会被读回 App */
 export async function deleteGoogleEvents(mappings: { user_id: number; google_event_id: string; calendar_id?: string | null }[]) {
   if (!WRITE_TO_GOOGLE || !mappings.length) return;
   const links = new Map((await db.listGoogleLinks()).map((l: any) => [l.user_id, l]));
-  for (const m of mappings) {
-    const l: any = links.get(m.user_id);
-    if (!l) continue;
-    try {
-      const res = await gfetch(l, `/calendars/${encodeURIComponent(m.calendar_id || l.calendar_id)}/events/${encodeURIComponent(m.google_event_id)}`, { method: "DELETE" });
-      if (!res.ok && res.status !== 404 && res.status !== 410) console.error("[Google 日历] 删除失败：", await gerror(res));
-    } catch (err) { console.error("[Google 日历] 删除失败：", err); }
+  const rows = mappings.filter((m) => links.has(m.user_id) && m.google_event_id)
+    .map((m) => ({ user_id: m.user_id, calendar_id: m.calendar_id || (links.get(m.user_id) as any).calendar_id, google_event_id: m.google_event_id }));
+  await db.addPendingDeletes(rows);
+  for (const r of rows) await deleteOneFromGoogle(links.get(r.user_id), r);
+}
+async function deleteOneFromGoogle(l: any, r: { user_id: number; calendar_id: string; google_event_id: string }) {
+  try {
+    const res = await gfetch(l, `/calendars/${encodeURIComponent(r.calendar_id)}/events/${encodeURIComponent(r.google_event_id)}`, { method: "DELETE" });
+    if (res.ok || res.status === 404 || res.status === 410) { await db.removePendingDelete(r.user_id, r.calendar_id, r.google_event_id); return true; }
+    const err = await gerror(res);
+    console.error("[Google 日历] 删除失败，之后再试：", err);
+    await db.failPendingDelete(r.user_id, r.calendar_id, r.google_event_id, err);
+  } catch (err: any) {
+    console.error("[Google 日历] 删除失败，之后再试：", err);
+    await db.failPendingDelete(r.user_id, r.calendar_id, r.google_event_id, String(err?.message || err)).catch(() => {});
   }
+  return false;
+}
+/** 之前从 Google 删不掉的再试一次 */
+export async function retryPendingDeletes(userId: number | null = null, deadline = Date.now() + 10_000) {
+  const links = new Map((await db.listGoogleLinks()).map((l: any) => [l.user_id, l]));
+  let done = 0;
+  for (const r of (await db.listPendingDeletes(userId)) as any[]) {
+    if (Date.now() > deadline) break;
+    const l = links.get(r.user_id);
+    if (!l) { await db.removePendingDelete(r.user_id, r.calendar_id, r.google_event_id); continue; } // 已经取消连接
+    if (await deleteOneFromGoogle(l, r)) done++;
+  }
+  return done;
 }
 
 /** 只读检查一个 Google 日历：每一笔活动在 App 里是对应到活动 / 双胞胎 / 已删除的活动 / 没有对应。只读 Google，结果存进 sync_audit */
@@ -492,45 +517,35 @@ export async function listSyncCalendars(userId: number) {
   })).sort((a: any, b: any) => Number(b.primary) - Number(a.primary) || String(a.name).localeCompare(String(b.name)));
 }
 // 把 Google 上的日历清单记下来：新日历 → 默认勾选；在 Google 删掉的日历 → 拿掉
-async function refreshCalendars(l: any) {
+async function refreshCalendars(l: any, unlinked?: number[]) {
   const cals = await ownedCalendars(l);
   const known = new Map((await db.listGoogleCals(l.user_id)).map((c: any) => [c.calendar_id, c]));
   for (const c of cals) if (!known.has(c.id) || (known.get(c.id) as any).name !== c.name || (known.get(c.id) as any).color !== (c.color ?? null))
     await db.upsertGoogleCal(l.user_id, c.id, c.name, c.color ?? null, !(c.shared && !known.has(c.id))); // 共享过来的新日历：先不勾，管理员自己选
   for (const id of known.keys()) if (!cals.some((c) => c.id === id) && id !== l.calendar_id) {
-    // 这个日历在 Google 被删掉了 → 从它来的行程也从 App 删掉（以及其他人 Google 里的副本）
+    // 这个日历在 Google 不见了 → 只拿掉对应（App 的活动、照片、留言全部保留；之后会写进主日历）
     await stopCalWatch(l, known.get(id));
-    for (const { event_id } of await db.eventsFromCalendar(l.user_id, id)) {
-      const others = (await db.listEventGoogle(event_id)).filter((m: any) => m.user_id !== l.user_id);
-      if (await db.deleteEvent(event_id)) {
-        await deleteGoogleEvents(others as any);
-      }
-    }
+    unlinked?.push(...(await db.forgetGoogleCalendar(l.user_id, id)));
     await db.removeGoogleCal(l.user_id, id);
   }
   await db.applyCalendarColors(l.user_id); // 没有自己颜色的行程 → 用 Google 日历本身的颜色（和 Google 上看到的一样）
   return db.listGoogleCals(l.user_id);
 }
 
-/** 勾选 / 取消勾选某个日历。取消：App 里来自那个日历的行程会从 App 拿掉（Google 上不动） */
+/** 勾选 / 取消勾选某个日历。取消：只拿掉那个日历的对应，App 的活动全部保留（之后写进主日历）；那个 Google 日历完全不动 */
 export async function setCalendarEnabled(userId: number, calendarId: string, enabled: boolean) {
   const l: any = await db.getGoogleLink(userId);
   if (!l) throw new Error("你还没连接 Google 日历");
   if (calendarId === l.calendar_id && !enabled) throw new Error("主日历一定要同步（App 新增的行程会写进这里）");
   const cal = (await db.listGoogleCals(userId)).find((c: any) => c.calendar_id === calendarId);
   if (!cal) throw new Error("找不到这个日历");
+  let unlinked: number[] = [];
   if (!enabled) {
     await stopCalWatch(l, cal);
-    for (const { event_id } of await db.eventsFromCalendar(userId, calendarId)) {
-      // 只删 App 里的（和其他人 Google 里的副本）；这个人自己的 Google 日历不动
-      const others = (await db.listEventGoogle(event_id)).filter((m: any) => m.user_id !== userId);
-      if (await db.deleteEvent(event_id)) {
-        await deleteGoogleEvents(others as any);
-      }
-    }
+    unlinked = await db.forgetGoogleCalendar(userId, calendarId);
   }
   await db.setCalEnabled(userId, calendarId, enabled); // 重新勾选 → 下次读取会全部重新读入
-  return { ok: true };
+  return { ok: true, unlinked };
 }
 
 async function pullOnce(userId: number, siteUrl: string, deadline: number) {
@@ -548,7 +563,8 @@ async function pullOnce(userId: number, siteUrl: string, deadline: number) {
   };
   let done = true;
   try {
-    const cals = (await refreshCalendars(l)).filter((c: any) => c.enabled)
+    const unlinked: number[] = [];
+    const cals = (await refreshCalendars(l, unlinked)).filter((c: any) => c.enabled)
       .sort((a: any, b: any) => Number(b.calendar_id === l.calendar_id) - Number(a.calendar_id === l.calendar_id)); // 主日历先读
     // 一个一个日历读（同时读的话，两个日历里一样的活动可能被同时建立两次）
     for (const cal of cals) {
@@ -560,6 +576,7 @@ async function pullOnce(userId: number, siteUrl: string, deadline: number) {
     // 推给其他人的 Google 日历（这个人的 Google 本来就有这一笔，不用再写，否则会重复）
     for (const id of ctx.createdIds) { if (Date.now() > deadline + 8_000) break; await syncEvent(id, siteUrl, undefined, userId); }
     for (const id of ctx.touched) { if (Date.now() > deadline + 8_000) break; await syncEvent(id, siteUrl, undefined, userId); }
+    for (const id of unlinked) { if (Date.now() > deadline + 8_000) break; await syncEvent(id, siteUrl, userId); await pause(250); } // 日历不见了 → 写进主日历
     return { ok: true, created: ctx.created, updated: ctx.updated, deleted: ctx.deleted, done };
   } catch (err: any) {
     console.error(`[Google 日历] 从 ${l.gmail} 读取失败：`, err?.message || err);
@@ -590,6 +607,7 @@ async function pullCalendar(ctx: any, cal: any) {
   const timeMax = new Date(passStart + WINDOW_AHEAD_DAYS * 86400_000).toISOString();
   const known = new Map<string, any>((await db.listCalMappings(userId, calId)).map((m: any) => [m.google_event_id, m]));
   const twins = new Map<string, any>((await db.listTwins(userId, calId)).map((t: any) => [t.google_event_id, t])); // 另一个日历已经有一样的 → 不重复显示
+  const pendingDel = await db.pendingDeleteIds(userId, calId); // App 已经删掉、Google 还没删成功的 → 不要读回来
   for (;;) {
     const q = new URLSearchParams({ maxResults: "2500", singleEvents: "true", timeMin, timeMax }); // 一次最多 2500 笔：少几趟来回，比较快
     if (pageToken) q.set("pageToken", pageToken);
@@ -602,6 +620,7 @@ async function pullCalendar(ctx: any, cal: any) {
     const seen: string[] = [];
     for (const ev of data.items || []) {
       if (ev.status === "cancelled") continue;
+      if (pendingDel.has(ev.id)) continue;
       seen.push(ev.id);
       const map = known.get(ev.id);
       if (map) {
@@ -676,6 +695,36 @@ async function pullCalendar(ctx: any, cal: any) {
   }
 }
 
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const SYNC_ALL_UNTIL = "2029-12-31";
+/** 把今天到 2029-12-31、还没写进这个人 Google 的活动写进去（没有对应的 → 主日历）。
+ *  一个一个来，每个之间停一下；Google 说太多请求就等一下再试。时间到了还没做完 → done: false，再呼叫一次会接着做 */
+export async function syncAll(userId: number, siteUrl: string, opts: { deadline?: number; gapMs?: number; waitMs?: number } = {}) {
+  const deadline = opts.deadline ?? Date.now() + 45_000, gap = opts.gapMs ?? 300, wait = opts.waitMs ?? 8_000;
+  const l: any = await db.getGoogleLink(userId);
+  if (!l?.app_calendar_id) throw new Error("这个日历还没连接 Google 日历");
+  await retryPendingDeletes(userId, Math.min(deadline, Date.now() + 10_000));
+  const tz = (await getSettings()).timezone;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const from = wallToUtc(today, 0, 0, tz).toISOString(), to = wallToUtc(addDays(SYNC_ALL_UNTIL, 1), 0, 0, tz).toISOString();
+  const ids = await db.eventsNeedingGoogle(userId, l.app_calendar_id, from, to);
+  let ok = 0, failed = 0, lastError = "", rateLimited = false;
+  for (const id of ids) {
+    if (Date.now() > deadline) break;
+    let res: any = await syncEvent(id, siteUrl, userId);
+    // 403 / 429 Rate Limit：等一下再试（最多 3 次）
+    for (let i = 0; i < 3 && !res.ok && /rate ?limit|quota|太多/i.test(String(res.error || "")) && Date.now() + wait < deadline; i++) {
+      await pause(wait * (i + 1));
+      res = await syncEvent(id, siteUrl, userId);
+    }
+    if (res.ok || res.skipped) ok++;
+    else { failed++; lastError = res.error; if (/rate ?limit|quota/i.test(String(res.error))) { rateLimited = true; break; } } // 还是太多 → 先停，下次再接着做
+    await pause(gap);
+  }
+  const left = (await db.eventsNeedingGoogle(userId, l.app_calendar_id, from, to)).length;
+  return { from: today, to: SYNC_ALL_UNTIL, total: ids.length, ok, failed, left, lastError, rateLimited, done: left === 0 };
+}
+
 /** 自动重试：之前同步到 Google 失败的行程再试一次 */
 /** 一次同步很多活动：一个一个来，每个之间停一下，Google 才不会说「太多请求」；时间到了没做完的会由自动重试接手 */
 export async function syncQueue(eventIds: number[], siteUrl: string, deadline = Date.now() + 120_000) {
@@ -724,6 +773,7 @@ export async function pullAll(siteUrl: string) {
     await pullFromGoogle(l.user_id, siteUrl, { minSeconds: 120, deadline });
   }
   await retryFailedSyncs(siteUrl, null, deadline + 5_000).catch((e) => console.error(e));
+  await retryPendingDeletes(null, deadline + 10_000).catch((e) => console.error(e)); // 之前从 Google 删不掉的再试
 }
 
 // ---------- 快速同步：Google 推送通知 ----------
