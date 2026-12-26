@@ -208,6 +208,75 @@ function openRemindPicker(f) {
   d.showModal();
 }
 
+// 表单里：「开始 [日期] [时间]」「结束 [日期] [时间]」两行；点日期或时间打开选择框
+// 值还是放在原本的 #f-date / #f-date2 / #f-st / #f-et（隐藏），保存和检查的程式不用改
+function dtRowsHtml(f) {
+  const d2 = f.date2 || f.date;
+  const chip = (which, part, text, err, msg) => `<button type="button" class="dt-chip${part === "time" ? " dt-time" : ""}" data-dt="${which}" data-part="${part}" aria-haspopup="dialog" aria-label="${t(which)} ${esc(text)}"${msg ? ` aria-describedby="${msg}"` : ""}${err ? ' aria-invalid="true"' : ""}>${esc(text)}</button>`;
+  return `<input type="hidden" id="f-date" value="${f.date}"><input type="hidden" id="f-date2" value="${d2}">
+    ${f.all_day ? "" : `<input type="hidden" id="f-st" value="${f.st}"><input type="hidden" id="f-et" value="${f.et}">`}
+    <div class="ef-row ef-dt"><span class="ef-lbl">${t("start")}</span><span class="dt-chips">${chip("start", "date", fmtDay(f.date))}${f.all_day ? "" : chip("start", "time", f.st)}</span></div>
+    <div class="ef-row ef-dt"><span class="ef-lbl">${t("end")}</span><span class="dt-chips">${chip("end", "date", fmtDay(d2), f.errs?.date2, "m-date2")}${f.all_day ? "" : chip("end", "time", f.et || "—", f.errs?.et, "m-et")}</span></div>
+    <p class="f-msg" id="m-date2" ${f.errs?.date2 ? "" : "hidden"}>${esc(f.errs?.date2 || "")}</p>
+    ${f.all_day ? "" : `<p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}`;
+}
+// 日期 + 时间 → 分钟数（只用来比较和算长度，不管时区）
+const dtMin = (ymd, hm) => Date.parse(ymd + "T00:00:00Z") / 60000 + (hm ? Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5)) : 0);
+const dtFromMin = (m) => { const x = new Date(m * 60000).toISOString(); return { date: x.slice(0, 10), time: x.slice(11, 16) }; };
+function openDtPicker(f, which, part) {
+  readForm();
+  let d = document.getElementById("dt-dlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "dt-dlg"; d.className = "confirm-dlg dt-dlg"; document.body.append(d); }
+  const isStart = which === "start";
+  const draft = { date: isStart ? f.date : (f.date2 || f.date), time: isStart ? f.st : (f.et || f.st || "10:00") };
+  let mode = f.all_day ? "date" : part, view = draft.date.slice(0, 7);
+  const dows = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(loc(), { weekday: "narrow", timeZone: "UTC" }));
+  const draw = (focus) => {
+    const [vy, vm] = view.split("-").map(Number);
+    const lead = (new Date(Date.UTC(vy, vm - 1, 1)).getUTCDay() + 6) % 7;
+    const cells = Array.from({ length: 42 }, (_, i) => new Date(Date.UTC(vy, vm - 1, 1 - lead + i)).toISOString().slice(0, 10));
+    const title = new Date(Date.UTC(vy, vm - 1, 15)).toLocaleDateString(loc(), { year: "numeric", month: "long", timeZone: "UTC" });
+    const hh = draft.time.slice(0, 2), mm = draft.time.slice(3, 5);
+    const mins = [...new Set(["00", "15", "30", "45", mm])].sort();
+    const body = mode === "date"
+      ? `<div class="dt-cal"><div class="dt-mh"><button type="button" class="dt-nav" data-nav="-1" aria-label="${t("dt_prev")}">‹</button><b>${esc(title)}</b><button type="button" class="dt-nav" data-nav="1" aria-label="${t("dt_next")}">›</button></div>
+        <div class="dt-grid">${dows.map((w) => `<span class="dt-dow">${esc(w)}</span>`).join("")}${cells.map((c) => `<button type="button" class="dt-day${c.slice(0, 7) !== view ? " out" : ""}" data-day="${c}" aria-pressed="${c === draft.date}" aria-label="${esc(fmtDay(c, { year: "numeric", month: "long", day: "numeric", weekday: "long" }))}">${Number(c.slice(8))}</button>`).join("")}</div></div>`
+      : `<div class="dt-clock"><div class="dt-col"><span class="dt-ch">${t("dt_hour")}</span><div class="dt-list">${Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")).map((h) => `<button type="button" class="dt-opt" data-h="${h}" aria-pressed="${h === hh}">${h}</button>`).join("")}</div></div>
+        <div class="dt-col"><span class="dt-ch">${t("dt_min")}</span><div class="dt-list">${mins.map((m) => `<button type="button" class="dt-opt" data-m="${m}" aria-pressed="${m === mm}">${m}</button>`).join("")}</div></div></div>`;
+    d.innerHTML = `<div class="dlg cf dt"><h2>${t(isStart ? "dt_pick_start" : "dt_pick_end")}</h2>
+      <div class="ef-row ef-dt"><span class="ef-lbl">${t(which)}</span><span class="dt-chips"><button type="button" class="dt-chip" data-mode="date" aria-pressed="${mode === "date"}">${esc(fmtDay(draft.date))}</button>${f.all_day ? "" : `<button type="button" class="dt-chip dt-time" data-mode="time" aria-pressed="${mode === "time"}">${draft.time}</button>`}</span></div>
+      ${body}
+      <div class="cf-btns"><button type="button" class="btn ghost" id="dt-x">${t("cancel")}</button><button type="button" class="btn" id="dt-ok">${t("dt_ok")}</button></div></div>`;
+    d.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { mode = b.dataset.mode; if (mode === "date") view = draft.date.slice(0, 7); draw(`[data-mode="${mode}"]`); }));
+    d.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => { const x = new Date(Date.UTC(vy, vm - 1 + Number(b.dataset.nav), 1)); view = x.toISOString().slice(0, 7); draw(`[data-nav="${b.dataset.nav}"]`); }));
+    d.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { draft.date = b.dataset.day; view = draft.date.slice(0, 7); if (!f.all_day) { mode = "time"; draw(`[data-h="${draft.time.slice(0, 2)}"]`); } else draw(`[data-day="${draft.date}"]`); }));
+    d.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { draft.time = b.dataset.h + draft.time.slice(2); draw(`[data-h="${b.dataset.h}"]`); }));
+    d.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { draft.time = draft.time.slice(0, 3) + b.dataset.m; draw(`[data-m="${b.dataset.m}"]`); }));
+    $("#dt-x", d).onclick = () => d.close();
+    $("#dt-ok", d).onclick = () => { applyDt(f, which, draft); d.close(); drawForm(); $(`[data-dt="${which}"][data-part="${part}"]`)?.focus(); };
+    const on = (focus && d.querySelector(focus)) || d.querySelector('.dt-opt[aria-pressed="true"], .dt-day[aria-pressed="true"]');
+    on?.focus(); on?.scrollIntoView?.({ block: "center" });
+  };
+  d.onclick = (e) => { if (e.target === d) d.close(); };
+  draw();
+  d.showModal();
+}
+// 确定：改开始 → 结束跟着移（长度不变）；改结束 → 早过开始就改成开始后 1 小时（全天：同一天）
+function applyDt(f, which, v) {
+  const d2 = f.date2 || f.date;
+  if (which === "start") {
+    if (f.all_day) { const span = Math.max(0, dtMin(d2) - dtMin(f.date)); f.date = v.date; f.date2 = dtFromMin(dtMin(v.date) + span).date; return; }
+    const span = f.et ? dtMin(d2, f.et) - dtMin(f.date, f.st) : null;
+    f.date = v.date; f.st = v.time;
+    if (span == null) f.date2 = v.date;
+    else { const e = dtFromMin(dtMin(v.date, v.time) + Math.max(span, 60)); f.date2 = e.date; f.et = e.time; }
+  } else if (f.all_day) {
+    f.date2 = v.date < f.date ? f.date : v.date;
+  } else if (dtMin(v.date, v.time) > dtMin(f.date, f.st)) { f.date2 = v.date; f.et = v.time; }
+  else { const e = dtFromMin(dtMin(f.date, f.st) + 60); f.date2 = e.date; f.et = e.time; }
+  if (f.errs) { f.errs.date2 = ""; f.errs.et = ""; }
+}
+
 // 表单里：「重复　每周的星期四 ›」一行，点了打开选单
 function repeatHtml(f) {
   const r = f.repeat || (f.repeat = rpBlank());
@@ -315,12 +384,7 @@ function drawForm() {
       <section class="ef-sec ef-time"><span class="ef-ico" aria-hidden="true">${ICON.clock}</span><div class="ef-main">
         <span class="ef-cap">${t("time")}</span>
         <label class="ef-switch"><span>${t("all_day")}</span><input type="checkbox" id="f-allday" ${f.all_day ? "checked" : ""}><i aria-hidden="true"></i></label>
-        <div class="ef-row"><label for="f-date">${t("date")}</label><input class="input" type="date" id="f-date" value="${f.date}"></div>
-        <div class="ef-row"><label for="f-date2">${t("end_date")}</label><input class="input" type="date" id="f-date2" min="${f.date}" value="${f.date2 || f.date}" aria-describedby="m-date2" ${f.errs?.date2 ? 'aria-invalid="true"' : ""}></div>
-        <p class="f-msg" id="m-date2" ${f.errs?.date2 ? "" : "hidden"}>${esc(f.errs?.date2 || "")}</p>
-        ${f.all_day ? "" : `<div class="ef-row"><label for="f-st">${t("start")}</label><input class="input" type="time" id="f-st" value="${f.st}"></div>
-        <div class="ef-row"><label for="f-et">${t("end")}</label><input class="input" type="time" id="f-et" value="${f.et}" aria-describedby="m-et" ${f.errs?.et ? 'aria-invalid="true"' : ""}></div>
-        <p class="f-msg" id="m-et" ${f.errs?.et ? "" : "hidden"}>${esc(f.errs?.et || "")}</p>`}
+        ${dtRowsHtml(f)}
         ${repeatHtml(f)}
         ${remindHtml(f)}
       </div></section>
@@ -386,6 +450,7 @@ function drawForm() {
     };
     // 改了日期：每周只选了原本那一天 → 跟着新日期
     // 改了开始日期：结束日期跟着移（天数不变）
+    d.querySelectorAll("[data-dt]").forEach((b) => (b.onclick = () => openDtPicker(f, b.dataset.dt, b.dataset.part)));
     let prevDate = f.date;
     $("#f-date", d).addEventListener("change", () => {
       const span = Math.round((Date.parse(f.date2 || prevDate) - Date.parse(prevDate)) / 86400000);
@@ -439,7 +504,7 @@ async function saveForm() {
   f.miss = need.length ? new Set(need) : f.miss;
   if (f.errs.title || f.errs.tpl || f.errs.date2 || f.errs.et || f.errs.until || need.length) {
     drawForm(); chime("bad");
-    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.date2 ? $("#f-date2") : f.errs.et ? $("#f-et") : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
+    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.date2 ? $('[data-dt="end"][data-part="date"]') : f.errs.et ? $('[data-dt="end"][data-part="time"]') : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
     if (!f.errs.title && !f.errs.tpl && !f.errs.date2 && !f.errs.et && !f.errs.until) $("#f-err").textContent = t("need_ticks");
     focusFirst(first);
     return;
