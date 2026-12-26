@@ -81,7 +81,7 @@ const skRows = (n, h = 56) => Array.from({ length: n }, (_, i) => sk("sk-row", `
 
 // ---------------- 图示 ----------------
 // 侧栏的 logo：两个相扣的细圈（蓝 + 金），轻、简单
-const LOGO_RINGS = `<svg class="logo-rings" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><defs><linearGradient id="lr-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#2563eb"/></linearGradient><linearGradient id="lr-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#f5c451"/></linearGradient></defs><circle cx="19" cy="25" r="10.5" fill="none" stroke="url(#lr-a)" stroke-width="3"/><circle cx="29" cy="25" r="10.5" fill="none" stroke="url(#lr-b)" stroke-width="3"/><circle cx="29" cy="14.6" r="2" fill="#fde68a"/></svg>`;
+const LOGO_RINGS = `<img class="logo-rings" src="icons/logo-tlw.png?v=1" alt="" width="44" height="44">`; // 传奇影像 logo
 const ICON = {
   chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',

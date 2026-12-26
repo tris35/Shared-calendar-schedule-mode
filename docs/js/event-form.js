@@ -36,7 +36,7 @@ async function openForm(ev, day, hour = null) {
     reminders: Array.isArray(ev.reminders) ? ev.reminders.map((r) => ({ ...r })) : null, remind: ev.remind !== 0 && ev.remind !== false, location: ev.location || "", url: ev.url || "", files: ev.files || [],
   } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
       template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank(),
-      reminders: [{ n: 1, u: "day" }], location: "", url: "", files: [] }; // 跟 TimeTree 一样：新活动预设「1 天前」提醒
+      reminders: [], location: "", url: "", files: [] }; // 新活动预设不提醒
   form.ptext = ""; form.errs = {};
   if (!form.date2 || form.date2 < form.date) form.date2 = form.date; // 结束日期（跨几天的活动）
   // 重复活动：改之前的设定和日期（保存时问「只有这个 / 这个和以后的 / 全部」）
@@ -178,11 +178,40 @@ function remindText(f) {
 function remindHtml(f) {
   return `<button type="button" class="ef-row ef-pick" id="f-rem" aria-haspopup="dialog"><span class="ef-lbl">${t("remind")}</span><span class="ef-pick-v">${esc(remindText(f))}${ICON.chev}</span></button>`;
 }
+// 先给常用的选项（可以勾几个），「自定义」才打开数字 + 单位
+function remPresets(f) {
+  return f.all_day ? [{ n: 0, u: "day" }, { n: 1, u: "day" }, { n: 2, u: "day" }, { n: 1, u: "week" }]
+    : [{ n: 0, u: "min" }, { n: 5, u: "min" }, { n: 10, u: "min" }, { n: 15, u: "min" }, { n: 30, u: "min" }, { n: 1, u: "hour" }, { n: 1, u: "day" }];
+}
 function openRemindPicker(f) {
+  let d = document.getElementById("rp-dlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "rp-dlg"; d.className = "confirm-dlg rp-dlg"; document.body.append(d); }
+  const pre = remPresets(f), k = (r) => r.n + r.u;
+  const cur = (f.reminders ?? (f.remind ? [{ n: 1, u: "day" }] : [])).map((r) => ({ ...r }));
+  const on = new Set(cur.map(k)), extra = cur.filter((r) => !pre.some((p) => k(p) === k(r)));
+  const lbl = (x) => (x.n === 0 ? t(x.u === "day" || x.u === "week" ? "rm_same_day" : "rm_at_start") : t("rm_fmt", { n: x.n, u: t("rm_u_" + x.u) }));
+  d.innerHTML = `<div class="dlg cf rp"><h2>${t("remind")}</h2><div class="rm-list" role="group" aria-label="${t("remind")}">
+      <label class="rm-opt"><input type="checkbox" id="rm-none" ${on.size ? "" : "checked"}><span>${t("rm_none")}</span></label>
+      ${[...pre, ...extra].map((p) => `<label class="rm-opt"><input type="checkbox" data-rk="${k(p)}" ${on.has(k(p)) ? "checked" : ""}><span>${esc(lbl(p))}</span></label>`).join("")}
+      <button type="button" class="rm-opt rm-custom" id="rm-custom">${t("rm_custom")}${ICON.chev}</button></div>
+    <div class="cf-btns"><button type="button" class="btn ghost" id="rm-x">${t("cancel")}</button><button type="button" class="btn" id="rm-ok">${t("save")}</button></div></div>`;
+  const boxes = [...d.querySelectorAll("[data-rk]")], none = $("#rm-none", d);
+  none.onchange = () => { if (none.checked) boxes.forEach((b) => (b.checked = false)); else none.checked = !boxes.some((b) => b.checked); };
+  boxes.forEach((b) => (b.onchange = () => { none.checked = !boxes.some((x) => x.checked); }));
+  const all = [...pre, ...extra], pick = () => boxes.filter((b) => b.checked).map((b) => ({ ...all.find((p) => k(p) === b.dataset.rk) }));
+  $("#rm-x", d).onclick = () => d.close();
+  $("#rm-ok", d).onclick = () => { f.reminders = pick().slice(0, 5); d.close(); drawForm(); $("#f-rem")?.focus(); };
+  $("#rm-custom", d).onclick = () => { f.reminders = pick(); openRemindCustom(f); };
+  d.onclick = (e) => { if (e.target === d) d.close(); };
+  if (!d.open) d.showModal();
+  (boxes.find((b) => b.checked) || none).focus();
+}
+function openRemindCustom(f) {
   let d = document.getElementById("rp-dlg");
   if (!d) { d = document.createElement("dialog"); d.id = "rp-dlg"; d.className = "confirm-dlg rp-dlg"; document.body.append(d); }
   const units = f.all_day ? ["day", "week"] : ["min", "hour", "day", "week"];
   let rows = (f.reminders ?? (f.remind ? [{ n: 1, u: "day" }] : [])).map((r) => ({ ...r }));
+  if (!rows.length) rows = [{ n: 1, u: f.all_day ? "day" : "hour" }];
   const draw = (focus) => {
     d.innerHTML = `<div class="dlg cf rp"><h2>${t("remind")}</h2><div class="rp-ed">
       <div class="rp-box">${rows.map((r, i) => `<div class="rm-row"><span class="ef-lbl">${t("rm_notif")}</span>
@@ -205,7 +234,7 @@ function openRemindPicker(f) {
   };
   d.onclick = (e) => { if (e.target === d) d.close(); };
   draw();
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 
 // 表单里：「开始 [日期] [时间]」「结束 [日期] [时间]」两行；点日期或时间打开选择框
@@ -399,6 +428,7 @@ function drawForm() {
       <section class="ef-sec ef-note"><span class="ef-ico" aria-hidden="true">${ICON.note}</span><div class="ef-main">
         <span class="ef-cap">${t("notes")}</span>
         <textarea class="input ef-notes" id="f-notes" maxlength="5000" placeholder="${t("notes")}" aria-label="${t("notes")}">${esc(f.notes)}</textarea>
+        <input class="input ef-url" id="f-url" maxlength="1000" value="${esc(f.url || "")}" placeholder="${t("url_ph")}" aria-label="${t("url")}" inputmode="url" autocomplete="off">
       </div></section>
       ${canEdit() ? `<section class="ef-sec ef-posts"><span class="ef-ico" aria-hidden="true">${ICON.img}</span><div class="ef-main">
         <span class="ef-cap">${t("photos_comments")}</span>

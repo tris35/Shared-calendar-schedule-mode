@@ -667,7 +667,7 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
 #f-pthumbs:empty{display:none}
 
 /* 侧栏 logo：两个相扣的细圈 */
-.logo-rings{width:44px;height:44px;flex:none;filter:drop-shadow(0 0 8px rgba(56,189,248,.35))}
+.logo-rings{width:44px;height:44px;flex:none;border-radius:12px;object-fit:cover;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.35)}
 @media (max-width:860px){.logo-rings{width:36px;height:36px}}
 
 /* 所有颜色标签、活动：实心颜色（不要透明背景），字的颜色自动（浅色底用深字，深色底用白字） */
@@ -696,9 +696,9 @@ dialog.confirm-dlg{max-width:min(380px,calc(calc(100*var(--vw)) - 32px));width:1
 dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 
 /* 登录页 logo：两个相扣的细圈 + 名字 */
-.gate-rings{width:96px;height:96px;filter:drop-shadow(0 0 18px rgba(56,189,248,.45)) drop-shadow(0 0 10px rgba(245,196,81,.25))}
+.gate-rings{width:120px;height:120px;border-radius:26px}
 .gate-name{font-family:var(--font-title);font-weight:700;font-size:22px;letter-spacing:.08em;line-height:1.2;text-align:center;background:var(--title);-webkit-background-clip:text;background-clip:text;color:transparent}
-@media (max-width:860px){.gate-rings{width:80px;height:80px}.gate-name{font-size:19px}}
+@media (max-width:860px){.gate-rings{width:100px;height:100px}.gate-name{font-size:19px}}
 
 /* 读取中：放在画面中间 */
 .busy-pill{top:50%;transform:translate(-50%,-50%) scale(.85)}
@@ -1265,3 +1265,10 @@ button.cal-month.mp-btn:hover{background:var(--panel-2,rgba(56,189,248,.08))}
 }
 @media (prefers-reduced-motion:reduce){.mpick,.mp-car{transition:none}}
 @media (min-width:861px){.mini{max-width:560px}}
+.ef-url{margin-top:8px}
+.rm-list{display:flex;flex-direction:column;gap:2px;margin:6px 0 4px;max-height:min(60vh,420px);overflow-y:auto}
+.rm-opt{display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:12px;cursor:pointer;font-size:15px;background:none;border:none;color:var(--fg);font-family:inherit;text-align:left}
+.rm-opt:hover{background:rgba(56,189,248,.08)}
+.rm-opt input{width:20px;height:20px;accent-color:var(--blue);margin:0}
+.rm-custom{justify-content:space-between;color:var(--cyan);font-weight:600}
+.rm-custom svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
