@@ -8,7 +8,7 @@ async function renderCalendar() {
   state.sel ||= ymdIn(Date.now());
   state.calView ||= "month"; // 每次打开都是「月」
   const [y, m] = state.cursor.split("-").map(Number);
-  const yearView = state.calView === "year";
+  const yearView = state.calView === "year", dayView = state.calView === "day";
   const monthName = yearView ? new Date(Date.UTC(y, 0, 1)).toLocaleDateString(loc(), { year: "numeric", timeZone: "UTC" })
     : new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(loc(), { year: "numeric", month: PHONE() ? "short" : "long", timeZone: "UTC" }); // 手机：Nov 2026
   $("#main").innerHTML = topBar(t("nav_calendar"), `<button class="btn ghost search-btn" id="search-btn" aria-label="${t("search")}">${ICON.search}<span class="t">${t("search")}</span></button>` + (canEdit() ? `<button class="icon-btn" id="trash-btn" aria-label="${t("trash")}" title="${t("trash")}">${ICON.trash}</button>` : "")) + (canEdit() ? `<button class="fab" id="new-ev" aria-label="${t("new_event")}" title="${t("new_event")}">${ICON.plus}</button>` : "") + `
@@ -16,12 +16,13 @@ async function renderCalendar() {
       <button class="warn-bar" id="untag-bar" hidden></button>
       <div class="cal-head">
         <button class="icon-btn" id="prev" aria-label="‹">${ICON.left}</button>
-        <div class="cal-month" id="cal-month" title="${t("today")}">${esc(monthName)}</div>
+        ${yearView ? `<div class="cal-month" id="cal-month">${esc(monthName)}</div>` : `<button type="button" class="cal-month mp-btn" id="cal-month" aria-expanded="${!!state.mpOpen}" aria-controls="mpick">${esc(monthName)}<span class="mp-car" aria-hidden="true">▾</span></button>`}
         <button class="icon-btn" id="next" aria-label="›">${ICON.right}</button>
         <button class="btn ghost sm" id="today">${t("today")}</button>
         ${viewCapsule()}
       </div>
-      ${yearView ? `<div class="year-grid" id="year"></div>` : `<div class="cal-grid" id="grid"></div>
+      ${yearView ? "" : `<div class="mpick${state.mpOpen ? " open" : ""}" id="mpick"><div>${dayView ? `<div class="mini" id="mini"></div>` : ""}<div class="mstrip" id="mstrip">${monthStrip()}</div></div></div>`}
+      ${yearView ? `<div class="year-grid" id="year"></div>` : dayView ? `<div class="card day-page" id="day-page"></div>` : `<div class="cal-grid" id="grid"></div>
       <div class="card"><div class="card-head"><h2 id="day-title"></h2></div><div class="day-list" id="day-list"></div></div>`}
     </section>`;
   $("#prev").onclick = () => (yearView ? moveYear(-1) : moveMonth(-1));
@@ -29,12 +30,12 @@ async function renderCalendar() {
   $("#today").onclick = () => { state.cursor = ymdIn(Date.now()).slice(0, 7); state.sel = ymdIn(Date.now()); renderCalendar(); };
   wireViewCapsule();
   // 左右滑：月 → 上 / 下个月；年 → 上 / 下一年
-  const area = $(yearView ? "#year" : "#grid");
+  const area = $(yearView ? "#year" : dayView ? "#day-page" : "#grid");
   let sx = 0, sy = 0;
   area.addEventListener("touchstart", (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
   area.addEventListener("touchend", (e) => {
     const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (yearView ? moveYear : moveMonth)(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dayView) stepDay(state.sel, dx < 0 ? 1 : -1); else (yearView ? moveYear : moveMonth)(dx < 0 ? 1 : -1); }
   }, { passive: true });
   $("#new-ev")?.addEventListener("click", () => openForm(null, state.sel));
   $("#trash-btn")?.addEventListener("click", openTrash);
@@ -44,10 +45,11 @@ async function renderCalendar() {
   if (PHONE()) {
     const head = $(".cal-head"), ctr = $(".top .controls");
     if (head && ctr) { ctr.classList.add("cal-tools"); head.append(ctr); const sw = $("#cal-sw"); if (sw) head.append(sw); $(".top")?.remove(); } // 日历切换放在「年 / 月」那一排
-    $("#cal-month").onclick = () => $("#today").click();
   }
+  // 按月份 → 打开 / 收起：月份横条（「日」还有小月历）
+  if (!yearView) wireMonthPicker();
   if (yearView) { await loadYear(); loadUntagged(); return; }
-  drawGrid();
+  drawGrid(); drawMini(); drawDayPage();
   await loadMonth();
   loadUntagged();
 }
@@ -102,12 +104,12 @@ function gridDays() {
 }
 async function loadMonth() {
   const days = gridDays();
-  state.loadingMonth = true; drawGrid();
+  state.loadingMonth = true; drawGrid(); drawMini(); drawDayPage();
   try {
     state.events = await api(`/api/events?from=${encodeURIComponent(wallToIso(days[0]))}&to=${encodeURIComponent(wallToIso(addDays(days[41], 1)))}`);
   } catch (e) { state.loadingMonth = false; drawGrid(); if (e.status === 409) return boot(); return fail(e); }
   state.loadingMonth = false;
-  drawGrid();
+  drawGrid(); drawMini(); drawDayPage();
   refreshDay();
 }
 function eventDays(e) {
@@ -173,7 +175,7 @@ function drawGrid() {
 }
 
 // ---------------- 年 / 月：玻璃胶囊（点开像水滴分成两颗，选好后融回一颗） ----------------
-const CAL_VIEWS = ["year", "month"];
+const CAL_VIEWS = ["year", "month", "day"];
 function viewCapsule() {
   return `<div class="vcap view-seg" role="group" aria-label="${t("view")}">
     <div class="vcap-blobs" aria-hidden="true">${CAL_VIEWS.map((k) => `<span class="vcap-blob${k === state.calView ? " on" : ""}" data-vb="${k}"></span>`).join("")}</div>
@@ -209,3 +211,59 @@ function wireViewCapsule() {
   place(false);
 }
 document.addEventListener("click", (e) => { const cap = $(".vcap.open"); if (cap && !cap.contains(e.target)) { cap.classList.remove("open"); wireViewCapsule(); } });
+
+// ---------------- 按月份打开：月份横条 + 小月历（日） ----------------
+function monthStrip() {
+  const [y, m] = state.cursor.split("-").map(Number);
+  let h = PHONE() ? `<button type="button" class="mchip today-chip" data-mtoday>${t("today")}</button>` : "";
+  for (let i = -6; i <= 12; i++) {
+    const d = new Date(Date.UTC(y, m - 1 + i, 1)), ym = d.toISOString().slice(0, 7);
+    if (d.getUTCMonth() === 0) h += `<span class="mchip myr">${d.getUTCFullYear()}</span>`;
+    h += `<button type="button" class="mchip${ym === state.cursor ? " on" : ""}" data-ym="${ym}" ${ym === state.cursor ? 'aria-current="date"' : ""}>${esc(new Date(Date.UTC(y, m - 1 + i, 1)).toLocaleDateString(loc(), { month: "short", timeZone: "UTC" }))}</button>`;
+  }
+  return h;
+}
+function centerStrip() {
+  const s = $("#mstrip"), on = s && $(".mchip.on", s); if (!on) return;
+  s.scrollLeft = on.offsetLeft - s.clientWidth / 2 + on.clientWidth / 2;
+}
+function wireMonthPicker() {
+  const btn = $("#cal-month"), box = $("#mpick"); if (!btn || !box) return;
+  btn.onclick = () => {
+    state.mpOpen = !state.mpOpen; chime("ok");
+    box.classList.toggle("open", state.mpOpen); btn.setAttribute("aria-expanded", String(state.mpOpen));
+    if (state.mpOpen) centerStrip();
+  };
+  if (state.mpOpen) requestAnimationFrame(centerStrip);
+  $("#mstrip").onclick = (e) => {
+    if (e.target.closest("[data-mtoday]")) return $("#today").click();
+    const c = e.target.closest("[data-ym]"); if (!c || c.dataset.ym === state.cursor) return;
+    chime("ok");
+    const today = ymdIn(Date.now());
+    state.cursor = c.dataset.ym;
+    state.sel = today.slice(0, 7) === state.cursor ? today : state.cursor + "-01";
+    renderCalendar();
+  };
+}
+// 小月历：每天下面有彩色小点（最多 3 个，再多就「+」）；点一天 → 下面换成那天
+function drawMini() {
+  const box = $("#mini"); if (!box) return;
+  const map = state.loadingMonth ? new Map() : byDay(), today = ymdIn(Date.now());
+  const dows = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(loc(), { weekday: "narrow", timeZone: "UTC" }));
+  box.innerHTML = dows.map((w) => `<span class="mini-h">${esc(w)}</span>`).join("") + gridDays().map((d) => {
+    if (d.slice(0, 7) !== state.cursor) return "<span></span>";
+    const list = map.get(d) || [];
+    return `<button type="button" class="mini-d${d === today ? " today" : ""}${d === state.sel ? " sel" : ""}" data-mday="${d}" aria-label="${esc(fmtDay(d))}${list.length ? ` · ${list.length}` : ""}"><b>${Number(d.slice(8))}</b><span class="mini-dots">${list.slice(0, 3).map((e) => `<i style="--c:${esc(evColor(e))}"></i>`).join("")}${list.length > 3 ? "<em>+</em>" : ""}</span></button>`;
+  }).join("");
+  box.onclick = (e) => { const c = e.target.closest("[data-mday]"); if (!c) return; state.sel = c.dataset.mday; chime("ok"); drawMini(); drawDayPage(); };
+}
+// 「日」页面：那天的时间表（跟日的弹窗一样）
+function drawDayPage() {
+  const box = $("#day-page"); if (!box) return;
+  if (state.loadingMonth) { box.innerHTML = skRows(3, 62); return; }
+  const ymd = state.sel, b = dayBody(ymd);
+  box.innerHTML = `<div class="day-head"><div class="day-date"><span>${esc(b.wk)}</span><b class="${b.isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(b.my)}</div>
+    <button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button></div>${b.html}`;
+  box.onclick = (e) => dayClick(e, ymd, b.laid);
+  dayScrollTo($("#day-scroll", box), ymd, b);
+}
