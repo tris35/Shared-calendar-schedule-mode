@@ -101,9 +101,33 @@ function dayBody(ymd) {
       ${nowTop >= 0 ? `<div class="tl-now" style="top:${nowTop}px"></div>` : ""}
       ${blocks}${moreBtns}
     </div></div>`;
+  if (dayMode() === "list") return { html: dayListHtml(allDay, timed), laid: [], timed: [], nowTop, isToday, wk, my, list: true };
   return { html, laid, timed, nowTop, isToday, wk, my };
 }
+// 一天：时间表 / 清单（左边时间，中间标题和备注，右边负责人）—— 记住上次选的
+const dayMode = () => store.get("day_mode") || "time";
+const DAY_MODE_ICON = { time: '<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>', list: ICON.clock };
+function dayModeBtn() {
+  const next = dayMode() === "list" ? "time" : "list";
+  return `<button class="icon-btn day-mode" data-daymode="${next}" aria-label="${t(next === "list" ? "day_as_list" : "day_as_time")}" title="${t(next === "list" ? "day_as_list" : "day_as_time")}">${DAY_MODE_ICON[dayMode()]}</button>`;
+}
+function dayListHtml(allDay, timed) {
+  const rows = [...allDay, ...[...timed].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))];
+  if (!rows.length) return `<div class="day-scroll dl-empty" id="day-scroll"><div class="empty">${t("no_events")}</div></div>`;
+  const mark = (e) => (e.series_id ? '<svg class="dl-ico" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>' : "")
+    + ((e.reminders?.length || (e.reminders == null && e.remind)) ? `<span class="dl-ico">${ICON.bell}</span>` : "");
+  return `<div class="day-scroll dl" id="day-scroll">${rows.map((e) => {
+    const whole = allDay.includes(e), who = e.person_name ? { n: e.person_name, em: e.person_emoji, c: "#64748b" } : e.creator_name ? { n: e.creator_name, em: e.creator_emoji, c: e.creator_color } : null;
+    const note = (e.notes || "").split("\n").find((x) => x.trim()) || "";
+    return `<button class="dl-row" data-ev="${e.id}" style="--c:${esc(evColor(e))}">
+      <span class="dl-time">${whole ? esc(t("all_day")) : `${esc(fmtTime(e.start))}${e.end ? `<small>${esc(fmtTime(e.end))}</small>` : ""}`}</span>
+      <span class="dl-main"><span class="dl-t"><b class="raw">${esc(e.title)}</b>${mark(e)}</span>${note ? `<small class="raw">${esc(note)}</small>` : ""}</span>
+      ${who ? `<span class="dl-who" title="${esc(who.n)}">${avatar(who.em, who.c)}</span>` : `<span class="dl-who"></span>`}</button>`;
+  }).join("")}</div>`;
+}
 function dayClick(e, ymd, laid) {
+  const md = e.target.closest("[data-daymode]");
+  if (md) { store.set("day_mode", md.dataset.daymode); chime("ok"); return state.calView === "day" && $("#day-page") && !e.target.closest("#dlg-day") ? drawDayPage() : openDay(ymd); }
   const st = e.target.closest("[data-step]"); if (st) return stepDay(ymd, Number(st.dataset.step));
   const mo = e.target.closest("[data-more]");
   if (mo) return sameList(laid.filter((x) => x.gid === Number(mo.dataset.gid)).map((x) => x.e)); // 「+N」：列出这段时间的全部活动
@@ -113,6 +137,7 @@ function dayClick(e, ymd, laid) {
 }
 // 卷到第一个活动（或早上 8 点）
 function dayScrollTo(sc, ymd, b) {
+  if (b.list) return;
   const first = b.timed.length ? Math.min(...b.timed.map((e) => dayParts(e, ymd).top)) : 8 * HOUR_PX;
   sc.scrollTop = Math.max(0, Math.min(first, b.isToday ? b.nowTop : first) - HOUR_PX * 0.6);
 }
@@ -120,7 +145,7 @@ function openDay(ymd, dir = 0) {
   const b = dayBody(ymd), { wk, my, isToday } = b;
   const d = showDlg("#dlg-day", `<div class="dlg day-dlg">
     <div class="day-head"><div class="day-date"><span>${esc(wk)}</span><b class="${isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(my)}</div>
-      <button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button>
+      ${dayModeBtn()}<button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button>
       <button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     ${canEdit() ? `<button class="day-new" id="day-new" aria-label="${t("new_event")}">${ICON.plus}<span class="t">${t("new_event")}</span></button>` : ""}
 ${b.html}</div>`, (dd) => {

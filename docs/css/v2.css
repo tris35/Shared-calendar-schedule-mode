@@ -1296,3 +1296,19 @@ button.cal-month.mp-btn:hover{background:var(--panel-2,rgba(56,189,248,.08))}
 
 /* 页面标题全部大写：CALENDAR、RECENT ACTIVITY（大小跟以前一样） */
 .top h1{text-transform:uppercase}
+/* 一天的清单模式：左边时间、颜色线、标题 + 小图示 + 备注、右边负责人 */
+.day-mode svg{stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.day-scroll.dl{background:none;padding:4px 0}
+.dl-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:88px 1fr 40px;align-items:center;gap:12px;width:100%;padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--line)}
+.dl-row:hover,.dl-row:focus-visible{background:var(--panel-2)}
+.dl-row:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.dl-time{text-align:right;font-size:13px;color:var(--muted);line-height:1.35;font-variant-numeric:tabular-nums}
+.dl-time small{display:block;font-size:12px;color:var(--faint)}
+.dl-main{min-width:0;border-left:3px solid var(--c);padding-left:12px;display:flex;flex-direction:column;gap:3px}
+.dl-t{display:flex;align-items:center;gap:6px;min-width:0}
+.dl-t b{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dl-ico,.dl-ico svg{width:14px;height:14px;flex:none;color:var(--faint);stroke:currentColor;fill:none;stroke-width:2;display:inline-grid}
+.dl-main small{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dl-who{display:grid;place-items:center}
+.dl-empty .empty{padding:40px 16px}
+@media (max-width:860px){.dl-row{grid-template-columns:70px 1fr 34px;gap:10px;padding:11px 12px}.dl-t b{font-size:14px}}

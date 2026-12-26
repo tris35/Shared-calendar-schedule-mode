@@ -100,7 +100,7 @@ const T = {
   // 重复活动（跟 TimeTree 一样）
   repeat: ["重复", "Repeat"], rp_none: ["不重复", "Not Repeating"], rp_daily: ["每天", "Daily"], rp_weekly: ["每周", "Weekly"], rp_monthly: ["每月", "Monthly"], rp_yearly: ["每年", "Yearly"],
   rp_p_week: ["每周的{w}", "{w} each week"], rp_p_weekdays: ["平日（星期一至五）", "Weekdays (Mon-Fri)"], rp_p_nth: ["每月{n}{w}", "{n} {w} each month"], rp_p_date: ["每月 {d} 日", "Every month on the {d}"],
-  rp_custom: ["自定义", "Custom"], rp_cycle: ["重复周期", "Repeat"], rp_each: ["每", "Every"], rp_end_never: ["永不", "Never"], rp_end_date: ["日期", "On date"], rp_end_count_a: ["重复", "After"], rp_end_count_b: ["次后", "times"], rp_freq: ["频率", "Frequency"], rp_every: ["间隔", "Every"],
+  rp_custom: ["自定义", "Custom"], day_as_list: ["清单显示", "Show as list"], day_as_time: ["时间表显示", "Show as timeline"], rp_cycle: ["重复周期", "Repeat"], rp_each: ["每", "Every"], rp_end_never: ["永不", "Never"], rp_end_date: ["日期", "On date"], rp_end_count_a: ["重复", "After"], rp_end_count_b: ["次后", "times"], rp_freq: ["频率", "Frequency"], rp_every: ["间隔", "Every"],
   rp_u_daily: ["天", "day"], rp_u_weekly: ["周", "week"], rp_u_monthly: ["个月", "month"], rp_u_yearly: ["年", "year"],
   rp_spec: ["指定日子", "Specific day:"], rp_pattern: ["重复方式", "Repeat pattern"], rp_pat_date: ["指定日期", "Set a specific date"], rp_pat_nth: ["星期和周", "Week and Day"], rp_add: ["新增", "Add"],
   rp_end_h: ["结束重复", "End repeat:"], rp_end_set: ["设定重复结束日期", "Set repeat ending date"],

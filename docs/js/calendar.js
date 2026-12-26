@@ -263,7 +263,7 @@ function drawDayPage() {
   if (state.loadingMonth) { box.innerHTML = skRows(3, 62); return; }
   const ymd = state.sel, b = dayBody(ymd);
   box.innerHTML = `<div class="day-head"><div class="day-date"><span>${esc(b.wk)}</span><b class="${b.isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(b.my)}</div>
-    <button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button></div>${b.html}`;
+    ${dayModeBtn()}<button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button></div>${b.html}`;
   box.onclick = (e) => dayClick(e, ymd, b.laid);
   dayScrollTo($("#day-scroll", box), ymd, b);
 }
