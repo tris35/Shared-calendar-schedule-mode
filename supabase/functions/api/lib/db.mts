@@ -346,9 +346,38 @@ export async function setCalEnabled(userId: number, calendarId: string, enabled:
   return (await sql`UPDATE google_calendars SET enabled = ${enabled}, sync_token = NULL
     WHERE user_id = ${userId} AND calendar_id = ${calendarId} RETURNING *`)[0] ?? null;
 }
-/** 取消勾选某个日历：App 里来自那个日历的行程（只删 App，不动 Google） */
-export async function eventsFromCalendar(userId: number, calendarId: string) {
-  return sql`SELECT event_id FROM event_google WHERE user_id = ${userId} AND calendar_id = ${calendarId}`;
+/** 不再同步某个 Google 日历（取消勾选 / 在 Google 不见了）：只拿掉对应和双胞胎，App 的活动、照片、留言全部保留。回传失去对应的活动 */
+export async function forgetGoogleCalendar(userId: number, calendarId: string) {
+  const rows = await sql`DELETE FROM event_google WHERE user_id = ${userId} AND calendar_id = ${calendarId} RETURNING event_id`;
+  await sql`DELETE FROM google_twins WHERE user_id = ${userId} AND calendar_id = ${calendarId}`;
+  return [...new Set(rows.map((r: any) => Number(r.event_id)))];
+}
+/** 这段时间里还没写进这个人 Google（没有对应，或上次失败）的活动 */
+export async function eventsNeedingGoogle(userId: number, calendarId: number, from: string, to: string) {
+  return (await sql`SELECT e.id FROM events e WHERE e.calendar_id = ${calendarId} AND e.deleted_at IS NULL
+    AND e.start >= ${from} AND e.start < ${to}
+    AND NOT EXISTS (SELECT 1 FROM event_google g WHERE g.event_id = e.id AND g.user_id = ${userId} AND g.error IS NULL)
+    ORDER BY e.start, e.id`).map((r: any) => Number(r.id));
+}
+// ---------- 还没从 Google 删成功的（自动再试；读取时略过） ----------
+export async function addPendingDeletes(rows: { user_id: number; calendar_id: string; google_event_id: string }[]) {
+  for (const r of rows) await sql`INSERT INTO google_pending_deletes (user_id, calendar_id, google_event_id) VALUES (${r.user_id}, ${r.calendar_id}, ${r.google_event_id})
+    ON CONFLICT (user_id, calendar_id, google_event_id) DO NOTHING`;
+}
+export async function removePendingDelete(userId: number, calendarId: string, googleEventId: string) {
+  await sql`DELETE FROM google_pending_deletes WHERE user_id = ${userId} AND calendar_id = ${calendarId} AND google_event_id = ${googleEventId}`;
+}
+export async function failPendingDelete(userId: number, calendarId: string, googleEventId: string, error: string) {
+  await sql`UPDATE google_pending_deletes SET tries = tries + 1, last_error = ${error}
+    WHERE user_id = ${userId} AND calendar_id = ${calendarId} AND google_event_id = ${googleEventId}`;
+}
+export async function listPendingDeletes(userId: number | null, limit = 20) {
+  return userId == null
+    ? sql`SELECT user_id, calendar_id, google_event_id FROM google_pending_deletes ORDER BY tries, created_at LIMIT ${limit}`
+    : sql`SELECT user_id, calendar_id, google_event_id FROM google_pending_deletes WHERE user_id = ${userId} ORDER BY tries, created_at LIMIT ${limit}`;
+}
+export async function pendingDeleteIds(userId: number, calendarId: string) {
+  return new Set((await sql`SELECT google_event_id FROM google_pending_deletes WHERE user_id = ${userId} AND calendar_id = ${calendarId}`).map((r: any) => String(r.google_event_id)));
 }
 export async function hasCalWatch(userId: number, channel: string) {
   return (await sql`SELECT 1 FROM google_calendars WHERE user_id = ${userId} AND watch_id = ${channel}`).length > 0;
