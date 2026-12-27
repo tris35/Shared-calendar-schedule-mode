@@ -301,13 +301,14 @@ async function syncOne(l: Link, e: any, body: any, s: Settings) {
     // 记住我们写入的版本：之后从 Google 读回时，看到同一个版本就知道是自己写的，不会当成别人修改
     await db.setEventGoogle(e.id, l.user_id, { google_event_id: gid, calendar_id: calId, etag: saved.etag ?? null });
     await db.removePendingDelete(l.user_id, calId, gid); // 从回收站复原的：之前排着要删的那一笔不要再删
+    await clearSyncError(l.user_id, e.id);
     return { ok: true };
   } catch (err: any) {
     const error = String(err?.message || err);
     await db.setEventGoogle(e.id, l.user_id, { google_event_id: gid, error }).catch(() => {});
     console.error(`[Google 日历] 行程 #${e.id} → ${l.gmail} 同步失败：${error}`);
     // Google 说「太多请求」：之后会自动再试，不用通知
-    if (!/rate ?limit|quota/i.test(error)) await reportSyncError(l, `「${e.title}」${error}`);
+    await reportSyncError(l, `「${e.title}」${error}`, e.id);
     return { ok: false, error };
   }
 }
@@ -585,6 +586,7 @@ async function pullOnce(userId: number, siteUrl: string, deadline: number) {
     for (const id of ctx.createdIds) { if (Date.now() > deadline + 8_000) break; await syncEvent(id, siteUrl, undefined, userId); }
     for (const id of ctx.touched) { if (Date.now() > deadline + 8_000) break; await syncEvent(id, siteUrl, undefined, userId); }
     for (const id of unlinked) { if (Date.now() > deadline + 8_000) break; await syncEvent(id, siteUrl, userId); await pause(250); } // 日历不见了 → 写进主日历
+    await clearSyncError(userId);
     return { ok: true, created: ctx.created, updated: ctx.updated, deleted: ctx.deleted, done };
   } catch (err: any) {
     console.error(`[Google 日历] 从 ${l.gmail} 读取失败：`, err?.message || err);
@@ -763,12 +765,32 @@ async function labelsOf(calendarId: number | null) {
   return labels;
 }
 
-/** Google 同步出错 → 通知 Top Admin（弹出 + 声音；同一个人的错误 6 小时内只通知一次） */
-async function reportSyncError(l: { user_id: number; gmail: string }, msg: string) {
+/** Google 那边暂时的问题（伺服器忙、太多请求、网络断线）：下一次会自己好，不用通知 */
+export const isTransientGoogleError = (msg: string) =>
+  /\b(429|500|502|503|504)\b|backend error|rate ?limit|quota|timed? ?out|network|fetch failed|connection|ECONNRESET/i.test(msg);
+export const SYNC_FAILS_BEFORE_NOTICE = 3; // 连续失败 3 次（约 1.5 小时）才通知
+
+/** Google 同步出错 → 通知连接 Google 的人。
+ *  读取 Google：连续失败 3 次才通知；之后读取成功 → 通知自动删掉。
+ *  写入单一活动：暂时的问题不通知（之后会自动再试）；那个活动之后同步成功 → 通知自动删掉。 */
+async function reportSyncError(l: { user_id: number; gmail: string }, msg: string, eventId: number | null = null) {
   try {
-    await getSettings(); // 载入在 App 里加的管理员
-    const admins = [l.user_id]; // 通知连接 Google 的人（日历创建者）
-    await db.notify(admins, "sync_error", `Google 同步出错（${l.gmail}）：${msg.slice(0, 300)}`, `sync:${l.user_id}`);
+    if (eventId == null) {
+      const key = `syncfail:${l.user_id}`;
+      const n = Number((await db.getKv(key))?.n || 0) + 1;
+      await db.setKv(key, { n, at: new Date().toISOString(), msg: msg.slice(0, 300) });
+      if (n < SYNC_FAILS_BEFORE_NOTICE) return;
+    } else if (isTransientGoogleError(msg)) return;
+    await db.notify([l.user_id], "sync_error", `Google 同步出错（${l.gmail}）：${msg.slice(0, 300)}`, eventId == null ? `sync:${l.user_id}` : `sync:${l.user_id}:ev:${eventId}`);
+  } catch (e) { console.error(e); }
+}
+/** 同步成功：失败次数归零，之前的错误通知删掉 */
+async function clearSyncError(userId: number, eventId: number | null = null) {
+  try {
+    if (eventId == null) {
+      if (await db.getKv(`syncfail:${userId}`)) await db.setKv(`syncfail:${userId}`, { n: 0 });
+      await db.deleteNotifications(userId, "sync_error", `sync:${userId}`);
+    } else await db.deleteNotifications(userId, "sync_error", `sync:${userId}:ev:${eventId}`);
   } catch (e) { console.error(e); }
 }
 

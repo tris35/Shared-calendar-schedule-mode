@@ -982,6 +982,10 @@ export async function notify(userIds: number[], kind: string, body: string, ref:
       WHERE ${ref}::text IS NULL OR NOT EXISTS (SELECT 1 FROM notifications WHERE user_id = ${uid} AND kind = ${kind} AND ref = ${ref} AND created_at > NOW() - make_interval(hours => ${hours}))`;
   }
 }
+/** 问题已经自己好了 → 把那个通知拿掉（用户不用再看到） */
+export async function deleteNotifications(userId: number, kind: string, refPrefix: string) {
+  await sql`DELETE FROM notifications WHERE user_id = ${userId} AND kind = ${kind} AND ref LIKE ${refPrefix + "%"}`;
+}
 export async function listNotifications(userId: number) {
   return (await sql`SELECT id, kind, body, ref, read_at, created_at FROM notifications WHERE user_id = ${userId} ORDER BY id DESC LIMIT 50`)
     .map((r: any) => ({ ...outRow(r), read_at: iso(r.read_at) }));
