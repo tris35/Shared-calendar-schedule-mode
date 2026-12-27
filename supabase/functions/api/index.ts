@@ -5,7 +5,7 @@
 //   /api/av/:id?v=&s=签名      头像照片
 //   /api/cal/<签名>.ics        订阅链接
 //   /api/cron/google-pull     资料库排程：从 Google 日历读回变更
-//   /api/cron/health          每 15 分钟：Supabase / Cloudflare / GitHub 状态页、空间 → 寄信
+//   /api/cron/health          平常半天一次，有问题每 15 分钟：Supabase / Cloudflare / GitHub 状态页、空间 → 寄信
 //   /api/health               App 的维修通知（不用登录）
 import { sendDueReminders } from "./lib/push.mts";
 import crypto from "node:crypto";
@@ -21,7 +21,7 @@ import * as db from "./lib/db.mts";
 import { calLabels } from "./lib/dashboard.mts";
 import { saveBackup } from "./lib/backup.mts";
 import { backupPhoto, dropPhotoBackup } from "./lib/photos.mts";
-import { checkHealth, publicHealth } from "./lib/health.mts";
+import { checkHealth, healthDue, publicHealth } from "./lib/health.mts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*", // 登录用 Authorization 标头（不用 cookie），所以可以开放
@@ -84,7 +84,7 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "backup") { await backupPhotos(true).catch((e) => console.error("[照片备份]", e)); res = Response.json(await saveBackup()); } // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
-      else if (seg[2] === "health") res = Response.json(await checkHealth()); // 每 15 分钟：状态页、资料库、照片空间
+      else if (seg[2] === "health") res = Response.json((await healthDue()) ? await checkHealth() : { skipped: true }); // 平常半天一次，有问题每 15 分钟：状态页、资料库、照片空间
       else if (seg[2] === "reminders") res = Response.json(await sendDueReminders(mainUrl(""))); // 每分钟：到时间的提醒送到手机
       // 维护用（要 cron key）：和「设置」里取消勾选一样（只拿掉对应，App 活动保留，那个 Google 日历不动）
       else if (seg[2] === "google-untick") { const b: any = await req.json(); const r = await setCalendarEnabled(Number(b.userId), String(b.calendarId), false); res = Response.json({ ok: true, unlinked: r.unlinked.length }); }

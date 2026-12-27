@@ -1,4 +1,4 @@
-# 每 15 分钟：从外面检查 App 的伺服器（Supabase）还开着吗。
+# 从外面检查 App 的伺服器（Supabase）还开着吗：平常半天一次；连不上时每 15 分钟一次，直到恢复。
 # 伺服器整个停掉时，它自己不能寄信，所以由这里寄信给管理信箱；恢复后再寄一次。
 # 要寄信，请在 GitHub 仓库 Settings → Secrets and variables → Actions 加 GMAIL_USER 和 GMAIL_APP_PASSWORD（没有就只检查、不寄信）。
 name: Uptime
@@ -29,6 +29,10 @@ jobs:
         run: |
           mkdir -p .uptime
           prev=$(cat .uptime/state 2>/dev/null || echo up)
+          last=$(cat .uptime/at 2>/dev/null || echo 0)
+          if [ "$prev" = up ] && [ $(( $(date +%s) - last )) -lt $(( 12*3600 - 300 )) ] && [ "${{ github.event_name }}" = schedule ]; then
+            echo "up at last check, next full check in <12h → skip"; exit 0
+          fi
           now=down
           for i in 1 2 3; do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$HEALTH_URL" || true)
@@ -36,7 +40,7 @@ jobs:
             sleep 20
           done
           echo "before=$prev now=$now (last code $code)"
-          echo "$now" > .uptime/state
+          echo "$now" > .uptime/state; date +%s > .uptime/at
           if [ "$prev" != "$now" ] && [ -n "$GMAIL_USER" ] && [ -n "$GMAIL_APP_PASSWORD" ]; then
             STATE="$now" CODE="$code" python3 - <<'PY'
           import os, smtplib
