@@ -57,7 +57,8 @@ function openFeedback(shot = null) {
       ${fb.url ? `<div class="fb-shot"><img src="${fb.url}" alt="${t("fb_shot")}"><button type="button" class="icon-btn" id="fb-drop" aria-label="${t("delete")}">${ICON.x}</button></div>` : ""}
       <div class="fb-add">
         <button type="button" class="btn ghost sm" id="fb-cap">${t("fb_capture")}</button>
-        <label class="btn ghost sm">${t("fb_pick")}<input type="file" id="fb-file" accept="image/*" hidden></label>
+        <label class="btn ghost sm">${t("fb_pick")}<input type="file" id="fb-file" accept="image/jpeg,image/png,image/gif,image/webp" hidden></label>
+        <span class="fb-types">${t("fb_types")}</span>
       </div>
       <p class="err" id="fb-err"></p>
     </div>
