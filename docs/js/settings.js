@@ -126,7 +126,7 @@ async function openSettings(sec = "profile") {
     $("#s-lang", d).onchange = async (e) => {
       lang = e.target.value; store.set("lang", lang);
       try { await api("/api/auth/me", { method: "PATCH", body: { lang } }); } catch {}
-      d.close(); renderApp(); openSettings("general");
+      d.close(); renderApp(); stopFeedback(); startFeedback(); openSettings("general");
     };
     if ($("#s-tz", d)) $("#s-tz", d).onchange = async (e) => {
       try { const r = await api("/api/settings/timezone", { method: "PUT", body: { timezone: e.target.value } }); state.config.timezone = r.timezone; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
