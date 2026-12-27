@@ -1,0 +1,120 @@
+// 手机通知（Web Push）：活动提醒送到每个成员的手机（装了 App 并按了「允许」的）
+// 不用第三方套件：VAPID 签名（ES256）和内容加密（RFC 8291 aes128gcm）都用 WebCrypto 做
+import { Buffer } from "node:buffer";
+import * as db from "./db.mts";
+import { getSettings, saveSettings } from "./settings.mts";
+import { reminderMinutesFor } from "./gcal.mts";
+
+const enc = new TextEncoder();
+const b64u = (b: ArrayBuffer | Uint8Array) => Buffer.from(b instanceof Uint8Array ? b : new Uint8Array(b)).toString("base64url");
+const unb64u = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
+const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+async function hmac(key: Uint8Array, data: Uint8Array) {
+  const k = await crypto.subtle.importKey("raw", key as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, data as BufferSource));
+}
+
+// ---------- VAPID 金钥：第一次用时自动产生，存在 kv（只在服务器） ----------
+type Vapid = { publicKey: string; privateJwk: JsonWebKey };
+export async function vapidKeys(): Promise<Vapid> {
+  const s: any = await getSettings();
+  if (s.vapid?.publicKey && s.vapid?.privateJwk) return s.vapid;
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  const vapid = { publicKey: b64u(await crypto.subtle.exportKey("raw", kp.publicKey)), privateJwk: await crypto.subtle.exportKey("jwk", kp.privateKey) };
+  await saveSettings({ vapid } as any);
+  return vapid;
+}
+async function vapidJwt(endpoint: string, v: Vapid, subject: string) {
+  const head = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject })));
+  const key = await crypto.subtle.importKey("jwk", v.privateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64u(sig)}`;
+}
+
+// ---------- 内容加密（RFC 8291） ----------
+export async function encryptPayload(p256dh: string, auth: string, payload: Uint8Array) {
+  const uaPub = unb64u(p256dh), authSecret = unb64u(auth);
+  const as = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
+  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", as.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, as.privateKey, 256));
+  const prkKey = await hmac(authSecret, shared);
+  const ikm = await hmac(prkKey, cat(enc.encode("WebPush: info\0"), uaPub, asPub, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const prk = await hmac(salt, ikm);
+  const cek = (await hmac(prk, cat(enc.encode("Content-Encoding: aes128gcm\0"), new Uint8Array([1])))).slice(0, 16);
+  const nonce = (await hmac(prk, cat(enc.encode("Content-Encoding: nonce\0"), new Uint8Array([1])))).slice(0, 12);
+  const aes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aes, cat(payload, new Uint8Array([2]))));
+  const rs = new Uint8Array(4); new DataView(rs.buffer).setUint32(0, 4096);
+  return cat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
+}
+
+// 只送到真正的推送服务（避免被拿来打别的网址）
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^(.+\.)?push\.apple\.com$/, /^(.+\.)?push\.services\.mozilla\.com$/, /^(.+\.)?notify\.windows\.com$/, /^(.+\.)?push\.microsoft\.com$/];
+export function okEndpoint(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    if (Deno.env.get("PUSH_TEST_ENDPOINT") && endpoint.startsWith(Deno.env.get("PUSH_TEST_ENDPOINT")!)) return true; // 本机测试用
+    return u.protocol === "https:" && PUSH_HOSTS.some((r) => r.test(u.hostname));
+  } catch { return false; }
+}
+
+/** 送一则通知；回传 HTTP 状态（404 / 410 = 这台手机已经取消，删掉） */
+export async function sendPush(sub: { endpoint: string; p256dh: string; auth: string }, data: unknown, subject: string) {
+  if (!okEndpoint(sub.endpoint)) return 400;
+  const v = await vapidKeys();
+  const body = await encryptPayload(sub.p256dh, sub.auth, enc.encode(JSON.stringify(data)));
+  const res = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: { Authorization: `vapid t=${await vapidJwt(sub.endpoint, v, subject)}, k=${v.publicKey}`, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "3600", Urgency: "high" },
+    body,
+  }).catch(() => null);
+  await res?.body?.cancel().catch(() => {});
+  return res?.status ?? 0;
+}
+
+// ---------- 提醒：每分钟检查一次，到时间的就送 ----------
+const TXT: Record<string, Record<string, string>> = {
+  zh: { all_day: "全天", today: "今天", tomorrow: "明天", now: "现在开始" },
+  en: { all_day: "All day", today: "Today", tomorrow: "Tomorrow", now: "Starting now" },
+};
+function whenText(e: any, tz: string, lang: string, now: number) {
+  const L = TXT[lang] || TXT.en, loc = lang === "zh" ? "zh-CN" : "en-GB";
+  const zone = !e.all_day && e.time_zone ? e.time_zone : tz;
+  const ymd = (d: number | string) => new Date(d).toLocaleDateString("en-CA", { timeZone: zone });
+  const day = ymd(e.start) === ymd(now) ? L.today : ymd(e.start) === ymd(now + 86400000) ? L.tomorrow
+    : new Date(e.start).toLocaleDateString(loc, { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
+  if (e.all_day) return `${day} · ${L.all_day}`;
+  const tm = (d: string) => new Date(d).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true });
+  return `${day} ${tm(e.start)}${e.end ? ` – ${tm(e.end)}` : ""}${e.time_zone && e.time_zone !== tz ? ` (${e.time_zone.split("/").pop()!.replace(/_/g, " ")})` : ""}`;
+}
+
+/** 到时间的提醒送出去（每个活动、每个提醒、每次开始时间只送一次）。慢了几分钟也会补送（最多 15 分钟） */
+export async function sendDueReminders(siteUrl: string, now = Date.now()) {
+  const subject = siteUrl.startsWith("https://") ? siteUrl : "https://github.com/tris35/Shared-calendar-schedule-mode";
+  const events = await db.eventsForReminders(new Date(now - 15 * 60_000).toISOString(), new Date(now + 29 * 86400_000).toISOString());
+  let sent = 0, due = 0, gone = 0;
+  const subsCache = new Map<number, any[]>();
+  for (const e of events as any[]) {
+    const tz = (await db.calendarTz(e.calendar_id)) || (await getSettings()).timezone;
+    for (const m of reminderMinutesFor(e, tz)) {
+      const at = Date.parse(e.start) - m * 60_000;
+      if (at > now || at < now - 15 * 60_000) continue;
+      if (!(await db.markReminderSent(e.id, m, e.start))) continue; // 已经送过
+      due++;
+      if (!subsCache.has(e.calendar_id)) subsCache.set(e.calendar_id, await db.pushSubsForCalendar(e.calendar_id));
+      for (const s of subsCache.get(e.calendar_id)!) {
+        const lang = s.lang === "zh" ? "zh" : "en";
+        const st = await sendPush(s, {
+          title: e.title, body: [whenText(e, tz, lang, now), e.location].filter(Boolean).join(" · "),
+          tag: `ev-${e.id}-${m}`, url: `${siteUrl}?cal=${e.calendar_id}&ev=${e.id}`,
+        }, subject);
+        if (st >= 200 && st < 300) { sent++; await db.touchPushSub(s.id); }
+        else if (st === 404 || st === 410) { gone++; await db.deletePushSubById(s.id); }
+      }
+    }
+  }
+  return { due, sent, gone };
+}

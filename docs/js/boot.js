@@ -16,8 +16,11 @@ async function boot() {
   if (qs.get("cal")) store.set("cal", qs.get("cal")); // Google 连接完成 → 回到刚连接的那个日历
   if (qs.get("google_error")) setTimeout(() => toast(qs.get("google_error"), true), 600);
   const googleOk = qs.get("google") === "ok";
+  const openEv = /^\d+$/.test(qs.get("ev") || "") ? qs.get("ev") : null;
   if ([...qs.keys()].length) history.replaceState(null, "", location.pathname + location.hash);
   if (!token()) return renderAuth("login");
+  // 打开 App：用帐号上次打开的日历（在别的手机 / 电脑换过的也跟着），网址指定的除外
+  if (!qs.get("cal")) store.set("cal", null);
   try { state.me = await api("/api/auth/me"); } catch { return; }
   if (state.me.lang && LANGS[state.me.lang] && state.me.lang !== lang) { lang = state.me.lang; store.set("lang", lang); }
   const cals = await api("/api/calendars").catch(() => ({ calendars: [] }));
@@ -30,7 +33,10 @@ async function boot() {
   await loadConfig();
   renderApp();
   if (googleOk) openSettings("general"); else if (location.hash === "#settings") openSettings();
+  // 从通知打开：直接打开那个活动
+  if (openEv) setTimeout(() => openDetail(Number(openEv)), 300);
   startLoops();
+  startPush();
 }
 async function loadConfig() { state.config = await api("/api/config"); }
 async function askJoin(tok) {

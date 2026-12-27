@@ -196,6 +196,25 @@ export async function eventDescription(e: any, siteUrl: string, tz: string, html
   return lines.join("\n");
 }
 
+/** 活动的提醒：开始前几分钟（Google 提醒和手机通知用同一套规则） */
+export function reminderMinutesFor(e: any, tz: string): number[] {
+  const out: number[] = [];
+  if (Array.isArray(e.reminders)) {
+    // 自订提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周）；全天活动的「前 N 天」= 那天早上 9:00（跟 TimeTree 一样）
+    const U: Record<string, number> = { min: 1, hour: 60, day: 1440, week: 10080 };
+    for (const r of e.reminders) {
+      let minutes = r.n * (U[r.u] || 0);
+      if (e.all_day && (r.u === "day" || r.u === "week")) minutes -= 9 * 60;
+      if (e.all_day && minutes < 0) minutes = 0;
+      if (minutes >= 0 && minutes <= 40320 && !out.includes(minutes)) out.push(minutes);
+    }
+  } else if (e.remind) { // 旧的设定：前一天（全天活动 = 前一天早上 9:00）
+    const minutes = e.all_day ? 15 * 60 : Math.round((new Date(e.start).getTime() - reminderAt(e.start, tz).getTime()) / 60000);
+    if (minutes > 0 && minutes <= 40320) out.push(minutes);
+  }
+  return out;
+}
+
 async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang) {
   const tz = (await db.calendarTz(e.calendar_id)) || s.timezone;
   const timing = e.all_day
@@ -206,20 +225,7 @@ async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang
       })()
     // 活动有自己的时区（例如纽约）→ Google 也用那个时区
     : { start: { dateTime: e.start, timeZone: e.time_zone || tz, date: null }, end: { dateTime: e.end || new Date(new Date(e.start).getTime() + 3600_000).toISOString(), timeZone: e.time_zone || tz, date: null } };
-  const reminders: any = { useDefault: false, overrides: [] };
-  if (Array.isArray(e.reminders)) {
-    // 自订提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周）；全天活动的「前 N 天」= 那天早上 9:00（跟 TimeTree 一样）
-    const U: Record<string, number> = { min: 1, hour: 60, day: 1440, week: 10080 };
-    for (const r of e.reminders) {
-      let minutes = r.n * (U[r.u] || 0);
-      if (e.all_day && (r.u === "day" || r.u === "week")) minutes -= 9 * 60;
-      if (e.all_day && minutes < 0) minutes = 0;
-      if (minutes >= 0 && minutes <= 40320 && !reminders.overrides.some((o: any) => o.minutes === minutes)) reminders.overrides.push({ method: "popup", minutes });
-    }
-  } else if (e.remind) { // 旧的设定：前一天（全天活动 = 前一天早上 9:00）
-    const minutes = e.all_day ? 15 * 60 : Math.round((new Date(e.start).getTime() - reminderAt(e.start, tz).getTime()) / 60000);
-    if (minutes > 0 && minutes <= 40320) reminders.overrides.push({ method: "popup", minutes });
-  }
+  const reminders: any = { useDefault: false, overrides: reminderMinutesFor(e, tz).map((minutes) => ({ method: "popup", minutes })) };
   return {
     summary: e.title,
     description: await eventDescription(e, siteUrl, tz, true, lang),

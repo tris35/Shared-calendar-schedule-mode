@@ -31,6 +31,7 @@ async function openSettings(sec = "profile") {
         ${isTop() ? `<div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === tz() ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>` : ""}</div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
+      <div class="sec" data-sec="general" id="s-push"><label class="item check push-row"><input type="checkbox" id="s-push-on" role="switch"><span class="grow">${t("push_label")}</span></label></div>
       <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
       <div class="sec" data-sec="storage"><h3>${t("nav_storage")}</h3><div id="st-box">${sk("", "height:46px")}</div></div>
@@ -46,6 +47,18 @@ async function openSettings(sec = "profile") {
     // General = 语言 / 外观 / 时区 + Google Sync + Photo Space + Backup
     const PART = { general: ["general", "google", "storage", "backup"] };
     $$("[data-sec]", d).forEach((x) => (x.hidden = !(PART[sec] || [sec]).includes(x.dataset.sec)));
+    // 手机通知开关
+    const pushBox = $("#s-push-on", d);
+    if (pushBox) {
+      if (!pushSupported()) $("#s-push", d).hidden = true;
+      else pushIsOn().then((on) => (pushBox.checked = on));
+      pushBox.onchange = async () => {
+        pushBox.disabled = true;
+        try { if (pushBox.checked) { await enablePush(); toast(t("push_done")); } else { await disablePush(); toast(t("saved")); } chime("ok"); }
+        catch (e) { pushBox.checked = false; fail(e); }
+        pushBox.disabled = false;
+      };
+    }
     d.addEventListener("click", (e) => {
       const x = e.target.closest("[data-emo],[data-col]"); if (!x || !d.querySelector("#s-prof").contains(x)) return;
       if (x.dataset.emo) p.emoji = x.dataset.emo; else p.color = x.dataset.col;

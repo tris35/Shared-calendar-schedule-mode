@@ -52,3 +52,50 @@ function openBell() {
   // 管理员申请要按「批准 / 拒绝」才算处理；其他通知打开就算已读
   if (items[0] && state.notes.unread && !items.some((n) => !n.read_at && reqIdOf(n))) api("/api/notifications/read", { method: "POST", body: { upTo: items[0].id } }).then(pollNotes).catch(() => {});
 }
+
+// ---------------- 手机通知（活动提醒） ----------------
+// 支持：Android、装到主画面的 iPhone（iOS 16.4+）、电脑浏览器
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isInstalled = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const b64uToBytes = (s) => { const b = atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+async function pushSub(create) {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub && create) {
+    const { key } = await api("/api/push/key");
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) });
+  }
+  return sub;
+}
+/** 开启：问「允许」→ 订阅 → 告诉伺服器 */
+async function enablePush() {
+  if (!pushSupported()) throw new Error(t("push_unsupported"));
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (perm !== "granted") throw new Error(t("push_blocked"));
+  const sub = await pushSub(true);
+  await api("/api/push/subscribe", { method: "POST", body: sub.toJSON() });
+  store.set("push_off", null);
+  return true;
+}
+async function disablePush() {
+  const sub = pushSupported() ? await pushSub(false) : null;
+  if (sub) { await api("/api/push/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+  store.set("push_off", "1");
+}
+async function pushIsOn() {
+  if (!pushSupported() || Notification.permission !== "granted" || store.get("push_off")) return false;
+  return !!(await pushSub(false).catch(() => null));
+}
+/** 每次打开 App：已经开了的 → 再告诉伺服器一次（换了金钥或订阅过期也会补上）；还没问过的手机 → 问一次 */
+async function startPush() {
+  if (!pushSupported() || !state.me) return;
+  if (Notification.permission === "granted" && !store.get("push_off")) { enablePush().catch(() => {}); return; }
+  if (Notification.permission !== "default" || store.get("push_asked") || !(isInstalled() || PHONE())) return;
+  store.set("push_asked", "1");
+  setTimeout(askPush, 1500);
+}
+async function askPush() {
+  const ok = await confirmBox({ title: t("push_ask"), ok: t("push_on"), no: t("later"), danger: false });
+  if (!ok) return;
+  try { await enablePush(); toast(t("push_done")); chime("ok"); } catch (e) { fail(e); }
+}
