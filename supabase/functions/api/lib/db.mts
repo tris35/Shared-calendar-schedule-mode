@@ -1126,3 +1126,9 @@ export async function deleteFile(id: number) {
   await sql`DELETE FROM event_reactions WHERE target_type = 'file' AND target_id = ${id}`;
   return (await sql`DELETE FROM event_files WHERE id = ${id} RETURNING id`).length > 0;
 }
+
+/** 资料库现在多大（bytes），免费版上限 500 MB */
+export async function databaseBytes() {
+  const [r] = await sql`SELECT pg_database_size(current_database())::bigint AS n`;
+  return Number(r.n);
+}

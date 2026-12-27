@@ -36,7 +36,7 @@ async function boot() {
   // 从通知打开：直接打开那个活动
   if (openEv) setTimeout(() => openDetail(Number(openEv)), 300);
   startLoops();
-  startPush();
+  startPush(); startServiceCheck();
 }
 async function loadConfig() { state.config = await api("/api/config"); }
 async function askJoin(tok) {
