@@ -1354,3 +1354,43 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .msg.mine .feed-tip::after{left:auto;right:0}
 .feed-tip.tip-on::after,.feed-tip:focus-visible::after{opacity:1}
 @media (hover:hover){.feed-tip:hover::after{opacity:1}}
+
+/* 表情回应、文件气泡、留言框按钮 */
+.msg{position:relative}
+.msg-col{display:flex;flex-direction:column;min-width:0;max-width:min(78%,520px)}
+.msg.mine .msg-col{align-items:flex-end}
+.msg .msg-col .bubble{max-width:100%;touch-action:manipulation}
+@media (hover:none){.msg .bubble{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
+.rx{display:flex;flex-wrap:wrap;gap:4px;margin-top:-6px;padding:0 8px;position:relative;z-index:1}
+.rx-chip{display:inline-flex;align-items:center;gap:3px;font-size:13px;line-height:1;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:3px 7px;box-shadow:0 1px 2px rgba(15,23,42,.08);cursor:default;outline:none}
+.rx-chip b{font-size:11.5px;color:#475569;font-weight:600}
+.rx-chip.on{border-color:#93c5fd;background:#eff6ff}
+.rx-btn{all:unset;cursor:pointer;color:#94a3b8;font-size:16px;line-height:1;padding:2px 4px;border-radius:6px;opacity:0;transition:opacity .12s}
+.rx-btn:focus-visible{opacity:1;outline:2px solid #2563eb}
+@media (hover:hover){.msg:hover .rx-btn{opacity:1}}
+@media (hover:none){.rx-btn{display:none}}
+.rx-bar{position:absolute;bottom:calc(100% - 4px);left:0;z-index:20;display:flex;flex-wrap:wrap;gap:2px;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:4px 6px;box-shadow:0 8px 24px rgba(15,23,42,.18)}
+.msg.mine .rx-bar{left:auto;right:0}
+.rx-bar button{all:unset;cursor:pointer;font-size:22px;line-height:1;padding:4px;border-radius:50%;transition:transform .1s}
+.rx-bar button:hover,.rx-bar button:focus-visible{transform:scale(1.2);background:#f1f5f9}
+.rx-bar .rx-more{font-size:18px;color:#475569;width:26px;text-align:center;background:#f1f5f9}
+.rx-bar.full{border-radius:16px;width:min(320px,86vw);max-height:220px;overflow:auto}
+.file-msg{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;min-width:0}
+.file-ic{font-size:26px;line-height:1}
+.file-txt{display:flex;flex-direction:column;min-width:0}
+.file-txt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;text-decoration:underline;text-underline-offset:2px}
+.file-txt small{font-size:11.5px;opacity:.75}
+.cmp-row{justify-content:space-between;align-items:center}
+.cmp-btn{width:36px;height:36px;font-size:20px;color:#475569}
+.cmp-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pop-menu{position:absolute;bottom:calc(100% + 6px);left:0;z-index:30;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.18);padding:6px}
+.pop-menu[hidden]{display:none}
+#p-att-menu{min-width:150px;display:flex;flex-direction:column}
+#p-att-menu:not([hidden]){display:flex}
+.pop-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;font-weight:500}
+.pop-item:hover{background:#f1f5f9}
+.pop-item svg{width:18px;height:18px}
+.emo-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;width:min(320px,80vw);max-height:200px;overflow:auto}
+.emo-grid[hidden]{display:none}
+.emo-grid button{all:unset;cursor:pointer;font-size:22px;text-align:center;padding:4px;border-radius:8px}
+.emo-grid button:hover,.emo-grid button:focus-visible{background:#f1f5f9}

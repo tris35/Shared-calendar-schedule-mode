@@ -333,6 +333,12 @@ export async function handleApi(req: Request): Promise<Response> {
         return Response.json(await eventDetail(id));
       }
       if (seg[2] === "sync" && method === "POST") return Response.json(await syncEvent(id, siteUrl, me.id));
+      // 表情回应（长按 / 双击）：同一个表情再按一次就拿掉；不同步到 Google
+      if (seg[2] === "reactions" && method === "POST") {
+        const b = await body();
+        await db.toggleReaction(id, String(b.type || ""), Number(b.target), me.id, who, String(b.emoji || ""));
+        return Response.json(await eventDetail(id));
+      }
       // 附加文件：PDF、Word、Excel…（每个最多 10 MB，算在照片空间里）
       if (seg[2] === "files" && method === "POST") {
         if (!(await db.getEvent(id))) notFound();

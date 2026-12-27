@@ -49,6 +49,24 @@ function bdArt(e) {
 }
 // 留言 / 照片像聊天：自己的在右边、别人的在左边；每天第一则上面有日期；活动的变更在中间（头像 + 做了什么）
 // 指着（手机：点一下）才显示时间和是谁
+const EMOJI = ["😀", "😂", "🥰", "😍", "😊", "😉", "😎", "🤔", "😮", "😢", "😭", "😡", "🥳", "😴", "🤩", "😅", "👍", "👎", "👏", "🙏", "💪", "👌", "✌️", "👆", "👉", "🤝", "❤️", "🧡", "💛", "💚", "💙", "💜", "💯", "🔥", "✨", "🎉", "🎂", "🎁", "💐", "🌸", "💍", "👰", "🤵", "📷", "🎥", "📍", "⏰", "✅", "❌", "⚠️", "❗", "❓"];
+const QUICK_RX = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+async function react(type, id, emoji) {
+  const body = $("#dlg .dlg-body"), top = body?.scrollTop || 0;
+  try { detail = await api(`/api/events/${detail.id}/reactions`, { method: "POST", body: { type, target: Number(id), emoji } }); drawDetail(); const b = $("#dlg .dlg-body"); if (b) b.scrollTop = top; }
+  catch (er) { fail(er); }
+}
+function closeRxBar() { $$("#dlg .rx-bar").forEach((x) => x.remove()); }
+function openRxBar(bubble) {
+  closeRxBar();
+  if (!bubble?.dataset.rt) return;
+  const bar = document.createElement("div");
+  bar.className = "rx-bar"; bar.setAttribute("role", "menu");
+  bar.dataset.rt = bubble.dataset.rt; bar.dataset.rid = bubble.dataset.rid;
+  bar.innerHTML = QUICK_RX.map((x) => `<button type="button" role="menuitem" data-rx="${x}">${x}</button>`).join("") + `<button type="button" class="rx-more" data-rx-more aria-label="${t("more_emoji")}">+</button>`;
+  bubble.closest(".msg").appendChild(bar);
+  bar.querySelector("button")?.focus({ preventScroll: true });
+}
 const FEED_FIELDS = { title: "fl_title", time: "fl_time", notes: "fl_notes", label: "fl_label", member: "fl_member", remind: "fl_remind", location: "fl_location", url: "fl_url" };
 function feedHtml(feed) {
   if (!calPeople) { calPeople = []; api("/api/people").then((p) => { calPeople = p; if (detail && $("#dlg .feed")) drawDetail(); }).catch(() => {}); }
@@ -70,9 +88,16 @@ function feedHtml(feed) {
     }
     const mine = !!f.author && f.author === state.me?.name;
     const del = canEdit() ? `<button class="x" data-del-${f.type}="${f.id}" aria-label="${t("delete")}">✕</button>` : "";
+    const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
     const body = f.type === "comment" ? `<div class="post-body">${esc(f.body)}</div>`
-      : `${f.caption ? `<div class="post-body">${esc(f.caption)}</div>` : ""}<a href="${f.url || photoUrl(f.id)}" target="_blank" rel="noopener"><img src="${f.url || photoUrl(f.id)}" alt="" loading="lazy"></a>`;
-    return `${day}<div class="msg${mine ? " mine" : ""}${f.type === "photo" ? " pic" : ""}"><div class="bubble feed-tip" ${tp}>${body}</div><span class="msg-time">${esc(fmtTime(f.created_at))}</span>${del}</div>`;
+      : f.type === "file" ? `<button type="button" class="file-msg" data-dl-file="${f.id}" aria-label="${esc(t("file_dl", { n: f.name }))}"><span class="file-ic" aria-hidden="true">📄</span><span class="file-txt"><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></button>`
+      : `${f.caption ? `<div class="post-body">${esc(f.caption)}</div>` : ""}<a href="${f.url || photoUrl(f.id)}" target="_blank" rel="noopener" data-photo-open><img src="${f.url || photoUrl(f.id)}" alt="" loading="lazy"></a>`;
+    // 表情回应：❤️ 2 👍 1；指着 / 点一下看是谁
+    const groups = [];
+    for (const r of f.reactions || []) { let g = groups.find((x) => x.emoji === r.emoji); if (!g) groups.push((g = { emoji: r.emoji, names: [], mine: false })); g.names.push(r.author || "—"); if (r.user_id === state.me?.id) g.mine = true; }
+    const rx = groups.length ? `<div class="rx">${groups.map((g) => `<span class="rx-chip feed-tip${g.mine ? " on" : ""}" data-tip="${esc(g.names.join(", "))}" tabindex="0">${esc(g.emoji)}${g.names.length > 1 ? ` <b>${g.names.length}</b>` : ""}</span>`).join("")}</div>` : "";
+    const can = canEdit();
+    return `${day}<div class="msg${mine ? " mine" : ""}${f.type === "photo" ? " pic" : ""}${f.type === "file" ? " filemsg" : ""}"><div class="msg-col"><div class="bubble feed-tip" ${tp}${can ? ` data-rt="${f.type}" data-rid="${f.id}"` : ""}>${body}</div>${rx}</div><span class="msg-time">${esc(fmtTime(f.created_at))}</span>${can ? `<button type="button" class="rx-btn" data-rx-open aria-label="${t("react")}">☺</button>` : ""}${del}</div>`;
   }).join("");
 }
 function drawDetail() {
@@ -102,13 +127,17 @@ function drawDetail() {
         ${e.notes ? evRow(ICON.note, `<span class="notes">${esc(e.notes)}</span>`, t("notes")) : ""}
         ${e.location ? evRow('<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>', `<a href="${esc(mapHref(e.location))}" target="_blank" rel="noopener">${isLinkLoc(e.location) ? "Google Maps" : esc(e.location)}</a>`, t("location")) : ""}
         ${e.url ? evRow('<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>', `<a href="${esc(/^https?:\/\//i.test(e.url) ? e.url : "https://" + e.url)}" target="_blank" rel="noopener" class="evd-url">${esc(e.url)}</a>`, t("url")) : ""}
-        ${(e.files || []).length ? evRow('<svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>', `<div class="evd-files">${e.files.map((x) => `<span class="file-row"><button type="button" class="linkish" data-dl-file="${x.id}" aria-label="${esc(t("file_dl", { n: x.name }))}">${esc(x.name)}</button><small>${x.size >= 1048576 ? (x.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(x.size / 1024)) + " KB"}</small>${canEdit() ? `<button type="button" class="x" data-del-file="${x.id}" aria-label="${t("delete")}">✕</button>` : ""}</span>`).join("")}</div>`, t("files")) : ""}
         ${e.creator_name ? evRow(PEN_I, `${esc(e.creator_emoji || "")} ${esc(e.creator_name)}`, t("ev_created")) : ""}
       </div>
       <div class="feed">${posts}</div>
       ${canEdit() ? `<div class="composer"><textarea class="input" id="p-text" placeholder="${t("post_ph")}" style="min-height:64px"></textarea>
         <div class="thumbs" id="p-thumbs"></div>
-        <div class="row" style="justify-content:space-between"><span class="row" style="gap:8px"><label class="btn ghost sm" style="cursor:pointer">${ICON.img}${t("photos")}<input type="file" id="p-files" accept="image/*" multiple hidden></label></span><button class="btn sm" id="p-send">${t("post")}</button></div></div>` : ""}
+        <div class="row cmp-row"><span class="row" style="gap:6px;position:relative">
+          <button type="button" class="icon-btn cmp-btn" id="p-emo" aria-label="${t("emoji")}" aria-expanded="false">☺</button>
+          <button type="button" class="icon-btn cmp-btn" id="p-att" aria-label="${t("attach")}" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
+          <div class="pop-menu" id="p-att-menu" hidden><label class="pop-item">${ICON.img}${t("photos")}<input type="file" id="p-files" accept="image/*" multiple hidden></label><label class="pop-item"><span aria-hidden="true">📄</span>${t("files")}<input type="file" id="d-files" multiple hidden></label></div>
+          <div class="emo-grid pop-menu" id="p-emo-panel" hidden>${EMOJI.map((x) => `<button type="button" data-emo="${x}">${x}</button>`).join("")}</div>
+        </span><button class="btn sm" id="p-send">${t("post")}</button></div></div>` : ""}
     </div>
     ${canEdit() ? `<div class="dlg-foot"><button class="btn danger" id="d-del">${t("delete")}</button><span class="spacer"></span><button class="btn ghost" id="d-edit">${t("edit")}</button></div>` : ""}
   </div>`, (d) => {
@@ -121,7 +150,7 @@ function drawDetail() {
       try { await api(`/api/events/${e.id}${scope ? `?scope=${scope}` : ""}`, { method: "DELETE" }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
     });
     // 附加文件：下载（带登录）、删除、上传
-    d.querySelector(".evd-rows").addEventListener("click", async (ev) => {
+    d.querySelector(".dlg-body").addEventListener("click", async (ev) => {
       const dl = ev.target.closest("[data-dl-file]"), del = ev.target.closest("[data-del-file]");
       if (dl) {
         const f = e.files.find((x) => String(x.id) === dl.dataset.dlFile);
@@ -144,10 +173,42 @@ function drawDetail() {
       try { const fd = new FormData(); for (const x of files.slice(0, 10)) fd.append("files", x, x.name); detail = await api(`/api/events/${e.id}/files`, { method: "POST", body: fd }); drawDetail(); chime("ok"); }
       catch (er) { fail(er); }
     });
-    d.querySelector(".feed").onclick = async (ev) => {
+    const feed = d.querySelector(".feed");
+    // 长按（手机）/ 右键（电脑）：选表情回应
+    let pressT = 0, pressed = false;
+    feed.addEventListener("contextmenu", (ev) => { const b = ev.target.closest(".bubble[data-rt]"); if (!b) return; ev.preventDefault(); openRxBar(b); });
+    feed.addEventListener("touchstart", (ev) => { const b = ev.target.closest(".bubble[data-rt]"); if (!b) return; pressed = false; clearTimeout(pressT); pressT = setTimeout(() => { pressed = true; openRxBar(b); navigator.vibrate?.(15); }, 450); }, { passive: true });
+    for (const k of ["touchend", "touchmove", "touchcancel"]) feed.addEventListener(k, () => clearTimeout(pressT), { passive: true });
+    // 双击 = ❤️
+    feed.addEventListener("dblclick", (ev) => { const b = ev.target.closest(".bubble[data-rt]"); if (!b) return; ev.preventDefault(); clearTimeout(photoT); window.getSelection?.().removeAllRanges(); react(b.dataset.rt, b.dataset.rid, "❤️"); });
+    // 照片：等一下确定不是双击才打开
+    let photoT = 0;
+    feed.addEventListener("click", (ev) => { const a = ev.target.closest("[data-photo-open]"); if (!a) return; ev.preventDefault(); if (pressed) return; clearTimeout(photoT); if (ev.detail > 1) return; photoT = setTimeout(() => window.open(a.href, "_blank", "noopener"), 280); }, true);
+    d.addEventListener("click", (ev) => { if (ev.target.isConnected && !ev.target.closest(".rx-bar, [data-rx-open], .bubble")) closeRxBar(); });
+    // 留言框：表情、附件
+    const emoBtn = $("#p-emo", d), attBtn = $("#p-att", d), emoP = $("#p-emo-panel", d), attM = $("#p-att-menu", d);
+    const pop = (btn, el, open) => { if (!btn) return; el.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
+    emoBtn?.addEventListener("click", () => { pop(attBtn, attM, false); pop(emoBtn, emoP, emoP.hidden); });
+    attBtn?.addEventListener("click", () => { pop(emoBtn, emoP, false); pop(attBtn, attM, attM.hidden); });
+    emoP?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-emo]"); if (!b) return;
+      const ta = $("#p-text", d), s = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? s;
+      ta.value = ta.value.slice(0, s) + b.dataset.emo + ta.value.slice(en);
+      ta.selectionStart = ta.selectionEnd = s + b.dataset.emo.length; ta.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    attM?.addEventListener("change", () => pop(attBtn, attM, false));
+    d.addEventListener("click", (ev) => { if (!ev.target.closest("#p-emo, #p-att, #p-emo-panel, #p-att-menu")) { pop(emoBtn, emoP, false); pop(attBtn, attM, false); } });
+    feed.onclick = async (ev) => {
+      if (pressed) { pressed = false; return; }
+      const rxPick = ev.target.closest("[data-rx]");
+      if (rxPick) { const bar = rxPick.closest(".rx-bar"); return react(bar.dataset.rt, bar.dataset.rid, rxPick.dataset.rx); }
+      const more = ev.target.closest("[data-rx-more]");
+      if (more) { const bar = more.closest(".rx-bar"); bar.classList.add("full"); bar.innerHTML = EMOJI.map((x) => `<button type="button" role="menuitem" data-rx="${x}">${x}</button>`).join(""); return; }
+      const opener = ev.target.closest("[data-rx-open]");
+      if (opener) return openRxBar(opener.closest(".msg").querySelector(".bubble"));
       const c = ev.target.closest("[data-del-comment]"), p = ev.target.closest("[data-del-photo]");
       // 手机：点一下显示时间和是谁，再点一下收起
-      const tipEl = !c && !p && !ev.target.closest("a") && ev.target.closest("[data-tip]");
+      const tipEl = !c && !p && !ev.target.closest("a, [data-dl-file], [data-del-file]") && ev.target.closest("[data-tip]");
       if (tipEl) { const on = !tipEl.classList.contains("tip-on"); $$(".tip-on", d).forEach((x) => x.classList.remove("tip-on")); tipEl.classList.toggle("tip-on", on); return; }
       if (!c && !p) return;
       if (!(await confirmBox({ title: t(c ? "cf_comment" : "cf_photo"), text: t("cf_cant_undo"), ok: t("delete") }))) return;

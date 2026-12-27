@@ -466,20 +466,38 @@ export async function logEvent(eventId: number, author: string | null | undefine
 
 /** 行程的时间线：留言、照片、变更纪录，按时间排序 */
 export async function eventFeed(eventId: number) {
-  const [comments, photos, logs] = await Promise.all([
+  const [comments, photos, logs, files, reacts] = await Promise.all([
     sql`SELECT id, author, body, created_at FROM comments WHERE event_id = ${eventId} AND photo_id IS NULL`,
     sql`SELECT p.id, p.author, p.caption, p.created_at,
           (SELECT COUNT(*) FROM comments c WHERE c.photo_id = p.id)::int AS comment_count
         FROM photos p WHERE p.event_id = ${eventId}`,
     sql`SELECT id, author, action, created_at FROM event_log WHERE event_id = ${eventId}`,
+    sql`SELECT id, name, mime, size, author, created_at FROM event_files WHERE event_id = ${eventId}`,
+    sql`SELECT target_type, target_id, user_id, author, emoji FROM event_reactions WHERE event_id = ${eventId} ORDER BY id`,
   ]);
+  // 表情回应：[{ emoji, user_id, author }]
+  const rx = (type: string, id: number) => reacts.filter((r: any) => r.target_type === type && Number(r.target_id) === Number(id)).map((r: any) => ({ emoji: r.emoji, user_id: Number(r.user_id), author: r.author }));
   const items = [
-    ...comments.map((c: any) => ({ type: "comment", id: c.id, author: c.author, body: c.body, created_at: iso(c.created_at) })),
-    ...photos.map((p: any) => ({ type: "photo", id: p.id, author: p.author, caption: p.caption, comment_count: p.comment_count, created_at: iso(p.created_at) })),
+    ...comments.map((c: any) => ({ type: "comment", id: c.id, author: c.author, body: c.body, created_at: iso(c.created_at), reactions: rx("comment", c.id) })),
+    ...photos.map((p: any) => ({ type: "photo", id: p.id, author: p.author, caption: p.caption, comment_count: p.comment_count, created_at: iso(p.created_at), reactions: rx("photo", p.id) })),
+    ...files.map((f: any) => ({ type: "file", id: f.id, author: f.author, name: f.name, mime: f.mime, size: Number(f.size), created_at: iso(f.created_at), reactions: rx("file", f.id) })),
     ...logs.map((l: any) => ({ type: "log", id: l.id, author: l.author, body: l.action, created_at: iso(l.created_at) })),
   ];
-  const order: Record<string, number> = { log: 0, comment: 1, photo: 2 };
+  const order: Record<string, number> = { log: 0, comment: 1, photo: 2, file: 3 };
   return items.sort((a: any, b: any) => a.created_at.localeCompare(b.created_at) || order[a.type] - order[b.type] || a.id - b.id);
+}
+
+/** 表情回应：同一个人同一个表情再按一次 = 拿掉。只能回应这个活动里还在的留言 / 照片 / 文件 */
+export async function toggleReaction(eventId: number, type: string, targetId: number, userId: number, author: string | null, emoji: string) {
+  const table = ({ comment: "comments", photo: "photos", file: "event_files" } as Record<string, string>)[type];
+  if (!table) throw new Error("无效的回应");
+  const e = String(emoji || "").trim();
+  if (!e || e.length > 16 || /[<>"'&\s]/.test(e)) throw new Error("无效的表情");
+  const [ok] = await q(`SELECT 1 FROM ${table} WHERE id = $1 AND event_id = $2`, [targetId, eventId]);
+  if (!ok) throw new Error("找不到这则留言");
+  const del = await sql`DELETE FROM event_reactions WHERE target_type = ${type} AND target_id = ${targetId} AND user_id = ${userId} AND emoji = ${e} RETURNING id`;
+  if (!del.length) await sql`INSERT INTO event_reactions (event_id, target_type, target_id, user_id, author, emoji) VALUES (${eventId}, ${type}, ${targetId}, ${userId}, ${clean(author, 60)}, ${e}) ON CONFLICT DO NOTHING`;
+  return !del.length;
 }
 
 // ---------- 成员 ----------
@@ -551,6 +569,7 @@ export async function attachPhoto(id: number, eventId: number, caption?: string 
   await sql`UPDATE photos SET event_id = ${eventId}, caption = COALESCE(${clean(caption, 500)}, caption) WHERE id = ${id}`;
 }
 export async function deletePhoto(id: number) {
+  await sql`DELETE FROM event_reactions WHERE target_type = 'photo' AND target_id = ${id}`;
   return (await sql`DELETE FROM photos WHERE id = ${id} RETURNING id`).length > 0;
 }
 
@@ -577,6 +596,7 @@ export async function getComment(id: number) {
   return outRow((await sql`SELECT * FROM comments WHERE id = ${id}`)[0]) ?? null;
 }
 export async function deleteComment(id: number) {
+  await sql`DELETE FROM event_reactions WHERE target_type = 'comment' AND target_id = ${id}`;
   return (await sql`DELETE FROM comments WHERE id = ${id} RETURNING id`).length > 0;
 }
 
@@ -1061,5 +1081,6 @@ export async function getFile(id: number) {
   return (await sql`SELECT * FROM event_files WHERE id = ${id}`)[0] ?? null;
 }
 export async function deleteFile(id: number) {
+  await sql`DELETE FROM event_reactions WHERE target_type = 'file' AND target_id = ${id}`;
   return (await sql`DELETE FROM event_files WHERE id = ${id} RETURNING id`).length > 0;
 }
