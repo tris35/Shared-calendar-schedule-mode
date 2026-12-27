@@ -204,7 +204,8 @@ async function buildGoogleEvent(e: any, siteUrl: string, s: Settings, lang: Lang
         // 更新（PATCH）时要清掉另一种格式，否则「全天 ↔ 有时间」切换会同时有 date 和 dateTime → Google 400
         return { start: { date: sd, dateTime: null, timeZone: null }, end: { date: addDays(ed, 1), dateTime: null, timeZone: null } }; // Google 全天活动的结束日不含当天
       })()
-    : { start: { dateTime: e.start, timeZone: tz, date: null }, end: { dateTime: e.end || new Date(new Date(e.start).getTime() + 3600_000).toISOString(), timeZone: tz, date: null } };
+    // 活动有自己的时区（例如纽约）→ Google 也用那个时区
+    : { start: { dateTime: e.start, timeZone: e.time_zone || tz, date: null }, end: { dateTime: e.end || new Date(new Date(e.start).getTime() + 3600_000).toISOString(), timeZone: e.time_zone || tz, date: null } };
   const reminders: any = { useDefault: false, overrides: [] };
   if (Array.isArray(e.reminders)) {
     // 自订提醒（跟 TimeTree 一样：活动前几分钟 / 小时 / 天 / 周）；全天活动的「前 N 天」= 那天早上 9:00（跟 TimeTree 一样）

@@ -1394,3 +1394,49 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .emo-grid[hidden]{display:none}
 .emo-grid button{all:unset;cursor:pointer;font-size:22px;text-align:center;padding:4px;border-radius:8px}
 .emo-grid button:hover,.emo-grid button:focus-visible{background:#f1f5f9}
+/* 时区 */
+.tz-globe{margin-right:6px}
+.evd-zone{display:block;margin-top:2px;font-size:13.5px;color:#475569}
+.evd-zone small{color:#94a3b8;margin-left:4px}
+.tz-list{max-height:min(52vh,420px);overflow:auto;margin-top:10px}
+.tz-opt{display:flex;justify-content:space-between;align-items:center;width:100%}
+.tz-opt small{color:#94a3b8}
+.tz-opt[aria-pressed="true"]{background:#eff6ff;color:#1d4ed8;font-weight:600}
+
+/* 月视图缩放 */
+.zoom-seg{display:inline-flex;border:1px solid var(--line,#e2e8f0);border-radius:999px;padding:2px;background:var(--panel,#fff)}
+.zoom-seg button{all:unset;cursor:pointer;min-width:34px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;font-size:13px;font-weight:700;color:#64748b;letter-spacing:-.5px}
+.zoom-seg button[aria-pressed="true"]{background:#2563eb;color:#fff}
+.zoom-seg button:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+@media (max-width:860px){.zoom-seg{display:none}}
+#grid{touch-action:pan-x pan-y}
+#grid .cal-cell{transition:min-height .25s ease,background .15s}
+#grid.zooming .cal-cell>*:not(.cal-num){opacity:0}
+#grid .cal-cell>*{transition:opacity .2s ease}
+#grid[data-zoom="dots"] .cal-cell{min-height:72px;align-items:center}
+#grid[data-zoom="lines"] .cal-cell{min-height:96px}
+.mz-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;max-width:34px;margin-top:2px}
+.mz-dots i{width:6px;height:6px;border-radius:50%;background:var(--c,#3b82f6)}
+.mz-lines{display:flex;flex-direction:column;gap:3px;width:100%;margin-top:2px}
+.mz-lines i{display:block;height:4px;border-radius:3px;background:var(--c,#3b82f6)}
+#grid[data-zoom="dots"] .chip-more,#grid[data-zoom="lines"] .chip-more{font-size:11px;padding:0;text-align:center}
+@media (max-width:860px){#grid[data-zoom="dots"] .cal-cell{min-height:58px}#grid[data-zoom="lines"] .cal-cell{min-height:74px}}
+
+/* 手机：一天的视窗像底部抽屉，从下面滑上来、往下拉关掉 */
+.sheet-grab{display:none}
+@media (max-width:860px){
+  dialog#dlg-day{margin:auto 0 0;height:calc(100*var(--dvh) - 18px - env(safe-area-inset-top,0px));max-height:calc(100*var(--dvh) - 18px - env(safe-area-inset-top,0px));border-radius:18px 18px 0 0;overflow:hidden;will-change:transform}
+  dialog#dlg-day .day-dlg{height:100%;padding-top:0;border-radius:18px 18px 0 0}
+  dialog#dlg-day::backdrop{background:rgba(15,23,42,.45);transition:opacity .24s}
+  .sheet-grab{display:flex;justify-content:center;padding:8px 0 2px;touch-action:none;cursor:grab}
+  .sheet-grab span{width:40px;height:5px;border-radius:3px;background:#cbd5e1}
+  dialog#dlg-day.sheet-in{animation:sheetUp .32s cubic-bezier(.2,.8,.2,1)}
+  dialog#dlg-day.sheet-in::backdrop{animation:sheetFade .32s ease}
+  dialog#dlg-day.sheet-out{animation:sheetDown .24s cubic-bezier(.4,0,1,1) forwards}
+  dialog#dlg-day.sheet-out::backdrop{animation:sheetFade .24s ease reverse forwards}
+}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sheetDown{from{transform:none}to{transform:translateY(105%)}}
+@keyframes sheetFade{from{opacity:0}to{opacity:1}}
+/* 手机：左右滑就能换一天，‹ › 收起来，✕ 才放得下 */
+@media (max-width:860px){#dlg-day .day-nav{display:none}}

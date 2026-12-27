@@ -109,6 +109,9 @@ function drawDetail() {
   // 有时间的活动跨到另一天：结束时间前面加上结束日期
   const endDay = e.end && ymdIn(e.end) !== ymdIn(e.start) ? fmtDay(ymdIn(e.end), { year: "numeric", month: "short", day: "numeric", weekday: "short" }) + " " : "";
   const time = e.all_day ? t("all_day") : `${fmtTime(e.start)}${e.end ? " – " + endDay + fmtTime(e.end) : ""}`;
+  // 活动有自己的时区（例如纽约 09:00）：另外显示当地时间
+  const zoneTime = !e.all_day && e.time_zone && tzGmt(e.time_zone, Date.parse(e.start)) !== tzGmt(tz(), Date.parse(e.start))
+    ? `${ymdIn(e.start, e.time_zone) !== ymdIn(e.start) ? fmtDay(ymdIn(e.start, e.time_zone), { month: "short", day: "numeric", weekday: "short" }) + " " : ""}${fmtTime(e.start, e.time_zone)}${e.end ? " – " + fmtTime(e.end, e.time_zone) : ""}` : "";
   const evRow = (icon, main, sub = "", bad = false) => `<div class="evd-row${bad ? " bad" : ""}"><span class="evd-ic" aria-hidden="true">${icon}</span><div><div class="evd-main">${main}</div>${sub ? `<div class="evd-sub">${sub}</div>` : ""}</div></div>`;
   const PEN_I = '<svg viewBox="0 0 24 24"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z"/></svg>';
   showDlg("#dlg", `<div class="dlg">
@@ -116,7 +119,7 @@ function drawDetail() {
     <div class="dlg-body">
       ${e.birthday_user_id ? bdArt(e) : ""}
       <div class="evd-hero"><span class="evd-sq" style="--c:${esc(lab ? labelHex(lab.color) : evColor(e))}"></span>
-        <div><h2 class="evd-title raw">${esc(e.title)}</h2><div class="evd-when">${esc(day)}<span>${esc(time)}</span></div></div></div>
+        <div><h2 class="evd-title raw">${esc(e.title)}</h2><div class="evd-when">${esc(day)}<span>${esc(time)}</span>${zoneTime ? `<span class="evd-zone"><span aria-hidden="true">🌐</span> ${esc(tzCity(e.time_zone))} ${esc(zoneTime)} <small>${esc(tzGmt(e.time_zone, Date.parse(e.start)))}</small></span>` : ""}</div></div></div>
       <div class="evd-rows">
         ${lab ? evRow(ICON.rates, `<span class="evd-dot" style="--c:${esc(labelHex(lab.color))}" title="${esc(lab.name)}"></span>`, t("label")) : ""}
         ${tpl ? evRow(tpl.kind === "photo" ? ICON.photo : tpl.kind === "sales" ? ICON.sales : ICON.calendar, esc(tplName(tpl)) + (tickTxt ? ` · ${esc(tickTxt)}` : ""), t("template")) : e.birthday_user_id ? "" : evRow(ICON.calendar, t("untagged_title"), t("template"), true)}

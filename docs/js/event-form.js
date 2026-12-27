@@ -13,7 +13,7 @@ async function ensurePeople(force = false) {
 }
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
 // 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
-const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat", "reminders", "location", "url", "date2"];
+const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat", "reminders", "location", "url", "date2", "tz"];
 const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
 const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
 let draftTimer = null;
@@ -30,11 +30,14 @@ function scheduleDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(sav
 async function openForm(ev, day, hour = null) {
   await ensurePeople();
   form = ev ? {
-    id: ev.id, title: ev.title, all_day: !!ev.all_day, date: ymdIn(ev.start), date2: ev.end ? ymdIn(ev.end) : ymdIn(ev.start), st: ev.all_day ? "10:00" : hmIn(ev.start), et: ev.end && !ev.all_day ? hmIn(ev.end) : "",
+    // 有自己时区的活动：日期、时间用那个时区显示和修改
+    id: ev.id, title: ev.title, all_day: !!ev.all_day, tz: ev.all_day ? "" : ev.time_zone || "",
+    date: ymdIn(ev.start, !ev.all_day && ev.time_zone), date2: ev.end ? ymdIn(ev.end, !ev.all_day && ev.time_zone) : ymdIn(ev.start, !ev.all_day && ev.time_zone),
+    st: ev.all_day ? "10:00" : hmIn(ev.start, ev.time_zone), et: ev.end && !ev.all_day ? hmIn(ev.end, ev.time_zone) : "",
     template_id: ev.template_id || "", brand: ev.brand || "", soft: ev.soft || "", sales_type: ev.sales_type || "", label_id: ev.label_id || "", notes: ev.notes || "",
     person_id: ev.person_id ? String(ev.person_id) : "", extra: { ...(ev.extra || {}) }, repeat: rpFrom(ev.repeat),
     reminders: Array.isArray(ev.reminders) ? ev.reminders.map((r) => ({ ...r })) : null, remind: ev.remind !== 0 && ev.remind !== false, location: ev.location || "", url: ev.url || "", files: ev.files || [],
-  } : { id: null, title: "", all_day: hour == null, date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
+  } : { id: null, title: "", all_day: hour == null, tz: "", date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
       template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank(),
       reminders: [], location: "", url: "", files: [] }; // 新活动预设不提醒
   form.ptext = ""; form.errs = {};
@@ -197,6 +200,35 @@ function remindText(f) {
   if (r == null) return f.remind ? t("rm_legacy") : t("rm_none"); // 以前的活动：前一天 12:00
   if (!r.length) return t("rm_none");
   return r.map((x) => (x.n === 0 ? t(x.u === "day" || x.u === "week" ? "rm_same_day" : "rm_at_start") : t("rm_fmt", { n: x.n, u: t("rm_u_" + x.u) }))).join(lang === "zh" ? "、" : ", ");
+}
+// 时区：跟日历（预设）或选一个城市；改时区时，填的时间不变（例如 09:00 → 纽约 09:00）
+function tzRowHtml(f) {
+  const at = Date.parse(f.date + "T12:00:00Z");
+  return `<button type="button" class="ef-row ef-pick" id="f-tz" aria-haspopup="dialog"><span class="ef-lbl"><span class="tz-globe" aria-hidden="true">🌐</span>${t("time_zone")}</span><span class="ef-pick-v">${esc(tzLabel(f.tz || tz(), at))}${ICON.chev}</span></button>`;
+}
+function openTzPicker(f) {
+  let d = document.getElementById("tz-dlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "tz-dlg"; d.className = "confirm-dlg rp-dlg"; document.body.append(d); }
+  const at = Date.parse(f.date + "T12:00:00Z"), cur = f.tz || tz();
+  let all = []; try { all = Intl.supportedValuesOf("timeZone"); } catch {}
+  const opt = (z) => `<button type="button" class="rm-opt tz-opt" data-tz="${esc(z)}" aria-pressed="${z === cur}"><span>${esc(tzCity(z))}</span><small>${esc(tzGmt(z, at))}</small></button>`;
+  d.innerHTML = `<div class="dlg cf rp"><h2>${t("time_zone")}</h2>
+    <input class="input" id="tz-q" type="search" placeholder="${t("search")}" autocomplete="off" aria-label="${t("search")}">
+    <div class="rm-list tz-list" id="tz-list">${opt(tz())}${TZ_CITIES.map((c) => c[0]).filter((z) => z !== tz()).map(opt).join("")}</div>
+    <div class="cf-btns"><button type="button" class="btn ghost" id="tz-x">${t("cancel")}</button></div></div>`;
+  const list = $("#tz-list", d);
+  $("#tz-q", d).oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    if (!q) { list.innerHTML = opt(tz()) + TZ_CITIES.map((c) => c[0]).filter((z) => z !== tz()).map(opt).join(""); return; }
+    const hit = (z) => z.toLowerCase().replace(/_/g, " ").includes(q) || tzCity(z).toLowerCase().includes(q) || TZ_CITIES.some((c) => c[0] === z && (c[1].includes(q) || c[2].toLowerCase().includes(q)));
+    const zones = [...new Set([...TZ_CITIES.map((c) => c[0]), ...all])].filter(hit).slice(0, 40);
+    list.innerHTML = zones.length ? zones.map(opt).join("") : `<p class="muted">${t("tz_none")}</p>`;
+  };
+  list.onclick = (e) => { const b = e.target.closest("[data-tz]"); if (!b) return; readForm(); f.tz = b.dataset.tz === tz() ? "" : b.dataset.tz; d.close(); drawForm(); scheduleDraft?.(); $("#f-tz")?.focus(); };
+  $("#tz-x", d).onclick = () => d.close();
+  d.onclick = (e) => { if (e.target === d) d.close(); };
+  if (!d.open) d.showModal();
+  $("#tz-q", d).focus();
 }
 function remindHtml(f) {
   return `<button type="button" class="ef-row ef-pick" id="f-rem" aria-haspopup="dialog"><span class="ef-lbl">${t("remind")}</span><span class="ef-pick-v">${esc(remindText(f))}${ICON.chev}</span></button>`;
@@ -448,6 +480,7 @@ function drawForm() {
         <span class="ef-cap">${t("time")}</span>
         <label class="ef-switch"><span>${t("all_day")}</span><input type="checkbox" id="f-allday" ${f.all_day ? "checked" : ""}><i aria-hidden="true"></i></label>
         ${dtRowsHtml(f)}
+        ${f.all_day ? "" : tzRowHtml(f)}
         ${repeatHtml(f)}
         ${remindHtml(f)}
       </div></section>
@@ -504,6 +537,7 @@ function drawForm() {
     $("#f-allday", d).onchange = () => { readForm(); drawForm(); };
     $("#f-rep", d).onclick = () => { readForm(); openRepeatPicker(f); };
     $("#f-rem", d).onclick = () => { readForm(); openRemindPicker(f); };
+    $("#f-tz", d)?.addEventListener("click", () => { readForm(); openTzPicker(f); });
     if ($("#f-files", d)) $("#f-files", d).onchange = (ev) => {
       readForm();
       const files = [...ev.target.files];
@@ -613,9 +647,10 @@ async function saveForm() {
   setBusy(btns, true);
   const body = {
     title: f.title.trim(), all_day: f.all_day, notes: f.notes,
-    start: wallToIso(f.date, f.all_day ? "00:00" : f.st),
-    // 全天：跨几天 → 最后一天 23:59；有时间：结束日期 + 结束时间
-    end: f.all_day ? (f.date2 > f.date ? wallToIso(f.date2, "23:59") : null) : f.et ? wallToIso(f.date2 || f.date, f.et) : null,
+    start: wallToIso(f.date, f.all_day ? "00:00" : f.st, !f.all_day && f.tz),
+    // 全天：跨几天 → 最后一天 23:59；有时间：结束日期 + 结束时间（用活动的时区）
+    end: f.all_day ? (f.date2 > f.date ? wallToIso(f.date2, "23:59") : null) : f.et ? wallToIso(f.date2 || f.date, f.et, f.tz) : null,
+    time_zone: f.all_day ? null : f.tz || null,
     template_id: f.template_id, brand: f.brand || null, soft: f.soft || null, sales_type: f.sales_type || null, label_id: f.label_id || null,
     person_id: f.person_id ? Number(f.person_id) : null,
     extra: Object.fromEntries(xFields(f).map((x) => [x.id, String(f.extra?.[x.id] ?? "").trim()]).filter(([, v]) => v)),

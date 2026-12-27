@@ -20,6 +20,7 @@ async function renderCalendar() {
         <button class="icon-btn" id="next" aria-label="›">${ICON.right}</button>
         <button class="btn ghost sm" id="today">${t("today")}</button>
         ${viewCapsule()}
+        ${state.calView === "month" ? zoomSeg() : ""}
       </div>
       ${yearView ? "" : `<div class="mpick${state.mpOpen ? " open" : ""}" id="mpick"><div>${dayView ? `<div class="mini" id="mini"></div>` : ""}<div class="mstrip" id="mstrip">${monthStrip()}</div></div></div>`}
       ${yearView ? `<div class="year-grid" id="year"></div>` : dayView ? `<div class="card day-page" id="day-page"></div>` : `<div class="cal-grid" id="grid"></div>
@@ -126,10 +127,67 @@ function byDay() {
   for (const list of map.values()) list.sort((a, b) => b.all_day - a.all_day || a.start.localeCompare(b.start));
   return map;
 }
+// ---------------- 月视图缩放：小圆点 → 颜色条 → 标题（手机两指捏合；电脑 Ctrl + 滚轮 或上面的按钮） ----------------
+const ZOOMS = ["dots", "lines", "titles"];
+const monthZoom = () => (ZOOMS.includes(store.get("month_zoom")) ? store.get("month_zoom") : "titles");
+function zoomSeg() {
+  const z = monthZoom(), ic = { dots: "•••", lines: "▬", titles: "Aa" };
+  return `<div class="zoom-seg" role="group" aria-label="${t("mz_label")}">${ZOOMS.map((k) => `<button type="button" data-mz="${k}" aria-pressed="${k === z}" aria-label="${t("mz_" + k)}" title="${t("mz_" + k)}">${ic[k]}</button>`).join("")}</div>`;
+}
+function setZoom(z) {
+  if (!ZOOMS.includes(z) || z === monthZoom()) return;
+  store.set("month_zoom", z);
+  $$(".zoom-seg [data-mz]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mz === z)));
+  const g = $("#grid"); if (!g) return;
+  g.classList.add("zooming"); drawGrid(); requestAnimationFrame(() => requestAnimationFrame(() => g.classList.remove("zooming")));
+}
+const zoomStep = (dir) => setZoom(ZOOMS[Math.max(0, Math.min(2, ZOOMS.indexOf(monthZoom()) + dir))]);
+function wireZoom() {
+  $(".zoom-seg")?.addEventListener("click", (e) => { const b = e.target.closest("[data-mz]"); if (b) setZoom(b.dataset.mz); });
+  const g = $("#grid"); if (!g || g.dataset.zoomWired) return;
+  g.dataset.zoomWired = "1";
+  // 手机：两指捏合（张开 = 看更多字，捏合 = 小圆点）
+  let d0 = 0;
+  const dist = (ts) => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+  g.addEventListener("touchstart", (e) => { if (e.touches.length === 2) d0 = dist(e.touches); }, { passive: true });
+  g.addEventListener("touchmove", (e) => {
+    if (e.touches.length !== 2 || !d0) return;
+    e.preventDefault();
+    const r = dist(e.touches) / d0;
+    if (r > 1.25) { zoomStep(1); d0 = dist(e.touches); } else if (r < 0.8) { zoomStep(-1); d0 = dist(e.touches); }
+  }, { passive: false });
+  g.addEventListener("touchend", (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+  // 电脑：Ctrl + 滚轮（触控板两指捏合也是这个）
+  let acc = 0, last = 0;
+  g.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (Date.now() - last > 400) acc = 0;
+    acc += e.deltaY; last = Date.now();
+    if (acc < -40) { zoomStep(1); acc = 0; } else if (acc > 40) { zoomStep(-1); acc = 0; }
+  }, { passive: false });
+}
+function drawGridZoomed(grid, map, today, days, dows, z) {
+  const MAX = z === "dots" ? 4 : PHONE() ? 4 : 6;
+  grid.innerHTML = dows.map((d, i) => `<div class="cal-dow" style="grid-row:1;grid-column:${i + 1}">${esc(d)}</div>`).join("") + days.map((d, idx) => {
+    const list = state.loadingMonth ? [] : map.get(d) || [];
+    const marks = list.slice(0, MAX).map((e) => `<i style="--c:${esc(evColor(e))}"></i>`).join("");
+    const extra = Math.max(0, list.length - MAX);
+    return `<button class="cal-cell ${d.slice(0, 7) !== state.cursor ? "out" : ""} ${d === today ? "today" : ""} ${d === state.sel ? "sel" : ""}" data-day="${d}" aria-label="${esc(fmtDay(d))}${list.length ? ` · ${list.length}` : ""}" style="grid-row:${Math.floor(idx / 7) + 2};grid-column:${(idx % 7) + 1}">
+      <span class="cal-num">${Number(d.slice(8))}</span><span class="${z === "dots" ? "mz-dots" : "mz-lines"}" aria-hidden="true">${marks}</span>${extra ? `<span class="chip-more">+${extra}</span>` : ""}</button>`;
+  }).join("");
+}
 function drawGrid() {
   const grid = $("#grid"); if (!grid) return;
   const map = byDay(), today = ymdIn(Date.now()), days = gridDays();
+  const z = monthZoom();
+  grid.dataset.zoom = z;
   const dows = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }));
+  if (z !== "titles") {
+    drawGridZoomed(grid, map, today, days, dows, z);
+    grid.onclick = (e) => { const c = e.target.closest("[data-day]"); if (!c) return; state.sel = c.dataset.day; drawGrid(); openDay(state.sel); };
+    wireZoom(); drawDay(map); return;
+  }
   // 全天 / 跨好几天的活动：在每一周的最上面画成一条长条（像 Google 日历）；有时间的活动照旧是小块
   const isBar = (e) => e.all_day || eventDays(e).length > 1;
   const MAXR = PHONE() ? 2 : 4, max = PHONE() ? 2 : 3;
@@ -171,6 +229,7 @@ function drawGrid() {
     state.sel = c.dataset.day; drawGrid();
     openDay(state.sel);
   };
+  wireZoom();
   drawDay(map);
 }
 

@@ -120,6 +120,12 @@ export function cleanUrl(v: any) {
   return u;
 }
 const remJson = (r: any) => (r == null ? null : JSON.stringify(r));
+/** 活动的时区：要是真的 IANA 时区（例如 America/New_York），否则当作没有（跟日历） */
+export function cleanTimeZone(z: any): string | null {
+  const s = String(z ?? "").trim();
+  if (!s || s.length > 64 || !/^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){0,2}$/.test(s)) return null;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: s }); return s; } catch { return null; }
+}
 
 export async function createEvent(e: any, author?: string | null) {
   const title = clean(e.title, 300);
@@ -128,17 +134,17 @@ export async function createEvent(e: any, author?: string | null) {
   if (!start) throw new Error("请填写开始时间");
   if (end && end < start) throw new Error("结束时间不能早于开始时间");
   const rem = cleanReminders(e.reminders);
-  const [r] = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id, location, url, reminders)
+  const [r] = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id, location, url, reminders, time_zone)
     VALUES (${title}, ${start}, ${end}, ${!!e.all_day}, ${clean(e.notes, 5000)}, ${checkLabel(e.label)},
             ${e.member_id ?? null}, ${e.remind === undefined ? true : !!e.remind}, ${clean(author, 60)}, ${e.calendar_id ?? null},
-            ${clean(e.location, 300)}, ${cleanUrl(e.url)}, ${remJson(rem ?? null)}::jsonb)
+            ${clean(e.location, 300)}, ${cleanUrl(e.url)}, ${remJson(rem ?? null)}::jsonb, ${e.all_day ? null : cleanTimeZone(e.time_zone)})
     RETURNING id`;
   await logEvent(r.id, author, "created");
   return getEvent(r.id);
 }
 
 // 变更纪录存代码（"updated:title,time"），显示时依各人的语言翻译
-const FIELD_CODES: Record<string, string> = { title: "title", start: "time", end: "time", all_day: "time", notes: "notes", label: "label", member_id: "member", remind: "remind", reminders: "remind", location: "location", url: "url" };
+const FIELD_CODES: Record<string, string> = { title: "title", start: "time", end: "time", all_day: "time", time_zone: "time", notes: "notes", label: "label", member_id: "member", remind: "remind", reminders: "remind", location: "location", url: "url" };
 
 export async function updateEvent(id: number, e: any, author?: string | null) {
   const old = await getEvent(id);
@@ -155,13 +161,15 @@ export async function updateEvent(id: number, e: any, author?: string | null) {
     location: e.location !== undefined ? clean(e.location, 300) : old.location ?? null,
     url: e.url !== undefined ? cleanUrl(e.url) : old.url ?? null,
     reminders: e.reminders !== undefined ? cleanReminders(e.reminders) : old.reminders ?? null,
+    time_zone: e.time_zone !== undefined ? cleanTimeZone(e.time_zone) : old.time_zone ?? null,
   };
+  if (next.all_day) next.time_zone = null; // 全天活动没有时区
   if (!next.title) throw new Error("请填写标题");
   if (!next.start) throw new Error("请填写开始时间");
   if (next.end && next.end < next.start) throw new Error("结束时间不能早于开始时间");
   await sql`UPDATE events SET title = ${next.title}, start = ${next.start}, "end" = ${next.end}, all_day = ${next.all_day},
     notes = ${next.notes}, label = ${next.label}, member_id = ${next.member_id}, remind = ${next.remind},
-    location = ${next.location}, url = ${next.url}, reminders = ${remJson(next.reminders)}::jsonb WHERE id = ${id}`;
+    location = ${next.location}, url = ${next.url}, reminders = ${remJson(next.reminders)}::jsonb, time_zone = ${next.time_zone} WHERE id = ${id}`;
   // 变更纪录：「修改了标题、时间」
   const prev: any = { ...old, all_day: !!old.all_day, remind: !!old.remind };
   // 只记录看得懂的栏位；没变就不记录
@@ -1056,11 +1064,11 @@ export async function insertOccurrence(seriesId: number, calendarId: number | nu
     RETURNING id`;
   if (adopted[0]) return null;
   const r = await sql`INSERT INTO events (title, start, "end", all_day, notes, label, member_id, remind, created_by, calendar_id,
-      template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra, series_id, series_date, location, url, reminders)
+      template_id, brand, soft, sales_type, label_id, created_by_id, person_id, extra, series_id, series_date, location, url, reminders, time_zone)
     SELECT ${clean(t.title, 300) || "(无标题)"}, ${start}, ${end}, ${!!t.all_day}, ${clean(t.notes, 5000)}, ${checkLabel(t.label)}, ${t.member_id ?? null},
       ${t.remind === undefined ? true : !!t.remind}, ${clean(t.created_by, 60)}, ${calendarId}, ${t.template_id ?? null}, ${t.brand ?? null}, ${t.soft ?? null},
       ${t.sales_type ?? null}, ${t.label_id ?? null}, ${t.created_by_id ?? null}, ${t.person_id ?? null}, ${t.extra == null ? null : JSON.stringify(t.extra)}::jsonb,
-      ${seriesId}, ${ymd}::date, ${t.location ?? null}, ${t.url ?? null}, ${remJson(t.reminders ?? null)}::jsonb
+      ${seriesId}, ${ymd}::date, ${t.location ?? null}, ${t.url ?? null}, ${remJson(t.reminders ?? null)}::jsonb, ${t.all_day ? null : cleanTimeZone(t.time_zone)}
     WHERE NOT EXISTS (SELECT 1 FROM events WHERE series_id = ${seriesId} AND series_date = ${ymd}::date)
     RETURNING id`;
   if (!r[0]) return null;
