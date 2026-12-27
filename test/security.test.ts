@@ -1,4 +1,4 @@
-// 安全：登录不会过期、登出后旧钥匙失效、忘记密码次数限制、备份留 4 份而且可以复原
+// 安全：登录不会过期、登出后旧钥匙失效、忘记密码次数限制、备份只留最新一份而且可以复原
 // TEST_DB_URL=postgres://... deno run -A --config supabase/functions/api/deno.json test/security.test.ts
 import pg from "pg";
 import crypto from "node:crypto";
@@ -91,10 +91,10 @@ const cron = { "x-cron-key": (await getSettings()).cronKey };
 for (let i = 0; i < 6; i++) { r = await call(null, "POST", "cron/backup", undefined, cron); if (r.status !== 200) break; }
 check("备份跑得起来", r.status === 200 && r.data.ok, r);
 const saved = (await db.query("SELECT id, json FROM saved_backups WHERE calendar_id = $1 ORDER BY id", [cal])).rows;
-check("留最近 4 份", saved.length === 4 && saved[3].id === Math.max(...saved.map((x: any) => x.id)), saved.map((x: any) => x.id));
-const t = JSON.parse(saved[3].json).tables;
+check("只留最新一份", saved.length === 1 && Number(saved[0].id) === Number((await db.query("SELECT last_value AS n FROM saved_backups_id_seq")).rows[0].n), saved.map((x: any) => x.id));
+const t = JSON.parse(saved[0].json).tables;
 check("备份包括重复设定和附加文件", t.event_series.length === 1 && t.event_files.length === 1, { s: t.event_series?.length, f: t.event_files?.length });
-check("备份没有密码", !saved[3].json.includes("password_hash") && !saved[3].json.includes("scrypt$"));
+check("备份没有密码", !saved[0].json.includes("password_hash") && !saved[0].json.includes("scrypt$"));
 const fkey = t.event_files[0].blob_key;
 check("附加文件也多存一份", (await db.query("SELECT 1 FROM photo_backups WHERE blob_key = $1", [fkey])).rowCount === 1);
 // 复原：把活动、重复设定、附加文件的资料清空，再从备份放回去，要一模一样
@@ -111,13 +111,10 @@ const same = TB.map((tb, i) => {
 }).filter(Boolean);
 const fields = (tb: string) => { const i = TB.indexOf(tb), x = JSON.parse(before[i]), y = JSON.parse(after[i]); return Object.keys(x[0]?.j || {}).filter((k) => JSON.stringify(x[0].j[k]) !== JSON.stringify(y[0]?.j?.[k])).map((k) => [k, x[0].j[k], y[0]?.j?.[k]]); };
 check("从备份复原 → 资料一样", !same.length, same.map((tb) => [tb, fields(tb as string)]));
-// 删掉的附加文件：备份多留 28 天
+// 删掉的附加文件：下次备份时，备份也一起清掉
 await call(T, "DELETE", `files/${t.event_files[0].id}`); await flush();
 await call(null, "POST", "cron/backup", undefined, cron);
-check("刚删掉的文件 → 备份还在", (await db.query("SELECT 1 FROM photo_backups WHERE blob_key = $1", [fkey])).rowCount === 1);
-await db.query("UPDATE photo_backups SET gone_at = NOW() - INTERVAL '29 days'");
-await call(null, "POST", "cron/backup", undefined, cron);
-check("超过 28 天 → 备份清掉", (await db.query("SELECT 1 FROM photo_backups WHERE blob_key = $1", [fkey])).rowCount === 0);
+check("删掉的文件 → 下次备份时清掉", (await db.query("SELECT 1 FROM photo_backups WHERE blob_key = $1", [fkey])).rowCount === 0);
 
 await db.end();
 console.log(fails ? `❌ ${fails} 项没通过` : "✅ 全部通过");

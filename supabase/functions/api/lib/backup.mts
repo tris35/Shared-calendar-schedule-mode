@@ -75,8 +75,8 @@ export async function buildBackup(calendarId: number) {
   return { json, csv, stamp, counts: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length])) };
 }
 
-const KEEP = 4; // 留最近 4 份（大约 1 个月）
-/** 每周备份：存在网站里（不寄信），每个日历只保留最近 4 份 */
+const KEEP = 1; // 只留最新一份：每星期覆盖上星期的
+/** 每周备份：存在网站里（不寄信），每个日历只保留最新一份 */
 export async function saveBackup() {
   const counts: any = {};
   for (const c of await db.listAllCalendars()) {
