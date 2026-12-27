@@ -1230,13 +1230,13 @@ body.scroll-hide .fab{transform:translateY(calc(100% + 140px));opacity:0;pointer
   body.scroll-hide .side{transform:translateY(calc(100% + 24px))}
 }
 /* 意见反馈：贴着右边的直条（日历页在「+」上面） */
-.fb-btn{position:fixed;right:0;bottom:calc(28px + env(safe-area-inset-bottom,0px));z-index:44;width:34px;padding:11px 0 13px;border-radius:12px 0 0 12px;border:1px solid var(--line);border-right:0;display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--fg);background:var(--panel-solid,var(--panel));box-shadow:0 6px 18px rgba(0,0,0,.16);cursor:pointer;font:600 13px/1.15 var(--font,system-ui);transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.fb-btn{position:fixed;right:0;bottom:calc(28px + env(safe-area-inset-bottom,0px));z-index:44;width:34px;padding:11px 0 13px;border-radius:12px 0 0 12px;border:1px solid var(--line);border-right:0;display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--fg);background:var(--panel-solid,var(--panel));box-shadow:0 6px 18px rgba(0,0,0,.16);cursor:pointer;font:600 13px/1.15 var(--font,system-ui);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .fb-btn svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fb-word{writing-mode:vertical-rl;text-orientation:upright;letter-spacing:2px}
 .fb-word.en{text-orientation:mixed;letter-spacing:.5px}
 .fb-btn:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
 body:has(#new-ev) .fb-btn{bottom:calc(98px + env(safe-area-inset-bottom,0px))}
-body.scroll-hide .fb-btn{transform:translateX(110%);opacity:0;pointer-events:none}
+body.scroll-hide .fb-btn{transform:translateY(calc(100% + 260px));pointer-events:none}
 @media (max-width:860px){
   .fb-btn{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
   body:has(#new-ev) .fb-btn{bottom:calc(174px + env(safe-area-inset-bottom,0px))}
