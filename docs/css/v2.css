@@ -1229,6 +1229,22 @@ body.scroll-hide .fab{transform:translateY(calc(100% + 140px));opacity:0;pointer
   .side{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
   body.scroll-hide .side{transform:translateY(calc(100% + 24px))}
 }
+/* 意见回馈：右下角小按钮（日历页在「+」上面） */
+.fb-btn{position:fixed;right:26px;bottom:calc(28px + env(safe-area-inset-bottom,0px));z-index:44;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--fg);background:var(--panel-solid,var(--panel));box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.fb-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fb-btn:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+body:has(#new-ev) .fb-btn{bottom:calc(98px + env(safe-area-inset-bottom,0px))}
+body.scroll-hide .fb-btn{transform:translateY(calc(100% + 220px));opacity:0;pointer-events:none}
+@media (max-width:860px){
+  .fb-btn{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+  body:has(#new-ev) .fb-btn{bottom:calc(174px + env(safe-area-inset-bottom,0px))}
+}
+.fb-dlg textarea{width:100%;resize:vertical;min-height:120px;font-size:16px}
+.fb-shot{position:relative;margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;max-height:260px;background:var(--panel-2)}
+.fb-shot img{display:block;width:100%;max-height:260px;object-fit:contain}
+.fb-shot .icon-btn{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);color:#fff}
+.fb-add{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fb-add label{cursor:pointer}
 .link-btn{background:none;border:none;padding:0 2px;color:var(--cyan,#38bdf8);text-decoration:underline;font:inherit;cursor:pointer}
 .btn.need-send{animation:need-send .9s ease 2;box-shadow:0 0 0 3px rgba(239,68,68,.55)}
 @keyframes need-send{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
