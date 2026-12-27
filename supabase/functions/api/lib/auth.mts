@@ -1,12 +1,12 @@
 import { env } from "./env.mts";
-// 个人帐号：用 Gmail + 密码注册 / 登录。密码用 scrypt 加盐保存；登录后发一个签名的 token（90 天）。
+// 个人帐号：用 Gmail + 密码注册 / 登录。密码用 scrypt 加盐保存；登录后发一个签名的 token（不会过期）。
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
 import * as db from "./db.mts";
 import { sign, verify } from "./settings.mts";
 import { normLang } from "./i18n.mts";
 
-// 登录不会过期：直到在「设置」按「登出」，或修改密码（其他设备会被登出）
+// 登录不会过期：直到在「设置」按「登出」（那把钥匙马上失效），或修改密码（其他设备会被登出）
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // 密码：至少 6 个字，且至少 1 个特殊符号（不是字母、数字、空白）
 const PW_RULE = "密码至少 6 个字，并包含 1 个特殊符号（例如 ! @ # $ %）";
@@ -39,7 +39,7 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // token 的签名包含密码 hash 的一部分：改密码后，其他设备的旧登录自动失效
 const tokenText = (payload: string, user: any) => `session:${payload}:${String(user.password_hash).slice(-16)}`;
 async function makeToken(user: any) {
-  const payload = Buffer.from(JSON.stringify({ u: user.id, t: Date.now() })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ u: user.id, t: Date.now(), n: crypto.randomBytes(8).toString("base64url") })).toString("base64url");
   return `${payload}.${await sign(tokenText(payload, user))}`;
 }
 
@@ -80,11 +80,13 @@ async function sendResetMail(to: string, code: string, lang: string) {
   throw new AuthError("忘记密码功能还没设定好，请联络管理员", 503);
 }
 /** 忘记密码第 1 步：寄验证码（不透露这个 Gmail 有没有注册） */
-export async function forgotPassword(body: any, lang: string) {
+export async function forgotPassword(body: any, lang: string, ip = "") {
   const email = normalizeEmail(body.email);
   if (!EMAIL_RE.test(email)) throw new AuthError("请输入正确的 Email 地址", 400);
-  const old = await db.getReset(email);
-  if (old && Number(old.age) < 20) throw new AuthError("请等 20 秒再要求新的验证码", 429);
+  // 没注册的 Email 也一样算次数，不会从回应看出有没有注册
+  const lim = await db.takeResetSend(email, ip);
+  if (lim === "wait") throw new AuthError("请等 20 秒再要求新的验证码", 429);
+  if (lim === "limit") throw new AuthError("要求太多次，请 1 小时后再试", 429);
   const user = await db.getUserByEmail(email);
   if (!user) { await delay(600); return { ok: true }; }
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
@@ -93,16 +95,18 @@ export async function forgotPassword(body: any, lang: string) {
   return { ok: true };
 }
 /** 忘记密码第 2 步：验证码 + 新密码 → 改密码并登录 */
-export async function resetPassword(body: any) {
+export async function resetPassword(body: any, ip = "") {
   const email = normalizeEmail(body.email);
   const code = String(body.code || "").replace(/\D/g, "");
   const password = String(body.password || "");
   if (!passwordOk(password)) throw new AuthError(PW_RULE, 400);
-  const r = await db.getReset(email);
+  if (!(await db.takeResetTry(email, ip))) throw new AuthError("要求太多次，请 1 小时后再试", 429);
+  // 先算一次再检查：同时送很多个验证码也不会超过 5 次
+  const r = await db.claimResetAttempt(email);
   const bad = () => new AuthError("验证码不正确或已过期", 400);
-  if (!r || new Date(r.expires_at) < new Date() || r.attempts >= 5) { await delay(600); throw bad(); }
+  if (!r) { await delay(600); throw bad(); }
   const want = Buffer.from(r.code_hash, "hex"), got = Buffer.from(codeHash(email, code), "hex");
-  if (code.length !== 6 || !crypto.timingSafeEqual(want, got)) { await db.bumpResetAttempts(email); await delay(600); throw bad(); }
+  if (code.length !== 6 || !crypto.timingSafeEqual(want, got)) { await delay(600); throw bad(); }
   const user = await db.getUserByEmail(email);
   if (!user) throw bad();
   await db.setUserPassword(user.id, await hashPassword(password));
@@ -127,6 +131,8 @@ export async function login(body: any, ip = "") {
   return { token: await makeToken(user), user: publicUser(user) };
 }
 
+const tokenHash = (raw: string) => crypto.createHash("sha256").update(raw).digest("hex");
+
 /** 从请求取出登录的人（Authorization: Bearer <token>，或照片网址的 ?t=） */
 export async function currentUser(req: Request, url: URL) {
   const raw = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""); // 只接受标头里的登录钥匙（网址里不能放，避免外泄）
@@ -135,9 +141,16 @@ export async function currentUser(req: Request, url: URL) {
   let data: any;
   try { data = JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { throw new AuthError("请先登录"); }
   if (!Number.isInteger(data?.u)) throw new AuthError("请重新登录"); // 不检查期限：永久登录
-  const user = await db.getUser(data.u);
-  if (!user || user.removed_at || !(await verify(tokenText(payload, user), sig))) throw new AuthError("请重新登录");
+  const [user, revoked] = await Promise.all([db.getUser(data.u), db.isTokenRevoked(tokenHash(raw))]);
+  if (revoked || !user || user.removed_at || !(await verify(tokenText(payload, user), sig))) throw new AuthError("请重新登录");
   return user;
+}
+
+/** 登出：这把登录钥匙马上失效（只登出这台装置）。要在 currentUser 通过之后才呼叫 */
+export async function logout(req: Request) {
+  const raw = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  await db.revokeToken(tokenHash(raw));
+  return { ok: true };
 }
 
 export async function changePassword(user: any, body: any) {

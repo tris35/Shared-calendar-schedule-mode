@@ -802,15 +802,42 @@ export async function setGoogleAppCalendar(userId: number, calendarId: number) {
 }
 
 // ---------- 忘记密码验证码 ----------
-export async function getReset(email: string) {
-  return (await sql`SELECT *, extract(epoch FROM now() - sent_at) AS age FROM password_resets WHERE email = ${email}`)[0];
+const RESET_SEND_EMAIL = 5, RESET_SEND_IP = 20, RESET_TRY_EMAIL = 25, RESET_TRY_IP = 60; // 每小时
+/** 要寄验证码：先记一笔再数（同时很多个请求也挡得住）；被挡的不算，才不会一直锁下去 */
+export async function takeResetSend(email: string, ip: string): Promise<"ok" | "wait" | "limit"> {
+  await sql`DELETE FROM reset_attempts WHERE at < NOW() - INTERVAL '1 day'`; // 只留一天
+  const [me] = await sql`INSERT INTO reset_attempts (kind, email, ip) VALUES ('send', ${email}, ${ip}) RETURNING id`;
+  const [n] = await sql`SELECT COUNT(*) FILTER (WHERE email = ${email})::int AS by_email, COUNT(*) FILTER (WHERE ip = ${ip} AND ip <> '')::int AS by_ip,
+      COUNT(*) FILTER (WHERE email = ${email} AND id <> ${me.id} AND at > NOW() - INTERVAL '20 seconds')::int AS recent
+    FROM reset_attempts WHERE kind = 'send' AND id <= ${me.id} AND at > NOW() - INTERVAL '1 hour' AND (email = ${email} OR ip = ${ip})`;
+  const res = Number(n.by_email) > RESET_SEND_EMAIL || Number(n.by_ip) > RESET_SEND_IP ? "limit" : Number(n.recent) ? "wait" : "ok";
+  if (res !== "ok") await sql`DELETE FROM reset_attempts WHERE id = ${me.id}`;
+  return res;
+}
+/** 试验证码：同一个 Email / IP 每小时的上限 */
+export async function takeResetTry(email: string, ip: string): Promise<boolean> {
+  const [me] = await sql`INSERT INTO reset_attempts (kind, email, ip) VALUES ('try', ${email}, ${ip}) RETURNING id`;
+  const [n] = await sql`SELECT COUNT(*) FILTER (WHERE email = ${email})::int AS by_email, COUNT(*) FILTER (WHERE ip = ${ip} AND ip <> '')::int AS by_ip
+    FROM reset_attempts WHERE kind = 'try' AND id <= ${me.id} AND at > NOW() - INTERVAL '1 hour' AND (email = ${email} OR ip = ${ip})`;
+  if (Number(n.by_email) <= RESET_TRY_EMAIL && Number(n.by_ip) <= RESET_TRY_IP) return true;
+  await sql`DELETE FROM reset_attempts WHERE id = ${me.id}`;
+  return false;
+}
+/** 用掉一次机会（最多 5 次、没过期）；没有机会了 → null */
+export async function claimResetAttempt(email: string) {
+  return (await sql`UPDATE password_resets SET attempts = attempts + 1 WHERE email = ${email} AND attempts < 5 AND expires_at > NOW() RETURNING *`)[0] ?? null;
+}
+// ---------- 登出的登录钥匙 ----------
+/** 登录不会过期，所以这里的记录不能清掉（清掉的话，登出过的钥匙又能用） */
+export async function revokeToken(hash: string) {
+  await sql`INSERT INTO revoked_tokens (token_hash) VALUES (${hash}) ON CONFLICT DO NOTHING`;
+}
+export async function isTokenRevoked(hash: string): Promise<boolean> {
+  return (await sql`SELECT 1 AS x FROM revoked_tokens WHERE token_hash = ${hash}`).length > 0;
 }
 export async function saveReset(email: string, codeHash: string) {
   await sql`INSERT INTO password_resets (email, code_hash, expires_at, attempts, sent_at) VALUES (${email}, ${codeHash}, now() + interval '5 minutes', 0, now())
     ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, sent_at = now()`;
-}
-export async function bumpResetAttempts(email: string) {
-  await sql`UPDATE password_resets SET attempts = attempts + 1 WHERE email = ${email}`;
 }
 export async function deleteReset(email: string) {
   await sql`DELETE FROM password_resets WHERE email = ${email}`;
@@ -1028,26 +1055,28 @@ export async function listActivity(calendarIds: number[], before: number | null,
     ORDER BY a.id DESC LIMIT ${Math.min(100, Math.max(1, limit))}`, [calendarIds, before, UNKNOWN_USER])).map(outRow);
 }
 // ---- 照片备份 ----
-/** 还没备份的照片（最多 n 张） */
+/** 还没备份的照片和附加文件（最多 n 个） */
 export async function photosToBackup(n = 30) {
-  return (await sql`SELECT p.blob_key FROM photos p WHERE p.blob_key IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM photo_backups b WHERE b.blob_key = p.blob_key) ORDER BY p.id LIMIT ${n}`).map((r: any) => String(r.blob_key));
+  return (await sql`SELECT x.blob_key FROM (SELECT blob_key FROM photos WHERE blob_key IS NOT NULL UNION SELECT blob_key FROM event_files) x
+    WHERE NOT EXISTS (SELECT 1 FROM photo_backups b WHERE b.blob_key = x.blob_key) ORDER BY x.blob_key LIMIT ${n}`).map((r: any) => String(r.blob_key));
 }
 export async function markPhotoBackedUp(key: string) {
   await sql`INSERT INTO photo_backups (blob_key) VALUES (${key}) ON CONFLICT (blob_key) DO UPDATE SET gone_at = NULL`;
 }
-/** App 里已经没有的照片 → 回传（每星期备份时从备份区删掉，备份跟着 App 更新） */
+/** App 里删掉超过 28 天的照片 / 附加文件 → 回传（每星期备份时从备份区删掉；留 28 天，配合最近 4 份备份） */
 export async function expiredPhotoBackups() {
-  await sql`UPDATE photo_backups b SET gone_at = NOW() WHERE gone_at IS NULL AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key)`;
-  await sql`UPDATE photo_backups b SET gone_at = NULL WHERE gone_at IS NOT NULL AND EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key)`;
-  return (await sql`SELECT blob_key FROM photo_backups WHERE gone_at IS NOT NULL LIMIT 200`).map((r: any) => String(r.blob_key));
+  await sql`UPDATE photo_backups b SET gone_at = NOW() WHERE gone_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key) AND NOT EXISTS (SELECT 1 FROM event_files f WHERE f.blob_key = b.blob_key)`;
+  await sql`UPDATE photo_backups b SET gone_at = NULL WHERE gone_at IS NOT NULL
+    AND (EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key) OR EXISTS (SELECT 1 FROM event_files f WHERE f.blob_key = b.blob_key))`;
+  return (await sql`SELECT blob_key FROM photo_backups WHERE gone_at < NOW() - INTERVAL '28 days' LIMIT 200`).map((r: any) => String(r.blob_key));
 }
 export async function forgetPhotoBackup(key: string) {
   await sql`DELETE FROM photo_backups WHERE blob_key = ${key}`;
 }
 export async function photoBackupStats() {
   const [r] = await sql`SELECT (SELECT COUNT(*) FROM photos WHERE blob_key IS NOT NULL)::int AS photos,
-    (SELECT COUNT(*) FROM photo_backups WHERE gone_at IS NULL)::int AS backed, (SELECT MAX(copied_at) FROM photo_backups) AS last`;
+    (SELECT COUNT(*) FROM photo_backups b WHERE EXISTS (SELECT 1 FROM photos p WHERE p.blob_key = b.blob_key))::int AS backed, (SELECT MAX(copied_at) FROM photo_backups) AS last`;
   return r;
 }
 

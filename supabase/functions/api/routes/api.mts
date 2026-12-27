@@ -13,7 +13,7 @@ import { getSettings, saveSettings, sign, photoSignature, avatarSignature } from
 import { buildBackup } from "../lib/backup.mts";
 import { chat, claudeEnabled } from "../lib/claude.mts";
 import { syncEvent, syncQueue, syncAll, retryPendingDeletes, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "../lib/gcal.mts";
-import { AuthError, signup, login, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "../lib/auth.mts";
+import { AuthError, signup, login, logout, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "../lib/auth.mts";
 import { tr, langFrom, normLang, LANG_CODES, desc } from "../lib/i18n.mts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -76,13 +76,11 @@ export async function handleApi(req: Request): Promise<Response> {
   try {
     // ---------- 不用登录的 ----------
     if (seg[0] === "auth" && method === "POST") {
+      const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
       if (seg[1] === "signup") return Response.json(await signup(await body()));
-      if (seg[1] === "login") {
-        const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
-        return Response.json(await login(await body(), ip));
-      }
-      if (seg[1] === "forgot") return Response.json(await forgotPassword(await body(), lang));
-      if (seg[1] === "reset") return Response.json(await resetPassword(await body()));
+      if (seg[1] === "login") return Response.json(await login(await body(), ip));
+      if (seg[1] === "forgot") return Response.json(await forgotPassword(await body(), lang, ip));
+      if (seg[1] === "reset") return Response.json(await resetPassword(await body(), ip));
       // 注册到一半关掉网页：浏览器关闭时用 sendBeacon 送来（不能带标头，所以登录凭证放在内容里）
       if (seg[1] === "cancel") {
         const tok = String((await body()).token || "");
@@ -252,6 +250,7 @@ export async function handleApi(req: Request): Promise<Response> {
         }
         return Response.json(out);
       }
+      if (seg[1] === "logout" && method === "POST") return Response.json(await logout(req));
       if (seg[1] === "password" && method === "POST") return Response.json(await changePassword(me, await body()));
     }
 
