@@ -7,6 +7,7 @@
 const pwBox = (ac, ph = "") => `<div class="pw-wrap"><input class="input" id="a-pw" type="password" autocomplete="${ac}" placeholder="${ph}">
   <button type="button" class="eye" data-eye aria-label="${t("show_pw")}" title="${t("show_pw")}" aria-pressed="false">${ICON.eye}</button></div>`;
 function renderAuth(mode, msg = "") {
+  if (typeof stopFeedback === "function") stopFeedback();
   stopLoops();
   const email = store.get("last-email") || "";
   const card = {

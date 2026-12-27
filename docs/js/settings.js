@@ -32,6 +32,7 @@ async function openSettings(sec = "profile") {
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
       <div class="sec" data-sec="general" id="s-push"><label class="item check push-row"><input type="checkbox" id="s-push-on" role="switch"><span class="grow">${t("push_label")}</span></label></div>
+      <div class="sec" data-sec="general" id="s-shake"><label class="item check push-row"><input type="checkbox" id="s-shake-on" role="switch"><span class="grow">${t("fb_shake")}</span></label></div>
       <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
       <div class="sec" data-sec="storage"><h3>${t("nav_storage")}</h3><div id="st-box">${sk("", "height:46px")}</div></div>
@@ -57,6 +58,15 @@ async function openSettings(sec = "profile") {
         try { if (pushBox.checked) { await enablePush(); toast(t("push_done")); } else { await disablePush(); toast(t("saved")); } chime("ok"); }
         catch (e) { pushBox.checked = false; fail(e); }
         pushBox.disabled = false;
+      };
+    }
+    // 摇一摇回馈开关（只有手机有）
+    const shakeBox = $("#s-shake-on", d);
+    if (shakeBox) {
+      if (!shakeSupported()) $("#s-shake", d).hidden = true;
+      shakeBox.checked = shakeOn();
+      shakeBox.onchange = async () => {
+        try { await setShake(shakeBox.checked); toast(t("saved")); } catch (e) { shakeBox.checked = false; fail(e); }
       };
     }
     d.addEventListener("click", (e) => {

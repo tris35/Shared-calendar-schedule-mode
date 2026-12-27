@@ -1,6 +1,6 @@
 // 共享日历 API（Supabase Edge Function）：/api/*
 // 除了注册、登录和 Google 授权回调，其他都要先登录（个人帐号）。
-import { ALERT_EMAIL, alertOnce } from "../lib/mail.mts";
+import { ALERT_EMAIL, alertOnce, sendMail } from "../lib/mail.mts";
 import * as push from "../lib/push.mts";
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -431,6 +431,31 @@ export async function handleApi(req: Request): Promise<Response> {
         sync(p.event_id);
         return Response.json({ ok });
       }
+    }
+
+    // ---------- 意见回馈：文字 + 截图 → 存起来，寄信给管理信箱 ----------
+    if (r === "feedback" && method === "POST" && !seg[1]) {
+      const form = await req.formData();
+      const text = String(form.get("text") || "").trim().slice(0, 4000);
+      const shot = form.get("shot");
+      const hasShot = shot instanceof File && shot.size > 0;
+      if (!text && !hasShot) throw new Error("请写下问题或建议");
+      if (hasShot && (!IMAGE_TYPES.has(shot.type) || shot.size > MAX_PHOTO_BYTES)) throw new Error("截图格式不对或太大（上限 4MB）");
+      if ((await db.feedbackToday(me.id)) >= 20) throw new Error("今天已经送出很多次了，请明天再试");
+      const page = String(form.get("page") || "").slice(0, 200), device = String(form.get("device") || req.headers.get("user-agent") || "").slice(0, 300);
+      let shotKey: string | null = null, buf: Uint8Array | null = null;
+      if (hasShot) {
+        buf = new Uint8Array(await shot.arrayBuffer());
+        shotKey = `feedback/${crypto.randomUUID()}.${shot.type === "image/png" ? "png" : "jpg"}`;
+        await putPhoto(shotKey, buf.buffer as ArrayBuffer, shot.type);
+      }
+      const row = await db.addFeedback({ user_id: me.id, calendar_id: cur.id || null, body: text, page, device, shot_key: shotKey });
+      const when = new Date(row.created_at).toLocaleString("en-GB", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "medium", timeStyle: "short" });
+      later(sendMail([ALERT_EMAIL], `[Shared Calendar] Feedback #${row.id} · ${me.name}`,
+        `${text || "(screenshot only)"}\n\n— ${me.name} <${me.email}>\n${when} (Malaysia time)\nPage: ${page || "-"}\nCalendar: ${cur.name || cur.id || "-"}\nDevice: ${device}`,
+        undefined, buf ? [{ filename: `screenshot-${row.id}.${shotKey!.split(".").pop()}`, content: buf, contentType: (shot as File).type }] : undefined)
+        .catch((e) => console.error("[feedback mail]", String(e?.message || e).slice(0, 200))));
+      return Response.json({ ok: true, id: row.id });
     }
 
     // ---------- 手机通知：订阅 / 取消（每台手机一个） ----------

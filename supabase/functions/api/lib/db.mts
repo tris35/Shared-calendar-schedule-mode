@@ -1132,3 +1132,13 @@ export async function databaseBytes() {
   const [r] = await sql`SELECT pg_database_size(current_database())::bigint AS n`;
   return Number(r.n);
 }
+
+/** 意见回馈 */
+export async function addFeedback(f: { user_id: number; calendar_id: number | null; body: string; page: string; device: string; shot_key: string | null }) {
+  const [r] = await sql`INSERT INTO feedback (user_id, calendar_id, body, page, device, shot_key) VALUES (${f.user_id}, ${f.calendar_id}, ${f.body}, ${f.page}, ${f.device}, ${f.shot_key}) RETURNING id, created_at`;
+  return r;
+}
+export async function feedbackToday(userId: number) {
+  const [r] = await sql`SELECT COUNT(*)::int AS n FROM feedback WHERE user_id = ${userId} AND created_at > now() - interval '1 day'`;
+  return r.n as number;
+}
