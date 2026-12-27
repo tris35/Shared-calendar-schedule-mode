@@ -753,6 +753,9 @@ export async function calendarTz(id: number | null) {
   if (!id) return null;
   return ((await sql`SELECT timezone FROM calendars WHERE id = ${id}`)[0]?.timezone as string) || null;
 }
+export async function calendarOwnerEmails() {
+  return (await sql`SELECT DISTINCT u.email FROM calendars c JOIN users u ON u.id = c.owner_id WHERE u.removed_at IS NULL AND u.email LIKE '%@%'`).map((r: any) => String(r.email));
+}
 export async function calendarOwnerIds() {
   return (await sql`SELECT DISTINCT c.owner_id FROM calendars c JOIN users u ON u.id = c.owner_id WHERE u.removed_at IS NULL`).map((r: any) => r.owner_id as number);
 }
