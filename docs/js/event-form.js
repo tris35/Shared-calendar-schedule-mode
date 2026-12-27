@@ -658,6 +658,7 @@ function openLabelDlg(done, edit = null) {
   const draw = () => showDlg("#dlg2", `<form class="dlg" id="lab-form" novalidate>
     <div class="dlg-head"><h2>${edit ? t("edit") : t("new_label")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
+      ${edit ? "" : `<div class="field"><label class="lbl" for="l-name">${t("label_name")}</label><input class="input" id="l-name" maxlength="30" value="${esc(l.name)}" placeholder="${esc(l.color === "0" ? "Default" : state.config.labels[l.color]?.name || "")}" autocomplete="off"></div>`}
       <div class="field"><span class="lbl">${t("colour")}</span><div class="swatches">${["11", "4", "6", "5", "2", "10", "7", "9", "1", "3", "8"].concat(Number(l.color) > 11 ? [l.color] : []).map((c) => `<button type="button" class="sw" style="--c:${esc(labelHex(c))}" data-c="${c}" aria-pressed="${c === l.color}" aria-label="${esc(state.config.labels[c].name)}" title="${esc(state.config.labels[c].name)}"></button>`).join("")}</div>
         <button type="button" class="sw-def" data-c="0" aria-pressed="${l.color === "0"}"><span class="sw-def-dot" style="--c:${DEFAULT_HEX}">${l.color === "0" ? "✓" : ""}</span>Default</button></div>
       <p class="err" id="l-err"></p>
@@ -665,6 +666,7 @@ function openLabelDlg(done, edit = null) {
     <div class="dlg-foot">${edit ? `<button type="button" class="btn danger" id="l-del">${t("delete")}</button><span class="spacer"></span>` : ""}<button type="button" class="btn ghost" data-close>${t("cancel")}</button><button type="submit" class="btn">${t("save")}</button></div></form>`,
   (d) => {
     const fm = $("#lab-form", d);
+    $("#l-name", d)?.addEventListener("input", (e) => { l.name = e.target.value; });
     fm.addEventListener("click", (e) => {
       const x = e.target.closest("[data-c],[data-t]"); if (!x) return;
       if (x.dataset.c) l.color = x.dataset.c; else l.template_id = x.dataset.t;
@@ -678,7 +680,9 @@ function openLabelDlg(done, edit = null) {
     fm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const sb = $("#lab-form [type=submit]", d); if (sb?.disabled) return;
-      l.name = l.color === "0" ? "Default" : state.config.labels[l.color]?.name || l.name || l.color;
+      // 编辑：只改颜色，名字不变。新增：有填名字就用，没填才用颜色名
+      const colourName = l.color === "0" ? "Default" : state.config.labels[l.color]?.name || l.color;
+      l.name = edit ? edit.name : (l.name.trim() || colourName);
       setBusy([sb], true);
       try {
         let r;

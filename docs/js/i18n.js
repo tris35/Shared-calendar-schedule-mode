@@ -51,7 +51,7 @@ const T = {
   delete: ["删除", "Delete"], edit: ["编辑", "Edit"], close: ["关闭", "Close"],
   brand: ["品牌", "Brand"], visit: ["上门了解", "Visit"], vc: ["VC了解", "VC"], saved: ["已保存", "Saved"], deleted: ["已删除", "Deleted"],
   no_events: ["没有活动", "No events"], owner: ["负责人", "Owner"], post_ph: ["写留言…", "Write a comment…"], post: ["发送", "Send"], send_first: ["留言 / 照片还没发送，请先按「发送」", "Comment or photos not sent yet. Press Send first"], clear_post: ["清除", "Clear"], photos: ["照片", "Photos"],
-  new_label: ["新增标签", "New label"], colour: ["颜色", "Colour"], 
+  new_label: ["新增标签", "New label"], colour: ["颜色", "Colour"], label_name: ["名字", "Name"], save_names: ["保存名字", "Save names"], label_name_empty: ["名字不可以是空的", "Name can't be empty"], edit_label_colour: ["改「{n}」的颜色", "Change colour of {n}"], 
   people: ["People", "People"], labels: ["Labels", "Labels"], remove: ["移除", "Remove"], 
   admin: ["管理员", "Admin"], viewer: ["只能查看", "View only"], editor: ["可以编辑", "Can edit"], no_activity: ["还没有动态", "No activity yet"], members: ["成员", "Members"], n_people: ["{n} 人", "{n}"], you: ["（你）", "(you)"],
   photo_backup: ["照片备份：{n} / {total} 张", "Photo backup: {n} / {total}"], photo_backup_tip: ["每张照片自动多存一份在 Supabase 的私人备份区。每星期一和活动资料一起更新，只留最新一份：App 里删掉的照片，备份也会在那时清掉。", "Every photo is copied to a private backup area in Supabase automatically. Every Monday the backup is refreshed together with the event data, keeping only the latest copy: photos deleted in the app are removed from the backup then."],
