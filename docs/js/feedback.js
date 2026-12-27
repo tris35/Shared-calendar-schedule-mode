@@ -8,7 +8,7 @@ const fb = { shot: null, url: "" };
 function startFeedback() {
   if (!$(".fb-btn")) {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "fb-btn"; b.innerHTML = FB_ICON;
+    b.type = "button"; b.className = "fb-btn"; b.innerHTML = FB_ICON + `<span class="fb-word${lang === "zh" ? "" : " en"}">${t("fb_title")}</span>`;
     b.setAttribute("aria-label", t("fb_title")); b.title = t("fb_title");
     b.onclick = () => openFeedback();
     document.body.append(b);
