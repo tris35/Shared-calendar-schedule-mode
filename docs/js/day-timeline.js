@@ -143,10 +143,50 @@ function dayScrollTo(sc, ymd, b) {
   const first = b.timed.length ? Math.min(...b.timed.map((e) => dayParts(e, ymd).top)) : 8 * HOUR_PX;
   sc.scrollTop = Math.max(0, Math.min(first, b.isToday ? b.nowTop : first) - HOUR_PX * 0.6);
 }
+// 手机：一天的视窗从下面滑上来；往下拉（或点外面）就滑下去关掉
+const sheetMode = () => PHONE() && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+function wireSheet(dd) {
+  if (dd.dataset.sheet) return;
+  dd.dataset.sheet = "1";
+  const nativeClose = HTMLDialogElement.prototype.close;
+  // 关掉：先滑下去再关
+  dd.close = function (v) {
+    if (!sheetMode() || !this.open || this.classList.contains("sheet-out")) return nativeClose.call(this, v);
+    this.classList.remove("sheet-in"); this.style.transition = ""; this.style.transform = "";
+    this.classList.add("sheet-out");
+    setTimeout(() => { this.classList.remove("sheet-out"); nativeClose.call(this, v); }, 240);
+  };
+  dd.addEventListener("cancel", (e) => { if (sheetMode()) { e.preventDefault(); dd.close(); } });
+  // 往下拉：从上面的把手 / 标题，或时间表已经在最上面时往下拉
+  let y0 = 0, x0 = 0, dy = 0, t0 = 0, drag = false, can = false;
+  dd.addEventListener("touchstart", (e) => {
+    if (!sheetMode() || e.touches.length !== 1) return;
+    const p = e.touches[0], sc = dd.querySelector(".day-scroll");
+    can = !!e.target.closest(".sheet-grab, .day-head") || !sc || sc.scrollTop <= 0;
+    y0 = p.clientY; x0 = p.clientX; dy = 0; t0 = Date.now(); drag = false;
+  }, { passive: true });
+  dd.addEventListener("touchmove", (e) => {
+    if (!can) return;
+    const p = e.touches[0], my = p.clientY - y0, mx = p.clientX - x0;
+    if (!drag) { if (my > 8 && my > Math.abs(mx) * 1.2) { drag = true; dd.style.transition = "none"; } else if (Math.abs(mx) > 8 || my < -8) { can = false; return; } else return; }
+    dy = Math.max(0, my);
+    dd.style.transform = `translateY(${dy}px)`;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  dd.addEventListener("touchend", () => {
+    if (!drag) return;
+    drag = false;
+    const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+    if (dy > 120 || (fast && dy > 40)) { dd.style.transition = "transform .22s cubic-bezier(.4,0,1,1)"; dd.style.transform = "translateY(105%)"; setTimeout(() => { dd.style.transition = ""; dd.style.transform = ""; nativeClose.call(dd); }, 220); }
+    else { dd.style.transition = "transform .25s cubic-bezier(.2,.8,.2,1)"; dd.style.transform = ""; setTimeout(() => (dd.style.transition = ""), 260); }
+  }, { passive: true });
+}
 function openDay(ymd, dir = 0) {
-  if (!document.getElementById("dlg-day")?.open) dayModeNow = "time";
+  const wasOpen = !!document.getElementById("dlg-day")?.open;
+  if (!wasOpen) dayModeNow = "time";
   const b = dayBody(ymd), { wk, my, isToday } = b;
   const d = showDlg("#dlg-day", `<div class="dlg day-dlg">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="day-head"><div class="day-date"><span>${esc(wk)}</span><b class="${isToday ? "today" : ""}">${Number(ymd.slice(8))}</b></div><div class="day-month">${esc(my)}</div>
       ${dayModeBtn()}<button class="icon-btn day-nav" data-step="-1" aria-label="‹">${ICON.left}</button><button class="icon-btn day-nav" data-step="1" aria-label="›">${ICON.right}</button>
       <button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
@@ -154,6 +194,8 @@ function openDay(ymd, dir = 0) {
 ${b.html}</div>`, (dd) => {
       const box = dd.querySelector(".day-dlg");
       if (dir) box.classList.add(dir > 0 ? "slide-next" : "slide-prev");
+      wireSheet(dd);
+      if (!wasOpen && sheetMode()) { dd.classList.remove("sheet-in"); void dd.offsetWidth; dd.classList.add("sheet-in"); }
       // 左右滑动 → 下一天 / 前一天
       let sx = 0, sy = 0;
       box.addEventListener("touchstart", (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
