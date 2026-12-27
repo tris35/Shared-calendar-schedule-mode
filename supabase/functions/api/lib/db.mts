@@ -508,6 +508,37 @@ export async function toggleReaction(eventId: number, type: string, targetId: nu
   return !del.length;
 }
 
+export async function setLastCalendar(userId: number, calId: number) {
+  await sql`UPDATE users SET last_calendar_id = ${calId} WHERE id = ${userId}`;
+}
+
+// ---------- 手机通知 ----------
+export async function savePushSub(userId: number, endpoint: string, p256dh: string, auth: string) {
+  await sql`INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (${userId}, ${endpoint}, ${p256dh}, ${auth})
+    ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`;
+}
+export async function deletePushSub(userId: number, endpoint: string) {
+  await sql`DELETE FROM push_subscriptions WHERE user_id = ${userId} AND endpoint = ${endpoint}`;
+}
+export async function deletePushSubById(id: number) { await sql`DELETE FROM push_subscriptions WHERE id = ${id}`; }
+export async function touchPushSub(id: number) { await sql`UPDATE push_subscriptions SET last_used_at = now() WHERE id = ${id}`; }
+/** 日历里每个成员的每台手机 */
+export async function pushSubsForCalendar(calendarId: number) {
+  return sql`SELECT s.id, s.endpoint, s.p256dh, s.auth, s.user_id, u.lang FROM push_subscriptions s
+    JOIN users u ON u.id = s.user_id AND u.removed_at IS NULL
+    JOIN calendar_members cm ON cm.user_id = s.user_id AND cm.calendar_id = ${calendarId}`;
+}
+/** 开始时间在这段时间内、还没删掉、有提醒的活动 */
+export async function eventsForReminders(from: string, to: string) {
+  return (await sql`SELECT id, title, start, "end", all_day, remind, reminders, location, calendar_id, time_zone FROM events
+    WHERE deleted_at IS NULL AND calendar_id IS NOT NULL AND start >= ${from} AND start < ${to}
+      AND (remind OR (reminders IS NOT NULL AND jsonb_array_length(reminders) > 0))`).map((r: any) => ({ ...r, start: iso(r.start), end: r.end ? iso(r.end) : null }));
+}
+/** 记下「这个提醒送过了」；送过的回传 false */
+export async function markReminderSent(eventId: number, minutes: number, start: string) {
+  return (await sql`INSERT INTO push_sent (event_id, minutes, start) VALUES (${eventId}, ${minutes}, ${start}) ON CONFLICT DO NOTHING RETURNING event_id`).length > 0;
+}
+
 // ---------- 成员 ----------
 const MEMBER_COLORS = ["#e8a33d", "#e07a5f", "#3d85c6", "#b565a7", "#e0a100", "#2a9d8f", "#d1495b", "#6c757d"];
 export async function listMembers(calendarId?: number) {

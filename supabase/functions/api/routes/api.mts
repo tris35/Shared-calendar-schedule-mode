@@ -1,5 +1,6 @@
 // 共享日历 API（Supabase Edge Function）：/api/*
 // 除了注册、登录和 Google 授权回调，其他都要先登录（个人帐号）。
+import * as push from "../lib/push.mts";
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
 import { apiBase, later } from "../lib/env.mts";
@@ -123,8 +124,10 @@ export async function handleApi(req: Request): Promise<Response> {
     const wantCal = Number(req.headers.get("x-cal") || url.searchParams.get("cal") || 0);
     // 还没有日历（第一次登录的步骤还没做完）→ 只能用个人资料、建立 / 加入日历、通知
     if (!myCals.length && !["auth", "calendars", "join", "notifications", "admin-request", "settings"].includes(r)) throw new HttpError(409, "请先建立或加入日历");
-    const cur: any = myCals.find((c) => c.id === wantCal) || myCals[0] || { id: 0, role: "viewer" };
+    // 没指定（新手机、重新登录）→ 打开上次用的日历
+    const cur: any = myCals.find((c) => c.id === wantCal) || myCals.find((c) => c.id === me.last_calendar_id) || myCals[0] || { id: 0, role: "viewer" };
     const calId: number = cur.id;
+    if (wantCal && calId === wantCal && me.last_calendar_id !== calId) { me.last_calendar_id = calId; await db.setLastCalendar(me.id, calId); }
     const templates = dash.calTemplates(cur), labelList = dash.calLabels(cur); // 这个日历的模板和标签
     // 每个日历自己管理：创建者 = 老板（什么都可以）；管理员由创建者在这个日历里选
     const adminIn = (cid: number | null) => { const c = myCals.find((x) => x.id === cid); return !!c && (c.role === "owner" || !!c.is_admin); };
@@ -426,6 +429,19 @@ export async function handleApi(req: Request): Promise<Response> {
         sync(p.event_id);
         return Response.json({ ok });
       }
+    }
+
+    // ---------- 手机通知：订阅 / 取消（每台手机一个） ----------
+    if (r === "push") {
+      if (seg[1] === "key" && method === "GET") return Response.json({ key: (await push.vapidKeys()).publicKey });
+      if (seg[1] === "subscribe" && method === "POST") {
+        const b = await body();
+        const endpoint = String(b.endpoint || ""), p256dh = String(b.keys?.p256dh || ""), auth = String(b.keys?.auth || "");
+        if (!push.okEndpoint(endpoint) || !/^[\w-]{80,100}$/.test(p256dh) || !/^[\w-]{16,30}$/.test(auth)) throw new Error("无效的通知订阅");
+        await db.savePushSub(me.id, endpoint, p256dh, auth);
+        return Response.json({ ok: true });
+      }
+      if (seg[1] === "unsubscribe" && method === "POST") { await db.deletePushSub(me.id, String((await body()).endpoint || "")); return Response.json({ ok: true }); }
     }
 
     // ---------- 附加文件：下载 / 删除 ----------
