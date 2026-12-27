@@ -1329,3 +1329,28 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .lab-name[aria-invalid="true"]{border-color:var(--bad,#dc2626)}
 .lab-name-ro{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lab-save{margin-top:4px}
+
+/* 留言 / 照片：聊天样式 */
+.feed{gap:8px}
+.feed-day,.feed-log{display:flex;justify-content:center;margin:6px 0 2px}
+.feed-day span{font-size:12px;font-weight:600;color:#475569;background:#eef2f7;border:1px solid #dbe3ee;border-radius:999px;padding:3px 12px}
+.feed-log>span{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:#334155;background:#f5f7fb;border:1px solid #e2e8f0;border-radius:999px;padding:3px 12px 3px 4px;cursor:default;outline:none}
+.feed-av{display:inline-flex;padding:2px;border-radius:50%;background:#e0e7ff;border:1px solid #c7d2fe}
+.feed-av .avatar{width:20px;height:20px;font-size:12px}
+.msg{display:flex;align-items:flex-end;gap:6px;max-width:100%}
+.msg.mine{flex-direction:row-reverse}
+.msg .bubble{max-width:min(78%,520px);background:#eef2f7;color:#0f172a;border-radius:16px 16px 16px 4px;padding:8px 12px;outline:none}
+.msg.mine .bubble{background:#2563eb;color:#fff;border-radius:16px 16px 4px 16px}
+.msg.pic .bubble{padding:4px}
+.msg.pic .post-body{padding:4px 8px 2px}
+.msg .bubble img{max-width:100%;max-height:260px;border-radius:12px;display:block;cursor:zoom-in}
+.msg .post-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg-time{font-size:11px;color:#94a3b8;white-space:nowrap;padding-bottom:2px}
+.msg .x{all:unset;cursor:pointer;color:var(--faint);font-size:12px;padding:2px 4px;opacity:.6}
+.msg .x:hover{color:var(--bad);opacity:1}
+.feed-tip{position:relative}
+.feed-tip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:500;color:#fff;background:#1e293b;border-radius:8px;padding:4px 9px;pointer-events:none;opacity:0;transition:opacity .12s;z-index:5}
+.msg .feed-tip::after{left:0;transform:none}
+.msg.mine .feed-tip::after{left:auto;right:0}
+.feed-tip.tip-on::after,.feed-tip:focus-visible::after{opacity:1}
+@media (hover:hover){.feed-tip:hover::after{opacity:1}}

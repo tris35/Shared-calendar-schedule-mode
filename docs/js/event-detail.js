@@ -47,16 +47,38 @@ function bdArt(e) {
     ${mine ? `<div class="bd-me">${avatar(state.me.emoji, state.me.color, "bd-av", state.me.photo)}<b>${esc(t("bd_wish", { n: state.me.name || "" }))}</b></div>` : ""}
   </div>`;
 }
+// 留言 / 照片像聊天：自己的在右边、别人的在左边；每天第一则上面有日期；活动的变更在中间（头像 + 做了什么）
+// 指着（手机：点一下）才显示时间和是谁
+const FEED_FIELDS = { title: "fl_title", time: "fl_time", notes: "fl_notes", label: "fl_label", member: "fl_member", remind: "fl_remind", location: "fl_location", url: "fl_url" };
+function feedHtml(feed) {
+  if (!calPeople) { calPeople = []; api("/api/people").then((p) => { calPeople = p; if (detail && $("#dlg .feed")) drawDetail(); }).catch(() => {}); }
+  const thisYear = ymdIn(new Date().toISOString()).slice(0, 4);
+  const dayTxt = (ymd) => fmtDay(ymd, ymd.slice(0, 4) === thisYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  const tip = (f) => `${dayTxt(ymdIn(f.created_at))}, ${fmtTime(f.created_at)} · ${f.author || "—"}`;
+  const who = (name) => (calPeople || []).find((p) => p.name === name);
+  let lastDay = "";
+  return feed.map((f) => {
+    const ymd = ymdIn(f.created_at);
+    const day = ymd !== lastDay ? `<div class="feed-day"><span>${esc(dayTxt(ymd))}</span></div>` : "";
+    lastDay = ymd;
+    const tp = `data-tip="${esc(tip(f))}" tabindex="0"`;
+    if (f.type === "log") {
+      const p = who(f.author);
+      const [kind, list = ""] = String(f.body || "").split(":");
+      const what = kind === "created" ? t("fl_created") : t("fl_updated", { f: list.split(",").filter((x) => FEED_FIELDS[x]).map((x) => t(FEED_FIELDS[x])).join(lang === "zh" ? "、" : ", ") });
+      return `${day}<div class="feed-log"><span class="feed-tip" ${tp}><span class="feed-av">${avatar(p?.emoji || "🙂", p?.color, "sm", p?.avatar || "")}</span>${esc(what)}</span></div>`;
+    }
+    const mine = !!f.author && f.author === state.me?.name;
+    const del = canEdit() ? `<button class="x" data-del-${f.type}="${f.id}" aria-label="${t("delete")}">✕</button>` : "";
+    const body = f.type === "comment" ? `<div class="post-body">${esc(f.body)}</div>`
+      : `${f.caption ? `<div class="post-body">${esc(f.caption)}</div>` : ""}<a href="${f.url || photoUrl(f.id)}" target="_blank" rel="noopener"><img src="${f.url || photoUrl(f.id)}" alt="" loading="lazy"></a>`;
+    return `${day}<div class="msg${mine ? " mine" : ""}${f.type === "photo" ? " pic" : ""}"><div class="bubble feed-tip" ${tp}>${body}</div><span class="msg-time">${esc(fmtTime(f.created_at))}</span>${del}</div>`;
+  }).join("");
+}
 function drawDetail() {
   const e = detail, tpl = tplOf(e.template_id), lab = labelOf(e);
   const tickTxt = tpl && tpl.kind !== "normal" ? [e.brand && tplLabel(tpl, e.brand), tpl.kind === "photo" ? e.soft && tplLabel(tpl, e.soft) : e.sales_type && tplLabel(tpl, e.sales_type)].filter(Boolean).join(" · ") : "";
-  const posts = (e.feed || []).map((f) => {
-    if (f.type === "log") return "";
-    const head = `<div class="post-who"><b>${esc(f.author || "—")}</b> · ${esc(ago(f.created_at))}</div>`;
-    const del = canEdit() ? `<button class="x" data-del-${f.type}="${f.id}" aria-label="${t("delete")}">✕</button>` : "<span></span>";
-    if (f.type === "comment") return `<div class="post"><span></span><div>${head}<div class="post-body">${esc(f.body)}</div></div>${del}</div>`;
-    return `<div class="post"><span></span><div>${head}${f.caption ? `<div class="post-body">${esc(f.caption)}</div>` : ""}<a href="${f.url || photoUrl(f.id)}" target="_blank" rel="noopener"><img src="${f.url || photoUrl(f.id)}" alt="" loading="lazy"></a></div>${del}</div>`;
-  }).join("");
+  const posts = feedHtml(e.feed || []);
   // 像 Google 日历：颜色方块 + 大标题、日期时间，下面一行一行（图标 + 大字 + 小字说明）
   const day = fmtDay(ymdIn(e.start), { year: "numeric", month: "long", day: "numeric", weekday: "long" });
   // 有时间的活动跨到另一天：结束时间前面加上结束日期
@@ -124,6 +146,9 @@ function drawDetail() {
     });
     d.querySelector(".feed").onclick = async (ev) => {
       const c = ev.target.closest("[data-del-comment]"), p = ev.target.closest("[data-del-photo]");
+      // 手机：点一下显示时间和是谁，再点一下收起
+      const tipEl = !c && !p && !ev.target.closest("a") && ev.target.closest("[data-tip]");
+      if (tipEl) { const on = !tipEl.classList.contains("tip-on"); $$(".tip-on", d).forEach((x) => x.classList.remove("tip-on")); tipEl.classList.toggle("tip-on", on); return; }
       if (!c && !p) return;
       if (!(await confirmBox({ title: t(c ? "cf_comment" : "cf_photo"), text: t("cf_cant_undo"), ok: t("delete") }))) return;
       try {
