@@ -2,7 +2,7 @@
 // 读不到状态页时不会误寄「已恢复」；资料库 / 照片空间到 80% 寄信；/api/health 不用登录、只给标题。
 // TEST_DB_URL=postgres://... deno run -A --config supabase/functions/api/deno.json test/health.test.ts
 Deno.env.set("MAIL_TEST", "1");
-const { checkHealth, publicHealth, problemsFrom, SOURCES } = await import("../supabase/functions/api/lib/health.mts");
+const { checkHealth, healthDue, publicHealth, problemsFrom, SOURCES } = await import("../supabase/functions/api/lib/health.mts");
 const { testOutbox } = await import("../supabase/functions/api/lib/mail.mts");
 const db = await import("../supabase/functions/api/lib/db.mts");
 const { handle } = await import("../supabase/functions/api/index.ts");
@@ -65,6 +65,14 @@ ok(testOutbox.length === before + 1 && /Database (8|9)\d%/.test(testOutbox.at(-1
 await checkHealth(fetcher, NOW + 6300_000);
 ok(testOutbox.length === before + 1, "Database warning not repeated within a week");
 Deno.env.delete("DB_LIMIT_MB");
+
+// 7. 平常半天一次；有问题每 15 分钟
+pages = {}; await checkHealth(fetcher, NOW + 7200_000);
+ok(!(await healthDue(NOW + 7200_000 + 900_000)), "No problem → not due 15 min later");
+ok(await healthDue(NOW + 7200_000 + 12 * 3600_000), "No problem → due after 12 hours");
+pages = { [SB]: { incidents: [inc("s9", "Database errors")], scheduled_maintenances: [] } };
+await checkHealth(fetcher, NOW + 9000_000);
+ok(await healthDue(NOW + 9000_000 + 900_000), "Problem → due again after 15 min");
 
 // 7. cron 要 cron key
 const bad = await handle(new Request("http://x/api/cron/health", { method: "POST", headers: { "x-cron-key": "nope" } }));
