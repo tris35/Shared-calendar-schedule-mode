@@ -1,5 +1,6 @@
 // 共享日历 API（Supabase Edge Function）：/api/*
 // 除了注册、登录和 Google 授权回调，其他都要先登录（个人帐号）。
+import { ALERT_EMAIL, alertOnce } from "../lib/mail.mts";
 import * as push from "../lib/push.mts";
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -25,8 +26,8 @@ class HttpError extends Error {
 }
 const notFound = (): never => { throw new HttpError(404, "找不到"); };
 
-// 照片空间上限（Supabase 免费方案 1GB）；用到 80%、95% 通知 Top Admin，满了就不能再上传
-const photoLimit = () => (Number(Deno.env.get("PHOTO_LIMIT_MB")) > 0 ? Number(Deno.env.get("PHOTO_LIMIT_MB")) : 1024) * 1024 * 1024;
+// 照片空间上限（照片和文件放在 Cloudflare R2，免费 10 GB）；用到 80%、95% 寄信给日历创建者和管理信箱，满了就不能再上传
+const photoLimit = () => (Number(Deno.env.get("PHOTO_LIMIT_MB")) > 0 ? Number(Deno.env.get("PHOTO_LIMIT_MB")) : 10240) * 1024 * 1024;
 const mb = (b: number) => Math.round(b / 1048576);
 async function checkSpace(adding: number) {
   const { bytes } = await db.photoBytes();
@@ -36,8 +37,9 @@ async function warnSpace() {
   const { bytes } = await db.photoBytes(), pct = bytes / photoLimit();
   if (pct < 0.8) return;
   const level = pct >= 0.95 ? 95 : 80;
-  const tops = await db.calendarOwnerIds();
-  await db.notify(tops, "storage", `照片空间已用 ${Math.round(pct * 100)}%（${mb(bytes)} MB / ${mb(photoLimit())} MB）`, `storage:${level}`, level === 95 ? 24 : 24 * 7);
+  const to = [ALERT_EMAIL, ...(await db.calendarOwnerEmails())];
+  const msg = `Photo space ${Math.round(pct * 100)}% used (${mb(bytes)} MB / ${mb(photoLimit())} MB).\n照片空间已用 ${Math.round(pct * 100)}%。`;
+  await alertOnce(`storage:${level}`, level === 95 ? 24 : 24 * 7, to, `[Shared Calendar] Photo space ${Math.round(pct * 100)}%`, msg);
 }
 async function savePhotos(files: File[], eventId: number | null, author: string | null) {
   const out: any[] = [];
@@ -630,6 +632,17 @@ export async function handleApi(req: Request): Promise<Response> {
     // ---------- 回收站：删除的活动留 5 天，可以复原 ----------
     if (r === "trash") {
       if (!seg[1] && method === "GET") return Response.json({ days: db.TRASH_DAYS, items: await db.listTrash(calId) });
+      if (seg[1] && !seg[2] && method === "GET") {
+        const e: any = await db.getEvent(id);
+        if (!e || e.calendar_id !== calId || !e.deleted_at) notFound();
+        const log = (await db.eventFeed(id)).filter((f: any) => f.type === "log").map((f: any) => ({ author: f.author, body: f.body, created_at: f.created_at }));
+        const by: any = e.deleted_by ? await db.getUser(e.deleted_by) : null;
+        return Response.json({
+          id, title: e.title, start: e.start, end: e.end, all_day: !!e.all_day, label: e.label, deleted_at: e.deleted_at,
+          deleted_by: by ? { name: by.name, emoji: by.emoji, color: by.color, avatar: await avatarUrl(by) } : null,
+          log, canRestore: !!by && by.id === me.id && cur.role !== "viewer",
+        });
+      }
       if (seg[1] && seg[2] === "restore" && method === "POST") {
         mustEdit();
         const e: any = await db.getEvent(id);

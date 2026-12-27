@@ -1440,3 +1440,20 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 @keyframes sheetFade{from{opacity:0}to{opacity:1}}
 /* 手机：左右滑就能换一天，‹ › 收起来，✕ 才放得下 */
 @media (max-width:860px){#dlg-day .day-nav{display:none}}
+
+/* 删除的活动卡片（最新动态里展开） */
+.act-del{margin:4px 0 10px 46px}
+.gone-card{border:1px solid #e2e8f0;border-radius:14px;background:#fff;overflow:hidden}
+.gone-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #eef2f7;position:relative}
+.gone-head::before{content:"";position:absolute;left:8px;top:12px;bottom:12px;width:3px;border-radius:3px;background:#dc2626}
+.gone-head .grow{padding-left:8px;text-decoration:line-through;color:#64748b}
+.gone-head b{display:block;font-size:15px;color:#475569}
+.gone-log{display:grid;gap:2px;padding:6px 14px 8px}
+.gone-line{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px}
+.gone-line .sub{white-space:nowrap}
+.gone-card [data-restore-gone]{margin:0 14px 12px}
+[data-theme="dark"] .gone-card{background:#1f2937;border-color:#374151}
+[data-theme="dark"] .gone-head{border-color:#374151}
+[data-theme="dark"] .gone-head .grow,[data-theme="dark"] .gone-head b{color:#9ca3af}
+@media (max-width:860px){.act-del{margin-left:0}}
+.gone-head .grow,.gone-line .grow{flex:1;min-width:0}

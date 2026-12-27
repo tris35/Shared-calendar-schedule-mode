@@ -166,9 +166,9 @@ async function drawStorage(d) {
   const box = $("#st-box", d);
   try {
     const s = await api("/api/admin/storage"), pct = Math.min(100, Math.round((s.bytes / s.limit) * 100));
-    const fmt = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB");
+    const fmt = (b) => (b >= 1073741824 ? +(b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB");
     box.innerHTML = `<div class="meter ${pct >= 95 ? "bad" : pct >= 80 ? "warn" : ""}"><i style="width:${pct}%"></i></div>
-      <div class="row" style="justify-content:space-between"><span class="sub"><b>${pct}%</b> · ${fmt(s.bytes)} / ${fmt(s.limit)}</span><span class="sub">${t("photos_n", { n: s.count })}</span></div>`;
+      <div class="row" style="justify-content:space-between"><span class="sub"><b>${pct}%</b> · ${fmt(s.bytes)} / ${fmt(s.limit)}</span></div>`;
   } catch (e) { box.textContent = e.message; }
 }
 async function drawRequests(d) {
