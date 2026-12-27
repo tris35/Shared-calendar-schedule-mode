@@ -7,18 +7,20 @@ const MAIN = "main@x.com", OTHER = "other-cal", GONE = "gone-cal";
 // ---------- 假的 Google 日历：每个日历一组活动 ----------
 const cals = new Map<string, Map<string, any>>([[MAIN, new Map()], [OTHER, new Map()], [GONE, new Map()]]);
 const writes: string[] = [];
-let etag = 1, rateLimit = 0, failDeletes = 0;
+let etag = 1, rateLimit = 0, failDeletes = 0, failList = 0, failWrites = 0;
 const ev = (id: string, title: string, start: string) => ({ id, etag: `"e${etag++}"`, status: "confirmed", summary: title, start: { dateTime: start }, end: { dateTime: new Date(Date.parse(start) + 3600_000).toISOString() } });
 const server = Deno.serve({ port: PORT, onListen() {} }, async (req) => {
   const u = new URL(req.url), p = decodeURIComponent(u.pathname);
   if (p === "/token") return Response.json({ access_token: "fake", expires_in: 3600 });
   if (p.endsWith("/watch") || p.includes("/channels/stop")) return Response.json({ id: "w", resourceId: "r", expiration: String(Date.now() + 86400_000) });
+  if (p === "/calendar/v3/users/me/calendarList" && failList > 0) { failList--; return Response.json({ error: { message: "Backend Error" } }, { status: 503 }); }
   if (p === "/calendar/v3/users/me/calendarList") return Response.json({ items: [...cals.keys()].map((id) => ({ id, summary: id, accessRole: "owner", primary: id === MAIN })) });
   const m = p.match(/^\/calendar\/v3\/calendars\/([^/]+)(?:\/events(?:\/([^/]+))?)?$/);
   if (!m) return Response.json({});
   const [, cal, gid] = m; const store = cals.get(cal);
   if (req.method !== "GET") {
     writes.push(`${req.method} ${cal}${gid ? "/" + gid : ""}`);
+    if (failWrites > 0) { failWrites--; return Response.json({ error: { message: "Backend Error" } }, { status: 503 }); }
     if (rateLimit > 0) { rateLimit--; return Response.json({ error: { message: "Rate Limit Exceeded" } }, { status: 403 }); }
   }
   if (!store) return Response.json({ error: { message: "Not Found" } }, { status: 404 });
@@ -115,6 +117,26 @@ const n4 = await g.retryPendingDeletes(1);
 check("retry: deleted from Google", n4 === 1 && !cals.get(MAIN)!.has(mp[0].google_event_id), n4);
 check("retry: nothing left waiting", Number((await db.query("SELECT COUNT(*) FROM google_pending_deletes")).rows[0].count) === 0);
 check("unticked calendar never changed", JSON.stringify([...cals.get(OTHER)!.entries()]) === otherBefore);
+
+// 5. Google 暂时出错：连续失败 3 次才通知；之后同步成功 → 通知自动删掉；单一活动暂时出错不通知
+const notes = async () => Number((await db.query("SELECT COUNT(*) FROM notifications WHERE kind='sync_error'")).rows[0].count);
+await db.query("DELETE FROM notifications");
+const pull = async () => { await db.query("UPDATE google_links SET pull_lease = NULL, last_pull_at = NULL"); return g.pullFromGoogle(1, "http://site", { minSeconds: 0, deadline: Date.now() + 20_000 }); };
+failList = 2; await pull(); await pull();
+check("Google error 2 times in a row: no notification", await notes() === 0, await notes());
+failList = 1; await pull();
+check("Google error 3 times in a row: notification", await notes() === 1, await notes());
+const ok5: any = await pull();
+check("next sync works: notification deleted", ok5.ok !== false && await notes() === 0, await notes());
+failList = 1; await pull();
+check("after a success the count starts again: 1 error, no notification", await notes() === 0, await notes());
+await pull();
+failWrites = 1; const w5: any = await g.syncEvent(e4, "http://site", 1);
+check("one event hits a temporary Google error: no notification", w5.ok === false && await notes() === 0, { w5, n: await notes() });
+await db.query("INSERT INTO notifications (user_id, kind, body, ref) VALUES (1, 'sync_error', 'x', $1)", [`sync:1:ev:${e4}`]);
+const w6: any = await g.syncEvent(e4, "http://site", 1);
+check("that event syncs later: its notification deleted", w6.ok !== false && await notes() === 0, { w6, n: await notes() });
+check("still every App event kept", await appCount() === before - 1, await appCount());
 
 await db.end(); await server.shutdown();
 if (fails) { console.log(`❌ ${fails} failed`); Deno.exit(1); }
