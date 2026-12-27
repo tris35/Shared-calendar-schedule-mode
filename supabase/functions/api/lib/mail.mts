@@ -5,10 +5,15 @@ import * as db from "./db.mts";
 /** 系统警告（空间快满、服务出问题）都寄给这个人 */
 export const ALERT_EMAIL = "szeyinkeow@gmail.com";
 
+/** 测试用（MAIL_TEST=1）：信不寄出去，放在这里给测试检查 */
+export const testOutbox: { to: string[]; subject: string; text: string }[] = [];
+const testMode = () => env("MAIL_TEST") === "1";
 export function mailReady() {
+  if (testMode()) return true;
   return !!((env("GMAIL_USER") || "").trim() && (env("GMAIL_APP_PASSWORD") || "").trim());
 }
 export async function sendMail(to: string | string[], subject: string, text: string, html?: string) {
+  if (testMode()) { testOutbox.push({ to: Array.isArray(to) ? to : [to], subject, text }); return; }
   const gUser = (env("GMAIL_USER") || "").trim(), gPass = (env("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
   if (!gUser || !gPass) throw new Error("mail not configured");
   const nodemailer = (await import("nodemailer")).default;

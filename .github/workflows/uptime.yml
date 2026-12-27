@@ -1,0 +1,61 @@
+# 每 15 分钟：从外面检查 App 的伺服器（Supabase）还开着吗。
+# 伺服器整个停掉时，它自己不能寄信，所以由这里寄信给管理信箱；恢复后再寄一次。
+# 要寄信，请在 GitHub 仓库 Settings → Secrets and variables → Actions 加 GMAIL_USER 和 GMAIL_APP_PASSWORD（没有就只检查、不寄信）。
+name: Uptime
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: uptime
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Last result
+        uses: actions/cache/restore@v4
+        with:
+          path: .uptime
+          key: uptime-${{ github.run_id }}
+          restore-keys: uptime-
+      - name: Check the server
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: szeyinkeow@gmail.com
+          HEALTH_URL: https://nfgurpefaszqymudfiop.supabase.co/functions/v1/api/health
+        run: |
+          mkdir -p .uptime
+          prev=$(cat .uptime/state 2>/dev/null || echo up)
+          now=down
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$HEALTH_URL" || true)
+            if [ "$code" = "200" ]; then now=up; break; fi
+            sleep 20
+          done
+          echo "before=$prev now=$now (last code $code)"
+          echo "$now" > .uptime/state
+          if [ "$prev" != "$now" ] && [ -n "$GMAIL_USER" ] && [ -n "$GMAIL_APP_PASSWORD" ]; then
+            STATE="$now" CODE="$code" python3 - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+          up = os.environ["STATE"] == "up"
+          m = EmailMessage()
+          m["From"] = f'"Shared Calendar" <{os.environ["GMAIL_USER"]}>'
+          m["To"] = os.environ["ALERT_EMAIL"]
+          m["Subject"] = "[Shared Calendar] Server is back" if up else "[Shared Calendar] Server is down"
+          m.set_content("App 伺服器已恢复正常。" if up else f"App 伺服器（Supabase）连不上（HTTP {os.environ['CODE']}）。用户会看到「系统维修中」。\nhttps://status.supabase.com")
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
+            s.login(os.environ["GMAIL_USER"], os.environ["GMAIL_APP_PASSWORD"].replace(" ", ""))
+            s.send_message(m)
+          print("mail sent")
+          PY
+          fi
+      - name: Save result
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .uptime
+          key: uptime-${{ github.run_id }}

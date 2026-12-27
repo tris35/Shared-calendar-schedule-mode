@@ -710,7 +710,11 @@ dialog.confirm-dlg{position:fixed;inset:0;margin:auto;max-height:fit-content}
 .off-ico{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef4444)}
 .off-ico svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .off-card.small{top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:auto;flex-direction:row;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
-.off-dot{width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 8px #f59e0b}
+.off-dot{width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 8px #f59e0b;flex:none}
+/* 服务状态通知：画面上方，按「知道了」关掉 */
+.svc-note{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);z-index:205;width:min(520px,calc(calc(100*var(--vw)) - 24px));display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:16px;background:rgba(9,18,46,.97);border:1px solid rgba(245,158,11,.45);box-shadow:0 14px 40px rgba(0,0,0,.35);font-size:14px;line-height:1.4}
+.svc-note .grow{flex:1;min-width:0}
+[data-theme="light"] .svc-note{background:rgba(255,255,255,.98);box-shadow:0 14px 40px rgba(15,23,42,.18)}
 
 .cf p{white-space:pre-line}
 

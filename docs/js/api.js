@@ -39,24 +39,40 @@ const cacheKey = (path) => `${location.origin}/__data/${/^\/api\/(auth\/me|calen
 async function cachePut(path, data) { try { const c = await caches.open(DATA_CACHE); await c.put(cacheKey(path), new Response(JSON.stringify({ at: Date.now(), data }), { headers: { "Content-Type": "application/json" } })); } catch {} }
 async function cacheGet(path) { try { const r = await (await caches.open(DATA_CACHE)).match(cacheKey(path)); return r ? await r.json() : null; } catch { return null; } }
 async function clearDataCache() { try { await caches.delete(DATA_CACHE); } catch {} }
-const offline = { on: false, at: 0, el: null, small: false };
-function offlineOn(at) {
-  offline.at = Math.min(offline.at || at, at); const was = offline.on; offline.on = true;
+const offline = { on: false, at: 0, el: null, small: false, maint: false };
+function offlineOn(at, maint = offline.maint) {
+  offline.at = Math.min(offline.at || at, at); const was = offline.on && offline.maint === maint; offline.on = true; offline.maint = maint;
+  if (maint) maintRetry();
   if (!offline.el) { offline.el = document.createElement("div"); offline.el.className = "off-card"; offline.el.setAttribute("role", "alert"); document.body.append(offline.el); }
   const time = new Date(offline.at).toLocaleString(loc(), { timeZone: tz(), dateStyle: "medium", timeStyle: "short" });
   offline.el.classList.toggle("small", offline.small);
   offline.el.innerHTML = offline.small
-    ? `<span class="off-dot"></span>${t("offline_pill")}${oqCount ? ` · ${t("offline_pending", { n: oqCount })}` : ""}`
-    : `<div class="off-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 4.2-2.6M9.8 5.2A15 15 0 0 1 22 8.8M5 12.6a10 10 0 0 1 3.9-2.2M15.5 10.4A10 10 0 0 1 19 12.6M8.5 16.1a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg></div><b>${t("offline_title")}</b><p>${t("offline_text", { time })}</p><button type="button" class="btn sm" id="off-ok">${t("got_it")}</button>`;
+    ? `<span class="off-dot"></span>${t(offline.maint ? "maint_pill" : "offline_pill")}${oqCount ? ` · ${t("offline_pending", { n: oqCount })}` : ""}`
+    : `${offline.maint ? `<div class="off-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>` : `<div class="off-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 4.2-2.6M9.8 5.2A15 15 0 0 1 22 8.8M5 12.6a10 10 0 0 1 3.9-2.2M15.5 10.4A10 10 0 0 1 19 12.6M8.5 16.1a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg></div>`}<b>${t(offline.maint ? "maint_title" : "offline_title")}</b><p>${t(offline.maint ? "maint_text" : "offline_text", { time })}</p><button type="button" class="btn sm" id="off-ok">${t("got_it")}</button>`;
   offline.el.querySelector("#off-ok")?.addEventListener("click", () => { offline.small = true; offlineOn(offline.at); });
   offline.el.onclick = (e) => { if (offline.small && e.isTrusted) { offline.small = false; offlineOn(offline.at); } };
   if (!was) chime("bad");
 }
 function offlineOff() {
   if (!offline.on) return;
-  offline.on = false; offline.at = 0; offline.small = false; offline.el?.remove(); offline.el = null;
+  offline.on = false; offline.at = 0; offline.small = false; offline.maint = false; offline.el?.remove(); offline.el = null;
   toast(t("back_online")); chime("ok");
   if (state.me) renderPage();
+}
+// 维修中（有网络，但伺服器连不上）：每 30 秒再试一次，好了就自动恢复
+let maintTimer = 0;
+function maintRetry() {
+  if (maintTimer) return;
+  maintTimer = setInterval(() => {
+    if (!offline.on || !offline.maint) { clearInterval(maintTimer); maintTimer = 0; return; }
+    apiNet("/api/health").then(() => { clearInterval(maintTimer); maintTimer = 0; if (offline.on) offlineOff(); if (oqCount) flushQueue(); }).catch(() => {});
+  }, 30_000);
+}
+// 连不上伺服器时，分辨是「这台装置没网络」还是「伺服器维修中」：能打开网站本身 = 有网络
+async function serverDown(e) {
+  if (e?.maint) return true;
+  if (!navigator.onLine) return false;
+  try { const r = await fetch(`${location.pathname.replace(/[^/]*$/, "")}manifest.json?ping=${Date.now()}`, { cache: "no-store" }); return r.ok; } catch { return false; }
 }
 window.addEventListener("online", () => { if (offline.on) api("/api/auth/me").then(() => offlineOff()).catch(() => {}); });
 window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.type === "offline") offlineOn(e.data.at || Date.now()); });
@@ -119,15 +135,16 @@ async function apiRaw(path, opts = {}) {
     return method === "GET" ? overlay(path, data) : data;
   } catch (e) {
     if (!(e instanceof TypeError)) throw e; // 不是网络问题（例如密码错）→ 照常显示
+    const down = await serverDown(e);
     if (method !== "GET") {
-      offlineOn(Date.now());
-      if (!OQ_OK.test(path)) throw new Error(t("offline_noedit"));
+      offlineOn(Date.now(), down);
+      if (!OQ_OK.test(path)) throw new Error(t(down ? "maint_noedit" : "offline_noedit"));
       return queueWrite(path, opts);
     }
     const c = await cacheGet(path);
     const tmp = /^\/api\/events\/-\d+$/.test(path); // 离线新增的活动（还没有真正的编号）
-    if (!c && !tmp) { offlineOn(Date.now()); throw new Error(t("offline_nodata")); }
-    offlineOn(c?.at || Date.now());
+    if (!c && !tmp) { offlineOn(Date.now(), down); throw new Error(t(down ? "maint_nodata" : "offline_nodata")); }
+    offlineOn(c?.at || Date.now(), down);
     return overlay(path, c?.data ?? null);
   }
 }
@@ -184,9 +201,25 @@ async function apiNet(path, opts = {}) {
   let body = opts.body;
   if (body && !(body instanceof FormData)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
   const res = await fetch(API_BASE + path, { method: opts.method || "GET", headers, body });
+  if ([502, 503, 504, 546].includes(res.status)) throw Object.assign(new TypeError(`Error ${res.status}`), { maint: true }); // 伺服器停了 / 维修中
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !/^\/api\/auth\/(login|signup|reset|forgot)/.test(path)) { store.set("token", null); clearDataCache(); boot(); throw new Error(data.error || "401"); }
   if (!res.ok) { const e = new Error(data.error || `Error ${res.status}`); e.status = res.status; throw e; }
   return data;
 }
 const photoUrl = (id) => (String(id).startsWith("blob:") ? id : ""); // 照片网址由服务器给（f.url，不含登录钥匙）；离线新增的照片用这台装置上的档案
+
+// ---------------- 服务状态通知：Supabase / Cloudflare / GitHub 有问题或正在维修（伺服器每 15 分钟检查一次） ----------------
+async function checkServices() {
+  let h; try { h = await apiNet("/api/health"); } catch { return; }
+  const seen = JSON.parse(store.get("tlw-health-seen") || "[]");
+  const p = (h.problems || []).find((x) => !seen.includes(x.id));
+  document.querySelector(".svc-note")?.remove();
+  if (!p) return;
+  const el = document.createElement("div");
+  el.className = "svc-note"; el.setAttribute("role", "status");
+  el.innerHTML = `<span class="off-dot"></span><span class="grow">${esc(t(p.impact === "maintenance" ? "health_maint" : "health_issue", { svc: p.svc }))}</span><button type="button" class="btn sm">${t("got_it")}</button>`;
+  el.querySelector("button").onclick = () => { store.set("tlw-health-seen", JSON.stringify([...seen, p.id].slice(-30))); el.remove(); checkServices(); };
+  document.body.append(el);
+}
+function startServiceCheck() { checkServices(); if (!startServiceCheck.t) startServiceCheck.t = setInterval(checkServices, 15 * 60_000); }
