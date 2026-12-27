@@ -90,7 +90,7 @@ const T = {
   approved: ["已批准", "Approved"], rejected: ["已拒绝", "Rejected"],
   show_pw: ["显示密码", "Show password"], hide_pw: ["隐藏密码", "Hide password"], all_day_short: ["全天", "All day"],
   backup: ["备份", "Backup"], dl_csv: ["下载活动清单（Excel）", "Download events (Excel)"], dl_json: ["下载完整备份", "Download full backup"],
-  last_backup: ["上次自动备份：{d}", "Last automatic backup: {d}"], no_backup: ["每个星期一早上 3 点自动备份，存在网站里（保留 8 个星期）", "Saved automatically every Monday at 3 AM, kept for 8 weeks"], saved_backups: ["自动备份", "Automatic backups"], now_data: ["现在的资料", "Current data"],
+  last_backup: ["上次自动备份：{d}", "Last automatic backup: {d}"], no_backup: ["每个星期一早上 3 点自动备份，存在网站里（只留最新一份）", "Saved automatically every Monday at 3 AM, only the latest is kept"], saved_backups: ["自动备份", "Automatic backups"], now_data: ["现在的资料", "Current data"],
   trash: ["回收站", "Recycle bin"], restore: ["复原", "Restore"], restored: ["已复原", "Restored"], trash_empty: ["回收站是空的", "The recycle bin is empty"],
   days_left: ["{n} 天后永久删除", "Deleted for good in {n} days"], hours_left: ["{n} 小时后永久删除", "Deleted for good in {n} h"], deleted_by: ["{who} 删除", "Deleted by {who}"],
   a_event_restored: ["{who} 复原了「{t}」", "{who} restored “{t}”"], storage: ["照片空间", "Photo space"], photos_n: ["{n} 张照片", "{n} photos"], connected_as: ["已连接：{g}", "Connected: {g}"],

@@ -11,7 +11,11 @@ const TABLES: [string, string][] = [
   ["users", "SELECT id, email, name, emoji, color, birth_month, birth_day, lang, timezone, onboarded, removed_at, created_at FROM users ORDER BY id"],
   ["calendar_members", "SELECT * FROM calendar_members ORDER BY calendar_id, user_id"],
   ["members", "SELECT * FROM members ORDER BY id"],
-  ["events", "SELECT * FROM events ORDER BY id"],
+  ["events", "SELECT *, series_date::text AS series_date FROM events ORDER BY id"],
+  // 日期转成文字，才不会因为时区差一天
+  ["event_series", "SELECT id, calendar_id, freq, every, weekdays, monthly_by, monthdays, nth, first_date::text AS first_date, until_date::text AS until_date, exdates::text[] AS exdates, tpl, generated_to::text AS generated_to, created_by_id, created_at FROM event_series ORDER BY id"],
+  ["event_files", "SELECT id, event_id, blob_key, name, mime, size, author, created_at FROM event_files ORDER BY id"],
+  ["event_reactions", "SELECT * FROM event_reactions ORDER BY id"],
   ["comments", "SELECT * FROM comments ORDER BY id"],
   ["photos", "SELECT id, event_id, blob_key, mime, caption, author, size, created_at FROM photos ORDER BY id"],
   ["event_log", "SELECT * FROM event_log ORDER BY id"],
@@ -46,7 +50,7 @@ export async function buildBackup(calendarId: number) {
   const pids = new Set(data.photos.map((p: any) => p.id));
   data.comments = data.comments.filter((c: any) => eids.has(c.event_id) || pids.has(c.photo_id));
   data.event_log = data.event_log.filter((x: any) => eids.has(x.event_id));
-  for (const k of ["members", "activity", "dash_rates", "dash_manual", "admin_requests"]) data[k] = (data[k] || []).filter((x: any) => "calendar_id" in x ? eq(x.calendar_id) : "event_id" in x ? eids.has(x.event_id) : false);
+  for (const k of ["event_series", "event_files", "event_reactions", "members", "activity", "dash_rates", "dash_manual", "admin_requests"]) data[k] = (data[k] || []).filter((x: any) => "calendar_id" in x ? eq(x.calendar_id) : "event_id" in x ? eids.has(x.event_id) : false);
   const settings = { timezone: tz };
   const now = new Date();
   const json = JSON.stringify({ app: "the-legend-calendar", version: 2, exported_at: now.toISOString(), timezone: tz, settings, tables: data }, null, 1);
@@ -72,7 +76,7 @@ export async function buildBackup(calendarId: number) {
 }
 
 const KEEP = 1; // 只留最新一份：每星期覆盖上星期的
-/** 每周备份：存在网站里（不寄信），只保留最近 8 份 */
+/** 每周备份：存在网站里（不寄信），每个日历只保留最新一份 */
 export async function saveBackup() {
   const counts: any = {};
   for (const c of await db.listAllCalendars()) {

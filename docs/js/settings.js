@@ -132,7 +132,7 @@ async function openSettings(sec = "profile") {
       try { const r = await api("/api/settings/timezone", { method: "PUT", body: { timezone: e.target.value } }); state.config.timezone = r.timezone; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
     };
     $("#s-cal", d)?.addEventListener("change", async (e) => { d.close(); await useCalendar(e.target.value); });
-    $("#s-logout", d).onclick = async () => { if (!(await confirmBox({ title: t("cf_logout"), text: oqCount ? t("cf_logout_pending", { n: oqCount }) : t("cf_logout_t"), ok: t("logout"), danger: !!oqCount }))) return; await clearDataCache(); store.set("token", null); store.set("cal", null); d.close(); Object.assign(ob, { step: 0, emoji: null }); boot(); };
+    $("#s-logout", d).onclick = async () => { if (!(await confirmBox({ title: t("cf_logout"), text: oqCount ? t("cf_logout_pending", { n: oqCount }) : t("cf_logout_t"), ok: t("logout"), danger: !!oqCount }))) return; if (navigator.onLine) await Promise.race([apiNet("/api/auth/logout", { method: "POST" }).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]); await clearDataCache(); store.set("token", null); store.set("cal", null); d.close(); Object.assign(ob, { step: 0, emoji: null }); boot(); };
     drawGoogle(d);
     if (isAdmin()) wireAdmin(d); else drawApply(d);
   });
