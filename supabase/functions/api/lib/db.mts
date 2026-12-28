@@ -1175,3 +1175,23 @@ export async function feedbackToday(userId: number) {
   const [r] = await sql`SELECT COUNT(*)::int AS n FROM feedback WHERE user_id = ${userId} AND created_at > now() - interval '1 day'`;
   return r.n as number;
 }
+
+// ---------- 防止重复新增（x-op-key） ----------
+/** 占用一个编号：新的 → { fresh: true }；做过的 → { status, body }；正在处理 → { busy: true }（卡住超过 2 分钟当作没做过） */
+export async function claimOpKey(userId: number, key: string): Promise<{ fresh?: boolean; busy?: boolean; status?: number; body?: string }> {
+  if ((await q(`INSERT INTO op_keys (user_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [userId, key])).length) return { fresh: true };
+  const old = (await q(`SELECT status, body, created_at < now() - interval '2 minutes' AS stale FROM op_keys WHERE user_id = $1 AND key = $2`, [userId, key]))[0];
+  if (!old) return claimOpKey(userId, key);
+  if (old.status) return { status: old.status, body: old.body ?? "" };
+  if (old.stale && (await q(`UPDATE op_keys SET created_at = now() WHERE user_id = $1 AND key = $2 AND status IS NULL AND created_at < now() - interval '2 minutes' RETURNING 1`, [userId, key])).length) return { fresh: true };
+  return { busy: true };
+}
+export async function finishOpKey(userId: number, key: string, status: number, body: string) {
+  await q(`UPDATE op_keys SET status = $3, body = $4 WHERE user_id = $1 AND key = $2`, [userId, key, status, body]);
+}
+export async function dropOpKey(userId: number, key: string) {
+  await q(`DELETE FROM op_keys WHERE user_id = $1 AND key = $2 AND status IS NULL`, [userId, key]);
+}
+export async function cleanOpKeys() {
+  await q(`DELETE FROM op_keys WHERE created_at < now() - interval '24 hours'`);
+}
