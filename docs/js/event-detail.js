@@ -4,6 +4,7 @@
 
 // ---------------- 活动：详细 ----------------
 let detail = null, pending = [];
+const dcal = (e) => String(e?.calendar_id || SESSION.cal); // 这个活动自己的日历（从通知打开的可能是别的日历）
 async function openDetail(id) {
   try { [detail] = await Promise.all([api(`/api/events/${id}`), ensurePeople()]); } catch (e) { return fail(e); }
   pending = [];
@@ -53,7 +54,7 @@ const EMOJI = ["😀", "😂", "🥰", "😍", "😊", "😉", "😎", "🤔", "
 const QUICK_RX = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 async function react(type, id, emoji) {
   const body = $("#dlg .dlg-body"), top = body?.scrollTop || 0;
-  try { detail = await api(`/api/events/${detail.id}/reactions`, { method: "POST", body: { type, target: Number(id), emoji } }); drawDetail(); const b = $("#dlg .dlg-body"); if (b) b.scrollTop = top; }
+  try { detail = await api(`/api/events/${detail.id}/reactions`, { method: "POST", cal: dcal(detail), body: { type, target: Number(id), emoji } }); drawDetail(); const b = $("#dlg .dlg-body"); if (b) b.scrollTop = top; }
   catch (er) { fail(er); }
 }
 function closeRxBar() { $$("#dlg .rx-bar").forEach((x) => x.remove()); }
@@ -150,7 +151,7 @@ function drawDetail() {
       let scope = "";
       if (e.repeat) { scope = await scopeBox({ title: t("sc_del"), options: ["one", "following", "all"], ok: t("delete"), danger: true }); if (!scope) return; }
       else if (!(await confirmBox({ title: t("cf_event"), text: t("cf_event_t", { n: e.title }), ok: t("delete") }))) return;
-      try { await api(`/api/events/${e.id}${scope ? `?scope=${scope}` : ""}`, { method: "DELETE" }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
+      try { await api(`/api/events/${e.id}${scope ? `?scope=${scope}` : ""}`, { method: "DELETE", cal: dcal(e) }); d.close(); toast(t("deleted")); refreshCalendar(); } catch (er) { fail(er); }
     });
     // 附加文件：下载（带登录）、删除、上传
     d.querySelector(".dlg-body").addEventListener("click", async (ev) => {
@@ -158,22 +159,19 @@ function drawDetail() {
       if (dl) {
         const f = e.files.find((x) => String(x.id) === dl.dataset.dlFile);
         try {
-          const res = await fetch(`${API_BASE}/api/files/${f.id}`, { headers: { "x-lang": lang, Authorization: `Bearer ${token()}`, ...(store.get("cal") ? { "x-cal": store.get("cal") } : {}) } });
-          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Error ${res.status}`);
-          const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = f.name; document.body.append(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+          await download(`/api/files/${f.id}`, f.name, dcal(e));
         } catch (er) { fail(er); }
       }
       if (del) {
         if (!(await confirmBox({ title: t("cf_file"), text: t("cf_cant_undo"), ok: t("delete") }))) return;
-        try { await api(`/api/files/${del.dataset.delFile}`, { method: "DELETE" }); openDetail(e.id); } catch (er) { fail(er); }
+        try { await api(`/api/files/${del.dataset.delFile}`, { method: "DELETE", cal: dcal(e) }); openDetail(e.id); } catch (er) { fail(er); }
       }
     });
     $("#d-files", d)?.addEventListener("change", async (ev) => {
       const files = [...ev.target.files];
       if (!files.length) return;
       if (files.some((x) => x.size > 10 * 1024 * 1024)) return fail(new Error(t("file_big")));
-      try { const fd = new FormData(); for (const x of files.slice(0, 10)) fd.append("files", x, x.name); detail = await api(`/api/events/${e.id}/files`, { method: "POST", body: fd }); drawDetail(); chime("ok"); }
+      try { const fd = new FormData(); for (const x of files.slice(0, 10)) fd.append("files", x, x.name); detail = await api(`/api/events/${e.id}/files`, { method: "POST", cal: dcal(e), body: fd }); drawDetail(); chime("ok"); }
       catch (er) { fail(er); }
     });
     const feed = d.querySelector(".feed");
@@ -216,8 +214,8 @@ function drawDetail() {
       if (!c && !p) return;
       if (!(await confirmBox({ title: t(c ? "cf_comment" : "cf_photo"), text: t("cf_cant_undo"), ok: t("delete") }))) return;
       try {
-        if (c) await api(`/api/comments/${c.dataset.delComment}`, { method: "DELETE" });
-        else if (p) await api(`/api/photos/${p.dataset.delPhoto}`, { method: "DELETE" });
+        if (c) await api(`/api/comments/${c.dataset.delComment}`, { method: "DELETE", cal: dcal(e) });
+        else if (p) await api(`/api/photos/${p.dataset.delPhoto}`, { method: "DELETE", cal: dcal(e) });
         else return;
         openDetail(e.id);
       } catch (er) { fail(er); }
@@ -233,7 +231,7 @@ function drawDetail() {
       try {
         const fd = new FormData(); fd.append("text", text);
         for (const f of pending) fd.append("photos", await shrink(f), "photo.jpg");
-        detail = await api(`/api/events/${e.id}/posts`, { method: "POST", body: fd });
+        detail = await api(`/api/events/${e.id}/posts`, { method: "POST", cal: dcal(e), body: fd });
         pending = []; drawDetail(); chime("ok");
       } catch (er) { fail(er); ev.target.disabled = false; }
     });

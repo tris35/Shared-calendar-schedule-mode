@@ -7,6 +7,7 @@
 const pwBox = (ac, ph = "") => `<div class="pw-wrap"><input class="input" id="a-pw" type="password" autocomplete="${ac}" placeholder="${ph}">
   <button type="button" class="eye" data-eye aria-label="${t("show_pw")}" title="${t("show_pw")}" aria-pressed="false">${ICON.eye}</button></div>`;
 function renderAuth(mode, msg = "") {
+  if (SESSION.frozen) return;
   if (typeof stopFeedback === "function") stopFeedback();
   stopLoops();
   const email = store.get("last-email") || "";
@@ -84,10 +85,10 @@ async function authSubmit(mode) {
   setBusy([btn], true);
   try {
     store.set("last-email", email);
-    if (mode === "forgot") { await api("/api/auth/forgot", { method: "POST", body: { email } }); toast(t("code_sent")); return renderAuth("reset"); }
+    if (mode === "forgot") { await sendPublic("forgot", { email }); toast(t("code_sent")); return renderAuth("reset"); }
     const body = mode === "reset" ? { email, code: $("#a-code").value.trim(), password: pw } : { email, password: pw, name: email.split("@")[0], lang };
-    const r = await api(`/api/auth/${mode}`, { method: "POST", body });
-    store.set("token", r.token);
+    const r = await sendPublic(mode, body);
+    store.set("token", r.token); sessionStart(r.token);
     helloNext = mode === "login";
     boot();
   } catch (e) { err(e.message); } finally { if (document.contains(btn)) setBusy([btn], false); }

@@ -57,7 +57,7 @@ function renderApp() {
   if (!items.some((x) => x.id === state.page)) state.page = "calendar";
   const want = PAGE_ALIAS[location.hash.slice(1)] || location.hash.slice(1);
   if (items.some((x) => x.id === want)) state.page = want;
-  const cal = state.cals.find((c) => String(c.id) === store.get("cal"));
+  const cal = state.cals.find((c) => String(c.id) === SESSION.cal);
   $("#root").innerHTML = `<div class="app">
     <aside class="side">
       <div class="logo">${LOGO_RINGS}<div><div class="logo-name">THE LEGEND WEDDING</div>${cal?.name && cal.name.trim().toLowerCase() !== "the legend wedding" ? `<div class="logo-cal">${esc(cal.name)}</div>` : ""}</div></div>
@@ -101,12 +101,13 @@ function go(page) {
 const CAL_COLORS = ["#2563eb", "#33b679", "#e67c73", "#8e24aa", "#f6bf26", "#039be5", "#f97316", "#ec4899"];
 const calColor = (c) => c?.color || CAL_COLORS[0];
 function topBar(title, controls = "") {
-  const cur = state.cals.find((c) => String(c.id) === store.get("cal"));
+  const cur = state.cals.find((c) => String(c.id) === SESSION.cal);
   const sw = cur ? `<button class="cal-sw" id="cal-sw" aria-haspopup="dialog"><span class="cal-dot" style="--c:${esc(calColor(cur))}"></span><span class="cal-sw-n">${esc(cur.name)}</span><span aria-hidden="true">▾</span></button>` : "";
   return `<header class="top"><div class="top-title"><h1>${esc(title)}</h1>${sw}</div><div class="controls">${controls}
     <button class="icon-btn" id="bell" aria-label="${t("notifications")}" title="${t("notifications")}">${ICON.bell}<span class="dot" id="bell-dot" ${state.notes.unread ? "" : "hidden"}>${state.notes.unread}</span></button></div></header>`;
 }
 function renderPage() {
+  if (SESSION.frozen) return;
   const main = $("#main");
   const p = state.page;
   if (["photo", "sales", "rates"].includes(p)) {
@@ -115,9 +116,9 @@ function renderPage() {
         ${sk("", "width:min(520px,80%);height:46px")}
         <div class="sk-grid3">${sk("sk-card")}${sk("sk-card", "animation-delay:.1s")}${sk("sk-card", "animation-delay:.2s")}</div>
         <div class="sk-grid2">${sk("sk-card tall", "animation-delay:.15s")}${sk("sk-card tall", "animation-delay:.25s")}</div>
-      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=322"></iframe></section>`;
+      </div><iframe title="${t("nav_" + p)}" src="dashboard.html?embed=1&page=${p}&lang=${lang}&tour=${(state.me.tours_seen || []).includes(p) ? 0 : 1}&v=324"></iframe></section>`;
     const hide = () => { const s = $("#frame-sk"); if (s) { s.classList.add("gone"); setTimeout(() => s.remove(), 400); } };
-    const onMsg = (e) => { if (e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
+    const onMsg = (e) => { if (fromReports(e) && e.data === "dash-ready") { hide(); window.removeEventListener("message", onMsg); } };
     window.addEventListener("message", onMsg);
     setTimeout(hide, 10000);
     return;
@@ -129,8 +130,11 @@ function renderPage() {
 document.addEventListener("click", (e) => { if (e.target.closest("#bell")) openBell(); if (e.target.closest("#cal-sw")) openCalSwitch(); });
 // ---------------- 我的日历：切换 / 新建 ----------------
 async function useCalendar(id) {
-  store.set("cal", String(id));
-  await loadConfig();
+  // 先读到那个日历的设定才换：读不到（离线、已经被移出）就留在原本的，画面和要存进的日历永远一样
+  let cfg;
+  try { cfg = await api("/api/config", { cal: String(id) }); if (String(cfg.calendarId) !== String(id)) throw new Error(t("cal_gone")); }
+  catch (e) { return fail(e); }
+  setCal(id); state.config = cfg; sIdx = null; calPeople = null;
   state.me = await api("/api/auth/me").catch(() => state.me);
   state.cursor = null; renderApp();
 }
@@ -139,10 +143,10 @@ function openCalSwitch() {
   let color = CAL_COLORS[1];
   const list = () => showDlg("#dlg2", `<div class="dlg cal-dlg">
     <div class="dlg-head"><h2>${t("my_cals")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
-    <div class="dlg-body"><div class="list" id="cal-list">${state.cals.map((c) => `<button type="button" class="cal-opt" data-cal="${c.id}" ${String(c.id) === store.get("cal") ? 'aria-current="true"' : ""}>
+    <div class="dlg-body"><div class="list" id="cal-list">${state.cals.map((c) => `<button type="button" class="cal-opt" data-cal="${c.id}" ${String(c.id) === SESSION.cal ? 'aria-current="true"' : ""}>
       <span class="cal-dot" style="--c:${esc(calColor(c))}"></span><b class="grow">${esc(c.name)}</b><span class="tag role-${c.role === "owner" ? "owner" : c.role === "viewer" ? "viewer" : "editor"}">${roleOf(c)}</span></button>`).join("")}</div>
       <button type="button" class="btn ghost" id="cal-new">${ICON.plus}${t("new_cal")}</button></div></div>`, (d) => {
-    $("#cal-list", d).onclick = async (e) => { const b = e.target.closest("[data-cal]"); if (!b) return; d.close(); if (b.dataset.cal !== store.get("cal")) await useCalendar(b.dataset.cal); };
+    $("#cal-list", d).onclick = async (e) => { const b = e.target.closest("[data-cal]"); if (!b) return; d.close(); if (b.dataset.cal !== SESSION.cal) await useCalendar(b.dataset.cal); };
     $("#cal-new", d).onclick = () => form();
   });
   const form = () => showDlg("#dlg2", `<form class="dlg cal-dlg" id="cal-form" novalidate>
@@ -171,7 +175,11 @@ function openCalSwitch() {
   list();
 }
 window.addEventListener("message", async (e) => {
-  if (e.origin !== location.origin || e.data?.type !== "open-event") return;
+  if (!fromReports(e)) return;
+  // Reports 打开时来要登录身份：只给我们自己放进来的那个视窗
+  if (e.data?.type === "dash-hello") return e.source.postMessage({ type: "dash-session", uid: SESSION.uid, token: SESSION.token, cal: SESSION.cal }, location.origin);
+  if (e.data?.type === "dash-401") return void api("/api/auth/me").catch(() => {}); // 由主画面确认登录还有没有效
+  if (e.data?.type !== "open-event") return;
   dlgBack = () => {}; // 从 Reports 打开：详情有「返回」，关掉就回到 Reports
   await openDetail(Number(e.data.id));
   $("#dlg").addEventListener("close", () => { try { document.querySelector(".frame-page iframe")?.contentWindow?.TheLegendDashboard?.reload?.(); } catch {} }, { once: true });

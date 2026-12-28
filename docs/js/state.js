@@ -26,6 +26,18 @@ function confirmBox({ title, text = "", ok, no = "", danger = true }) {
   });
 }
 window.confirmBox = confirmBox;
+// 几个选择 + 取消；选的那一个（取消 = null）
+function choiceBox({ title, text = "", options }) {
+  return new Promise((resolve) => {
+    let d = document.getElementById("confirm-dlg");
+    if (!d) { d = document.createElement("dialog"); d.id = "confirm-dlg"; d.className = "confirm-dlg"; document.body.append(d); }
+    d.innerHTML = `<form method="dialog" class="dlg cf"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}
+      <div class="cf-btns one">${options.map(([v, l]) => `<button class="btn" value="${v}">${esc(l)}</button>`).join("")}<button class="btn ghost" value="no">${t("cancel")}</button></div></form>`;
+    d.onclose = () => resolve(options.some(([v]) => v === d.returnValue) ? d.returnValue : null);
+    d.onclick = (e) => { if (e.target === d) d.close("no"); };
+    d.returnValue = ""; d.showModal(); chime("bad"); d.querySelector('[value="no"]').focus();
+  });
+}
 // 重复活动：「只有这个 / 这个和以后的 / 全部」→ 选的那一个（取消 = null）
 function scopeBox({ title, options, ok, danger = false }) {
   return new Promise((resolve) => {

@@ -2,6 +2,7 @@
 // 有问题或维修 → 寄信给 ALERT_EMAIL（修好了再寄一次）；结果存在 kv "health"，App 用 /api/health 读来显示维修通知
 import * as db from "./db.mts";
 import { ALERT_EMAIL, alertOnce, mailReady, sendMail } from "./mail.mts";
+import { minClient } from "./client.mts";
 
 type Problem = { id: string; svc: string; name: string; impact: string; kind: "incident" | "maintenance"; at: string; url: string };
 
@@ -88,8 +89,14 @@ export async function healthDue(now = Date.now()) {
 }
 
 /** 给 App 看的（不用登录）：只给标题、服务名、影响程度，不给任何内部资料 */
-export async function publicHealth() {
+export async function publicHealth(req?: Request) {
   const h = ((await db.getKv("health")) as any) || {};
   const live = (h.problems || []).filter((p: Problem) => p.kind === "incident" || p.impact === "maintenance");
-  return { ok: true, checked: h.checked || null, problems: live.map((p: Problem) => ({ id: p.id, svc: p.svc, name: p.name, impact: p.impact, url: p.url })) };
+  const problems = live.map((p: Problem) => ({ id: p.id, svc: p.svc, name: p.name, impact: p.impact, url: p.url }));
+  // 旧网页已经不能修改 → 用它现有的通知条提醒重新打开（新网页带 x-client: 2，不会收到）
+  if (req && minClient() >= 2 && req.headers.get("x-client") !== "2") {
+    const zh = (req.headers.get("x-lang") || "").startsWith("zh");
+    problems.unshift({ id: "client:update", svc: zh ? "请关掉 App 再打开。旧版" : "Please close and reopen the app. The old version", name: "Update", impact: "minor", url: "" });
+  }
+  return { ok: true, checked: h.checked || null, problems };
 }
