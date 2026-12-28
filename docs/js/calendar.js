@@ -13,7 +13,6 @@ async function renderCalendar() {
     : new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(loc(), { year: "numeric", month: PHONE() ? "short" : "long", timeZone: "UTC" }); // 手机：Nov 2026
   $("#main").innerHTML = topBar(t("nav_calendar"), `<button class="btn ghost search-btn" id="search-btn" aria-label="${t("search")}">${ICON.search}<span class="t">${t("search")}</span></button>` + (canEdit() ? `<button class="icon-btn" id="trash-btn" aria-label="${t("trash")}" title="${t("trash")}">${ICON.trash}</button>` : "")) + (canEdit() ? `<button class="fab" id="new-ev" aria-label="${t("new_event")}" title="${t("new_event")}">${ICON.plus}</button>` : "") + `
     <section class="page wide">
-      <button class="warn-bar" id="untag-bar" hidden></button>
       <div class="cal-head">
         <button class="icon-btn" id="prev" aria-label="‹">${ICON.left}</button>
         ${yearView ? `<div class="cal-month" id="cal-month">${esc(monthName)}</div>` : `<button type="button" class="cal-month mp-btn" id="cal-month" aria-expanded="${!!state.mpOpen}" aria-controls="mpick">${esc(monthName)}<span class="mp-car" aria-hidden="true">▾</span></button>`}
@@ -41,7 +40,6 @@ async function renderCalendar() {
   $("#new-ev")?.addEventListener("click", () => openForm(null, state.sel));
   $("#trash-btn")?.addEventListener("click", openTrash);
   $("#search-btn").addEventListener("click", openSearch);
-  $("#untag-bar").onclick = openUntagged;
   // 手机：上面那排图示（搜索、回收站、新增、通知）搬进月份那一排，少一排；点月份 = 回到今天
   if (PHONE()) {
     const head = $(".cal-head"), ctr = $(".top .controls");
@@ -49,10 +47,9 @@ async function renderCalendar() {
   }
   // 按月份 → 打开 / 收起：月份横条（「日」还有小月历）
   if (!yearView) wireMonthPicker();
-  if (yearView) { await loadYear(); loadUntagged(); return; }
+  if (yearView) { await loadYear(); return; }
   drawGrid(); drawMini(); drawDayPage();
   await loadMonth();
-  loadUntagged();
 }
 function moveYear(n) {
   const y = Number(state.cursor.slice(0, 4)) + n;
@@ -206,7 +203,7 @@ function drawGrid() {
       const i = wk.indexOf(g.from), j = wk.indexOf(g.to);
       if (g.row >= MAXR) { for (let k = i; k <= j; k++) hiddenOn.set(wk[k], (hiddenOn.get(wk[k]) || 0) + 1); continue; }
       for (let k = i; k <= j; k++) used.set(wk[k], Math.max(used.get(wk[k]) || 0, g.row + 1));
-      bars.push(`<button type="button" class="cal-bar ${g.cl ? "cl" : ""} ${g.cr ? "cr" : ""} ${untaggedEv(g.e) ? "untag" : ""}" data-ev="${g.e.id}" title="${esc(g.e.title)}"
+      bars.push(`<button type="button" class="cal-bar ${g.cl ? "cl" : ""} ${g.cr ? "cr" : ""}" data-ev="${g.e.id}" title="${esc(g.e.title)}"
         style="grid-row:${w + 2};grid-column:${i + 1} / ${j + 2};--row:${g.row};--c:${esc(evColor(g.e))};--ink:${inkOf(evColor(g.e))}"><b class="raw">${esc(g.e.title)}</b></button>`);
     }
   }
@@ -215,7 +212,7 @@ function drawGrid() {
   grid.innerHTML = dows.map((d, i) => `<div class="cal-dow" style="grid-row:1;grid-column:${i + 1}">${esc(d)}</div>`).join("") + days.map((d, idx) => {
     const list = state.loadingMonth ? [] : (map.get(d) || []).filter((e) => !isBar(e));
     const fake = state.loadingMonth ? Array.from({ length: (d.charCodeAt(9) + d.charCodeAt(8)) % 3 }, (_, k) => sk("sk-chip", `animation-delay:${(k * 0.1 + (Number(d.slice(8)) % 7) * 0.05).toFixed(2)}s`)).join("") : "";
-    const chips = fake + list.slice(0, max).map((e) => `<span class="chip ${untaggedEv(e) ? "untag" : ""}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}"><b class="raw">${esc(e.title)}</b></span>`).join("");
+    const chips = fake + list.slice(0, max).map((e) => `<span class="chip" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}"><b class="raw">${esc(e.title)}</b></span>`).join("");
     const extra = (hiddenOn.get(d) || 0) + Math.max(0, list.length - max), rowsH = weekUsed(Math.floor(idx / 7));
     return `<button class="cal-cell ${d.slice(0, 7) !== state.cursor ? "out" : ""} ${d === today ? "today" : ""} ${d === state.sel ? "sel" : ""}" data-day="${d}" aria-label="${esc(fmtDay(d))}" style="grid-row:${Math.floor(idx / 7) + 2};grid-column:${(idx % 7) + 1}">
       <span class="cal-num">${Number(d.slice(8))}</span>${rowsH ? `<span class="bar-pad" style="height:calc(var(--bar-h) * ${rowsH})"></span>` : ""}${chips}${extra ? `<span class="chip-more">+${extra}</span>` : ""}</button>`;

@@ -473,7 +473,6 @@ function drawForm() {
         <p class="f-msg" id="m-title" ${f.errs?.title ? "" : "hidden"}>${esc(f.errs?.title || "")}</p>
         <div class="ef-tpls" role="group" aria-label="${t("template")}">${(state.config.templates || []).map((x) => `<button type="button" class="ef-tpl" data-tpl="${x.id}" aria-pressed="${f.template_id === x.id}">${esc(tplName(x))}</button>`).join("")}</div>
         ${tickHtml(f)}${extraHtml(f)}
-        <p class="f-msg" id="m-tpl" ${f.errs?.tpl ? "" : "hidden"}>${esc(f.errs?.tpl || "")}</p>
       <p class="ef-saved" id="f-saved" aria-live="polite">${f.restored ? `${t("draft_restored")} <button type="button" class="linkish" id="f-discard">${t("discard_draft")}</button>` : f.draftSaved ? `✓ ${t("draft_saved")}` : ""}</p>
       </section>
       <section class="ef-sec ef-time"><span class="ef-ico" aria-hidden="true">${ICON.clock}</span><div class="ef-main">
@@ -527,7 +526,6 @@ function drawForm() {
       const x = e.target.closest("[data-tpl],[data-tick],[data-xb],[data-lab],#add-lab"); if (!x) return;
       readForm();
       if (x.id === "add-lab") return openLabelDlg((l) => { if (l) form.label_id = l.id; drawForm(); });
-      if (x.dataset.tpl || x.dataset.lab) f.errs.tpl = "";
       if (x.dataset.tpl) { if (f.template_id === x.dataset.tpl) { f.template_id = ""; f.brand = ""; f.soft = ""; f.sales_type = ""; } else f.template_id = x.dataset.tpl; }
       if (x.dataset.xb) { f.extra = { ...(f.extra || {}), [x.dataset.xb]: f.extra?.[x.dataset.xb] === x.dataset.v ? "" : x.dataset.v }; f.miss?.delete("x:" + x.dataset.xb); }
       if (x.dataset.tick) { f[x.dataset.tick] = x.dataset.v; f.miss?.delete(x.dataset.tick); }
@@ -617,7 +615,6 @@ async function saveForm() {
   // 检查：错误放在那一格下面，跳到第一个错的地方（填好的都保留）
   f.errs = {
     title: f.title.trim() ? "" : t("need_title"),
-    tpl: f.template_id || f.id ? "" : t("need_tpl"),
     date2: f.date2 < f.date ? t("end_after_start") : "",
     et: !f.all_day && f.st && f.et && f.date2 === f.date && f.et <= f.st ? t("end_after_start") : "",
     until: f.repeat?.freq && f.repeat.until && f.repeat.until < f.date ? t("rp_until_bad") : "",
@@ -626,10 +623,10 @@ async function saveForm() {
   const need = (kind === "photo" || kind === "sales" ? ["brand", kind === "photo" ? "soft" : "sales_type", "person_id"].filter((k) => !f[k]) : [])
     .concat(xFields(f).filter((x) => x.required && !String(f.extra?.[x.id] ?? "").trim()).map((x) => "x:" + x.id));
   f.miss = need.length ? new Set(need) : f.miss;
-  if (f.errs.title || f.errs.tpl || f.errs.date2 || f.errs.et || f.errs.until || need.length) {
+  if (f.errs.title || f.errs.date2 || f.errs.et || f.errs.until || need.length) {
     drawForm(); chime("bad");
-    const first = f.errs.title ? $("#f-title") : f.errs.tpl ? $(".ef-tpl") : f.errs.date2 ? $('[data-dt="end"][data-part="date"]') : f.errs.et ? $('[data-dt="end"][data-part="time"]') : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
-    if (!f.errs.title && !f.errs.tpl && !f.errs.date2 && !f.errs.et && !f.errs.until) $("#f-err").textContent = t("need_ticks");
+    const first = f.errs.title ? $("#f-title") : f.errs.date2 ? $('[data-dt="end"][data-part="date"]') : f.errs.et ? $('[data-dt="end"][data-part="time"]') : f.errs.until ? $("#f-rep") : $("#ev-form .tick-f.miss button, #ev-form .tick-f.miss select, #ev-form .tick-f.miss input");
+    if (!f.errs.title && !f.errs.date2 && !f.errs.et && !f.errs.until) $("#f-err").textContent = t("need_ticks");
     focusFirst(first);
     return;
   }

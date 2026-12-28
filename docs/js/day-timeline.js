@@ -216,7 +216,7 @@ function evRow(e, withDate = false, m = null) {
   return `<button class="ev-row" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}">
     <span class="ev-time">${withDate ? esc(fmtDay(ymdIn(e.start))) + "<br>" : ""}${esc(when)}</span>
     <span style="min-width:0"><div class="ev-title">${m ? highlight(e.title, m.hits, esc) : esc(e.title)}</div><div class="ev-sub">${esc([lab?.name, who].filter(Boolean).join(" · "))}</div>${m?.note ? `<div class="ev-note">${noteSnippet(e.notes, m.note, esc)}</div>` : ""}</span>
-    ${untaggedEv(e) ? `<span class="tag bad">${t("untagged_title")}</span>` : tpl ? `<span class="tag">${esc(tpl.name)}</span>` : ""}</button>`;
+    ${tpl ? `<span class="tag">${esc(tpl.name)}</span>` : ""}</button>`;
 }
 function drawDay(map) {
   const list = (map || byDay()).get(state.sel) || [];
@@ -224,15 +224,4 @@ function drawDay(map) {
   $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" });
   $("#day-list").innerHTML = list.length ? list.map((e) => evRow(e)).join("") : `<div class="empty">${t("no_events")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
   $("#day-list").onclick = (e) => { if (e.target.closest("[data-empty-new]")) return openForm(null, state.sel); const r = e.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); };
-}
-async function loadUntagged() {
-  try {
-    const to = new Date(Date.now() + 365 * 86400000).toISOString();
-    const list = await api(`/api/events?from=${encodeURIComponent(wallToIso(DASH_START))}&to=${encodeURIComponent(to)}`);
-    state.untagged = list.filter(untaggedEv);
-  } catch { state.untagged = []; }
-  const n = state.untagged.length;
-  const bar = $("#untag-bar");
-  if (bar) { bar.hidden = !n; bar.innerHTML = `<span>⚠ ${t("untagged", { n })}</span><span>${t("view")} ›</span>`; }
-  const c = $("#untag-count"); if (c) { c.hidden = !n; c.textContent = n; }
 }

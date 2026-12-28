@@ -149,16 +149,13 @@ export function applyLabel(b: any, labels: any[]) {
 const TICK_KEYS = ["template_id", "brand", "soft", "sales_type"];
 /**
  * 算出要存的模板和勾选。
- * required = true（新增行程）：一定要选模板；没送这些栏位又不是新增 → 回传 null（不改）
+ * 模板可以不选（全部清空）。required = true（新增行程）：一定回传结果；没送这些栏位又不是新增 → 回传 null（不改）
  */
 export function resolveTicks(b: any, old: any, templates: any[], required = false) {
   if (!required && !TICK_KEYS.some((k) => k in b)) return null;
   const pick = (k: string) => (k in b ? b[k] : old?.[k]) ?? null;
   const tid = pick("template_id") ? String(pick("template_id")) : null;
-  if (!tid) {
-    if (required) throw new Error("请选择模板");
-    return { template_id: null, brand: null, soft: null, sales_type: null };
-  }
+  if (!tid) return { template_id: null, brand: null, soft: null, sales_type: null };
   const t = templates.find((x) => x.id === tid);
   if (!t) throw new Error("无效的模板");
   if (t.kind === "normal") return { template_id: tid, brand: null, soft: null, sales_type: null };
@@ -180,7 +177,7 @@ const TYPE_OF: Record<string, string> = { non_all_soft: "Non-All Soft", all_soft
 /**
  * rows：行程（date = 当地日期 YYYY-MM-DD）；manual：手动数据（有手动数据的月份只算手动数据）
  * 回传 Dashboard 要的 events：{ date, brand, person, type, title }
- *   brand 是空的 = 还没选模板或勾选不完整（Dashboard 的红字提醒会列出来）
+ *   brand 是空的 = 勾选不完整（Dashboard 的红字提醒会列出来）
  */
 export function buildEvents(rows: any[], manual: any[], templates: any[]) {
   const manualMonths = new Set(manual.map((m) => m.month));
@@ -191,8 +188,7 @@ export function buildEvents(rows: any[], manual: any[], templates: any[]) {
     if (manualMonths.has(month)) continue;
     const base = { id: r.id, date: r.date, person: r.person || "", title: r.title || "", excluded: !!r.excluded };
     const t: any = r.template_id ? byId.get(r.template_id) : null;
-    if (!t) { out.push({ ...base, brand: "", type: "未选模板" }); continue; }
-    if (t.kind === "normal") continue;
+    if (!t || t.kind === "normal") continue; // 没选模板 / 普通：不算
     const tick = t.kind === "photo" ? r.soft : r.sales_type;
     if (!BRANDS.includes(r.brand) || !TYPE_OF[tick]) { out.push({ ...base, brand: "", type: "勾选不完整" }); continue; }
     out.push({ ...base, brand: r.brand, type: TYPE_OF[tick] });

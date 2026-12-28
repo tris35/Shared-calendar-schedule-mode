@@ -266,7 +266,7 @@ export async function handleApi(req: Request): Promise<Response> {
         if (method === "POST") {
           mustEdit();
           const b = await eventInput();
-          const ticks = dash.resolveTicks(b, null, templates, true); // 一定要选模板；选片 / 了解要勾选
+          const ticks = dash.resolveTicks(b, null, templates, true); // 模板可以不选；选了选片 / 了解要勾选
           const person = await resolvePerson(b, null, ticks, true);
           const extra = dash.resolveExtra(b, null, templates.find((x: any) => x.id === ticks?.template_id), true); // 模板自己加的栏位
           dash.applyLabel(b, labelList);

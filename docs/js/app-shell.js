@@ -23,7 +23,7 @@ function navHtml() {
   const cur = (id) => (id === state.page ? 'aria-current="page"' : "");
   const kid = (id, on) => `<button class="nav-btn nav-kid" ${SET_SECS.includes(id) ? `data-set="${id}"` : `data-nav="${id}"`} ${cur(id)} ${on ? "" : 'tabindex="-1"'}><span class="t">${t("nav_" + id)}</span></button>`;
   return navTree().map((x) => {
-    if (!x.kids) return `<button class="nav-btn" data-nav="${x.id}" ${cur(x.id)}>${ICON[x.icon]}<span class="t">${t("nav_" + x.id)}</span><span class="s">${t("short_" + x.id)}</span>${x.id === "calendar" ? '<span class="count" id="untag-count" hidden></span>' : ""}</button>`;
+    if (!x.kids) return `<button class="nav-btn" data-nav="${x.id}" ${cur(x.id)}>${ICON[x.icon]}<span class="t">${t("nav_" + x.id)}</span><span class="s">${t("short_" + x.id)}</span></button>`;
     const on = navOpen.has(x.grp), here = x.kids.includes(state.page);
     return `<button class="nav-btn nav-parent${here ? " here" : ""}" data-grp="${x.grp}" aria-expanded="${on}" aria-controls="sub-${x.grp}">${ICON[x.icon]}<span class="t">${t("nav_" + x.grp)}</span><span class="s">${t("short_" + x.grp)}</span>${ICON.chev}</button>
       <div class="nav-sub${on ? " open" : ""}" id="sub-${x.grp}"><div>${x.kids.map((k) => kid(k, on)).join("")}</div></div>`;
