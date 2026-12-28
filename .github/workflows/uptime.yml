@@ -51,28 +51,20 @@ jobs:
             echo "::error::GMAIL_USER or GMAIL_APP_PASSWORD is missing"; exit 1
           fi
           if { [ "$prev" != "$now" ] || [ "$TEST_EMAIL" = true ]; } && [ -n "$GMAIL_USER" ] && [ -n "$GMAIL_APP_PASSWORD" ]; then
-            STATE="$now" CODE="$code" python3 - <<'PY'
-          import os, re, smtplib, sys
-          from email.message import EmailMessage
-          user = re.sub(r"\s+", "", os.environ["GMAIL_USER"])
-          pw = re.sub(r"\s+", "", os.environ["GMAIL_APP_PASSWORD"])
-          print(f"user looks like an email: {bool(re.fullmatch(r'[^@]+@[^@]+[.][^@]+', user))} · password length: {len(pw)} (should be 16) · password plain letters: {pw.isascii() and pw.isalpha()}")
-          up = os.environ["STATE"] == "up"
-          test = os.environ.get("TEST_EMAIL") == "true"
-          m = EmailMessage()
-          m["From"] = f'"Shared Calendar" <{user}>'
-          m["To"] = os.environ["ALERT_EMAIL"]
-          m["Subject"] = ("[Shared Calendar] Test email · " if test else "[Shared Calendar] ") + ("Server is back" if up and not test else "Server is up" if up else "Server is down")
-          m.set_content(("测试邮件：外部检查可以寄信。伺服器现在正常。" if up else f"测试邮件：外部检查可以寄信。伺服器现在连不上（HTTP {os.environ['CODE']}）。") if test else "App 伺服器已恢复正常。" if up else f"App 伺服器（Supabase）连不上（HTTP {os.environ['CODE']}）。用户会看到「系统维修中」。\nhttps://status.supabase.com")
-          try:
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
-              s.login(user, pw)
-              s.send_message(m)
-          except (smtplib.SMTPAuthenticationError, smtplib.SMTPServerDisconnected) as e:
-            print(f"::error::Gmail refused the login: check GMAIL_USER is the Gmail that made the app password, and GMAIL_APP_PASSWORD is the 16-letter app password ({type(e).__name__})")
-            sys.exit(1)
-          print("mail sent")
-          PY
+            npm i -s --no-audit --no-fund --prefix "$RUNNER_TEMP" nodemailer@6.9.16 >/dev/null
+            STATE="$now" CODE="$code" node - <<'JS'
+          const nodemailer = require(process.env.RUNNER_TEMP + "/node_modules/nodemailer");
+          const user = process.env.GMAIL_USER.replace(/\s+/g, ""), pass = process.env.GMAIL_APP_PASSWORD.replace(/\s+/g, "");
+          console.log(`user looks like an email: ${/^[^@]+@[^@]+\.[^@]+$/.test(user)} · password length: ${pass.length} (should be 16) · password plain letters: ${/^[A-Za-z]+$/.test(pass)}`);
+          const up = process.env.STATE === "up", test = process.env.TEST_EMAIL === "true", code = process.env.CODE;
+          const subject = (test ? "[Shared Calendar] Test email · " : "[Shared Calendar] ") + (up ? (test ? "Server is up" : "Server is back") : "Server is down");
+          const text = test ? (up ? "测试邮件：外部检查可以寄信。伺服器现在正常。" : `测试邮件：外部检查可以寄信。伺服器现在连不上（HTTP ${code}）。`)
+            : up ? "App 伺服器已恢复正常。" : `App 伺服器（Supabase）连不上（HTTP ${code}）。用户会看到「系统维修中」。\nhttps://status.supabase.com`;
+          const tr = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
+          tr.sendMail({ from: `"Shared Calendar" <${user}>`, to: process.env.ALERT_EMAIL, subject, text })
+            .then(() => console.log("mail sent"))
+            .catch((e) => { console.log(`::error::Gmail refused: ${e.code || ""} ${e.responseCode || ""} ${String(e.response || e.message).slice(0, 200)}`); process.exit(1); });
+          JS
           fi
       - name: Save result
         if: always()
