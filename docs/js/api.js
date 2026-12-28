@@ -310,8 +310,7 @@ async function apiRaw(path, opts = {}) {
     return overlay(path, c.data ?? null, uid, cal);
   }
 }
-// PR 1 还没解决（PR 2 处理）：伺服器已经存好、但回应丢失（断线、超时）时，这里会再送一次 → 可能重复新增。
-// key 已经跟着送出（x-op-key），后端还没有用它挡重复
+// 伺服器已经存好、但回应丢失（断线、超时）时，这里会用同一个 key（x-op-key）再送一次；伺服器认得这个 key，不会重复新增
 // 不能马上送的修改 → 排队（绑定现在这个帐号和这个日历）；回传画面要的资料
 async function queueWrite(path, opts) {
   const uid = SESSION.uid, cal = opts.cal;

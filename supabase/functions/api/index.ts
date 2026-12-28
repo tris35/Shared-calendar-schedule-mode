@@ -22,6 +22,7 @@ import { calLabels } from "./lib/dashboard.mts";
 import { saveBackup } from "./lib/backup.mts";
 import { backupPhoto, dropPhotoBackup } from "./lib/photos.mts";
 import { checkHealth, healthDue, publicHealth } from "./lib/health.mts";
+import { onceByKey } from "./lib/opkey.mts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*", // 登录用 Authorization 标头（不用 cookie），所以可以开放
@@ -84,7 +85,7 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "backup") { await backupPhotos(true).catch((e) => console.error("[照片备份]", e)); res = Response.json(await saveBackup()); } // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
-      else if (seg[2] === "health") res = Response.json((await healthDue()) ? await checkHealth() : { skipped: true }); // 每 15 分钟检查一次
+      else if (seg[2] === "health") { await db.cleanOpKeys().catch((e) => console.error("[op-key]", e)); res = Response.json((await healthDue()) ? await checkHealth() : { skipped: true }); } // 每 15 分钟检查一次
       else if (seg[2] === "reminders") res = Response.json(await sendDueReminders(mainUrl(""))); // 每分钟：到时间的提醒送到手机
       // 维护用（要 cron key）：和「设置」里取消勾选一样（只拿掉对应，App 活动保留，那个 Google 日历不动）
       else if (seg[2] === "google-untick") { const b: any = await req.json(); const r = await setCalendarEnabled(Number(b.userId), String(b.calendarId), false); res = Response.json({ ok: true, unlinked: r.unlinked.length }); }
@@ -92,7 +93,7 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "google-sync-all") { const b: any = await req.json(); res = Response.json(await syncAll(Number(b.userId), mainUrl(""))); }
       else res = new Response("not found", { status: 404 });
     } else if (seg[1] === "health" && req.method === "GET") res = Response.json(await publicHealth(req), { headers: { "Cache-Control": "public, max-age=60", Vary: "x-client" } }); // 给 App 的维修通知（不用登录）
-    else if (seg[0] === "api") res = await handleApi(req);
+    else if (seg[0] === "api") res = await onceByKey(req, url, () => handleApi(req)); // 同一个编号的修改只做一次
     else res = Response.json({ ok: true, app: "shared-calendar" }); // 健康检查
   } catch (err) {
     console.error(err);
