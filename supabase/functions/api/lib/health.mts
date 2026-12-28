@@ -48,6 +48,7 @@ async function fetchJson(url: string) {
   return r.json();
 }
 
+const pageOf = (p: Problem) => SOURCES.find((s) => s.svc === p.svc)?.page || p.url;
 /** 寄给管理信箱的信：原因、影响的部分、App 会不会受影响、怎么解决 */
 const APP_LINE = { yes: "会。用户打开 App 会看到「系统维修中」，可能不能存东西。", no: "不会。坏的是 App 没有用到的部分，App 照常可以用。", maybe: "可能会。官方还没写清楚是哪个部分。" };
 const SUBJ = { yes: "App affected", no: "App OK", maybe: "App may be affected" };
@@ -68,7 +69,7 @@ export function alertText(p: Problem, now = Date.now()) {
       `影响的部分：${p.parts?.length ? p.parts.join("、") : "官方没写"}`,
       `App 会受影响吗：${APP_LINE[app]}`,
       `解决方法：${fix}`,
-      `详情：${p.url}`,
+      `Reference：${p.svc} 官方网站（${pageOf(p)}）`,
     ].join("\n"),
   };
 }
@@ -82,7 +83,7 @@ export function fixedText(p: Problem, now = Date.now()) {
       `已恢复正常（问题持续${dur}）`,
       `原因：${p.reason || "官方没写原因"}`,
       `App：${p.app === "no" ? "这次没有受影响。" : "已恢复，不用做什么。"}`,
-      `详情：${p.url}`,
+      `Reference：${p.svc} 官方网站（${pageOf(p)}）`,
     ].join("\n"),
   };
 }

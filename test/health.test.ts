@@ -80,7 +80,7 @@ const upd = (body: string, at: string) => ({ body, created_at: at });
 pages = { [SB]: { incidents: [{ ...inc("dash", "Customer Login Issues", ["Dashboard", "Auth"], "minor"), incident_updates: [upd("Old note", "2027-01-10T03:01:00Z"), upd("Some users cannot log in to the dashboard.", "2027-01-10T03:20:00Z")] }], scheduled_maintenances: [] } };
 await checkHealth(fetcher, NOW + 20000_000);
 let m0 = testOutbox.at(-1)!;
-ok(/App OK/.test(m0.subject) && /原因：Some users cannot log in to the dashboard\./.test(m0.text) && /影响的部分：Dashboard、Auth/.test(m0.text) && /App 会受影响吗：不会/.test(m0.text) && /解决方法：不用做什么/.test(m0.text), "Email: latest reason, parts, App not affected, what to do");
+ok(/App OK/.test(m0.subject) && /原因：Some users cannot log in to the dashboard\./.test(m0.text) && /影响的部分：Dashboard、Auth/.test(m0.text) && /App 会受影响吗：不会/.test(m0.text) && /Reference：Supabase 官方网站（https:\/\/status\.supabase\.com）/.test(m0.text) && /解决方法：不用做什么/.test(m0.text), "Email: latest reason, parts, App not affected, what to do");
 ok((await publicHealth()).problems.length === 0, "Part the app doesn't use → users don't see the maintenance notice");
 pages = { [SB]: { incidents: [{ ...inc("ef", "Elevated errors", ["Edge Functions"]), incident_updates: [upd("Investigating errors on Edge Functions in ap-southeast-1.", "2027-01-10T03:05:00Z")] }], scheduled_maintenances: [] } };
 await checkHealth(fetcher, NOW + 20900_000);
