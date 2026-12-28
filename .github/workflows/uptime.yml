@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      test_email:
+        description: "Send a test email"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency: uptime
@@ -25,6 +30,7 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           ALERT_EMAIL: szeyinkeow@gmail.com
+          TEST_EMAIL: ${{ github.event.inputs.test_email }}
           HEALTH_URL: https://nfgurpefaszqymudfiop.supabase.co/functions/v1/api/health
         run: |
           mkdir -p .uptime
@@ -41,16 +47,20 @@ jobs:
           done
           echo "before=$prev now=$now (last code $code)"
           echo "$now" > .uptime/state; date +%s > .uptime/at
-          if [ "$prev" != "$now" ] && [ -n "$GMAIL_USER" ] && [ -n "$GMAIL_APP_PASSWORD" ]; then
+          if [ "$TEST_EMAIL" = true ] && { [ -z "$GMAIL_USER" ] || [ -z "$GMAIL_APP_PASSWORD" ]; }; then
+            echo "::error::GMAIL_USER or GMAIL_APP_PASSWORD is missing"; exit 1
+          fi
+          if { [ "$prev" != "$now" ] || [ "$TEST_EMAIL" = true ]; } && [ -n "$GMAIL_USER" ] && [ -n "$GMAIL_APP_PASSWORD" ]; then
             STATE="$now" CODE="$code" python3 - <<'PY'
           import os, smtplib
           from email.message import EmailMessage
           up = os.environ["STATE"] == "up"
+          test = os.environ.get("TEST_EMAIL") == "true"
           m = EmailMessage()
           m["From"] = f'"Shared Calendar" <{os.environ["GMAIL_USER"]}>'
           m["To"] = os.environ["ALERT_EMAIL"]
-          m["Subject"] = "[Shared Calendar] Server is back" if up else "[Shared Calendar] Server is down"
-          m.set_content("App 伺服器已恢复正常。" if up else f"App 伺服器（Supabase）连不上（HTTP {os.environ['CODE']}）。用户会看到「系统维修中」。\nhttps://status.supabase.com")
+          m["Subject"] = ("[Shared Calendar] Test email · " if test else "[Shared Calendar] ") + ("Server is back" if up and not test else "Server is up" if up else "Server is down")
+          m.set_content(("测试邮件：外部检查可以寄信。伺服器现在正常。" if up else f"测试邮件：外部检查可以寄信。伺服器现在连不上（HTTP {os.environ['CODE']}）。") if test else "App 伺服器已恢复正常。" if up else f"App 伺服器（Supabase）连不上（HTTP {os.environ['CODE']}）。用户会看到「系统维修中」。\nhttps://status.supabase.com")
           with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
             s.login(os.environ["GMAIL_USER"], os.environ["GMAIL_APP_PASSWORD"].replace(" ", ""))
             s.send_message(m)
