@@ -9,7 +9,7 @@ async function openSettings(sec = "profile") {
   const me = state.me;
   const tzs = [...new Set([tz(), "Asia/Kuala_Lumpur", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Shanghai", "Asia/Jakarta", "Asia/Bangkok", "Asia/Tokyo", "Australia/Sydney", "Europe/London", "America/Los_Angeles", "America/New_York"])];
   const p = { emoji: me.emoji, color: me.color };
-  const cal = state.cals.find((c) => String(c.id) === store.get("cal"));
+  const cal = state.cals.find((c) => String(c.id) === SESSION.cal);
   const html = `<div class="dlg">
     <div class="dlg-head"><h2>${t("nav_" + sec)}</h2><button class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
     <div class="dlg-body">
@@ -132,7 +132,7 @@ async function openSettings(sec = "profile") {
       try { const r = await api("/api/settings/timezone", { method: "PUT", body: { timezone: e.target.value } }); state.config.timezone = r.timezone; toast(t("saved")); refreshCalendar(); } catch (er) { fail(er); }
     };
     $("#s-cal", d)?.addEventListener("change", async (e) => { d.close(); await useCalendar(e.target.value); });
-    $("#s-logout", d).onclick = async () => { if (!(await confirmBox({ title: t("cf_logout"), text: oqCount ? t("cf_logout_pending", { n: oqCount }) : t("cf_logout_t"), ok: t("logout"), danger: !!oqCount }))) return; if (navigator.onLine) await Promise.race([apiNet("/api/auth/logout", { method: "POST" }).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]); await clearDataCache(); store.set("token", null); store.set("cal", null); d.close(); Object.assign(ob, { step: 0, emoji: null }); boot(); };
+    $("#s-logout", d).onclick = async (e) => { const b = e.currentTarget; if (!(await confirmBox({ title: t("cf_logout"), text: t("cf_logout_t"), ok: t("logout"), danger: false }))) return; setBusy([b], true); try { await logoutFlow(); } finally { setBusy([b], false); } };
     drawGoogle(d);
     if (isAdmin()) wireAdmin(d); else drawApply(d);
   });
@@ -162,10 +162,7 @@ function wireAdmin(d) {
   const wireDl = (b) => b.addEventListener("click", async () => {
     b.disabled = true;
     try {
-      const res = await fetch(`${API_BASE}/api/admin/backup${b.dataset.bk ? `/saved/${b.dataset.bk}` : ""}${b.dataset.dl === "csv" ? "?format=csv" : ""}`, { headers: { Authorization: `Bearer ${token()}`, "x-cal": store.get("cal") || "", "x-lang": lang } });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
-      const name = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || `the-legend-backup.${b.dataset.dl}`;
-      const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = name; document.body.append(a); a.click(); a.remove();
+      await download(`/api/admin/backup${b.dataset.bk ? `/saved/${b.dataset.bk}` : ""}${b.dataset.dl === "csv" ? "?format=csv" : ""}`);
       chime("ok");
     } catch (e) { fail(e); }
     b.disabled = false;

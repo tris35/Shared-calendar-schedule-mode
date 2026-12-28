@@ -15,14 +15,15 @@ import { chat, claudeEnabled } from "../lib/claude.mts";
 import { syncEvent, syncQueue, syncAll, retryPendingDeletes, deleteGoogleEvents, authUrl, handleCallback, disconnect, clientCredentials, redirectUri, mainUrl, listGoogleCalendars, listSyncCalendars, setCalendarEnabled, switchSyncCalendar, retryFailedSyncs, pullFromGoogle, ensureWatch, pushTarget } from "../lib/gcal.mts";
 import { AuthError, signup, login, logout, forgotPassword, resetPassword, currentUser, changePassword, publicUser } from "../lib/auth.mts";
 import { tr, langFrom, normLang, LANG_CODES, desc } from "../lib/i18n.mts";
+import { oldClientWrite, isDbDown } from "../lib/client.mts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 附加文件：每个最多 10 MB
 
 class HttpError extends Error {
-  status: number;
-  constructor(status: number, msg: string) { super(msg); this.status = status; }
+  status: number; code?: string;
+  constructor(status: number, msg: string, code?: string) { super(msg); this.status = status; this.code = code; }
 }
 const notFound = (): never => { throw new HttpError(404, "找不到"); };
 
@@ -73,6 +74,9 @@ export async function handleApi(req: Request): Promise<Response> {
   // 资料改动后，在背景同步每个人的 Google 日历（不拖慢回应）
   const sync = (eventId: number | null | undefined) => { if (eventId) later(syncEvent(eventId, siteUrl)); };
 
+  // 旧网页不能写资料：一定要在最前面（还没有任何写入、照片、Google、通知）
+  if (oldClientWrite(method, seg, req.headers.get("x-client"))) return Response.json({ error: tr("请关掉 App 再打开", lang), code: "old_client" }, { status: 503 });
+
   try {
     // ---------- 不用登录的 ----------
     if (seg[0] === "auth" && method === "POST") {
@@ -81,11 +85,11 @@ export async function handleApi(req: Request): Promise<Response> {
       if (seg[1] === "login") return Response.json(await login(await body(), ip));
       if (seg[1] === "forgot") return Response.json(await forgotPassword(await body(), lang, ip));
       if (seg[1] === "reset") return Response.json(await resetPassword(await body(), ip));
-      // 注册到一半关掉网页：浏览器关闭时用 sendBeacon 送来（不能带标头，所以登录凭证放在内容里）
+      // 只有旧网页还会呼叫（关掉注册画面时）。一定要有 uid 而且是同一个人才删；旧网页没有送 uid → 永远不删
       if (seg[1] === "cancel") {
-        const tok = String((await body()).token || "");
+        const b = await body(), tok = String(b.token || ""), uid = Number(b.uid);
         const u: any = await currentUser(new Request(req.url, { headers: { authorization: `Bearer ${tok}` } }), url).catch(() => null);
-        return Response.json({ ok: !!u && !u.onboarded && (await db.cancelSignup(u.id)) });
+        return Response.json({ ok: !!u && u.id === uid && !u.onboarded && (await db.cancelSignup(u.id)) });
       }
     }
     // Google 推送通知：Google 日历有变更 → 马上读回 App
@@ -115,6 +119,10 @@ export async function handleApi(req: Request): Promise<Response> {
 
     // ---------- 以下都要登录 ----------
     const me = await currentUser(req, url);
+    // 画面上的人和登录的人不同（另一个分页换了帐号）→ 什么都不做
+    const opUser = req.headers.get("x-op-user");
+    if (opUser !== null && Number(opUser) !== me.id) throw new HttpError(409, "这个画面是另一个帐号的，请重新载入", "op_user");
+    if (opUser === null && req.headers.get("x-client") === "2" && !["GET", "HEAD", "OPTIONS"].includes(method)) throw new HttpError(400, "缺少帐号资料，请重新载入");
     await getSettings(); // 载入在 App 里加的管理员
     const who = me.name;
     const r = seg[0];
@@ -124,10 +132,21 @@ export async function handleApi(req: Request): Promise<Response> {
     const wantCal = Number(req.headers.get("x-cal") || url.searchParams.get("cal") || 0);
     // 还没有日历（第一次登录的步骤还没做完）→ 只能用个人资料、建立 / 加入日历、通知
     if (!myCals.length && !["auth", "calendars", "join", "notifications", "admin-request", "settings"].includes(r)) throw new HttpError(409, "请先建立或加入日历");
+    // 严格模式（新网页的写入）：一定要指定日历，而且现在还在里面；不改用别的日历，也不改「上次用的日历」
+    const strict = req.headers.get("x-cal-strict") === "1";
+    if (strict) {
+      const want = req.headers.get("x-cal") || "";
+      if (!/^[1-9]\d*$/.test(want)) throw new HttpError(400, "没有指定日历");
+      const c = myCals.find((x) => x.id === Number(want));
+      if (!c) throw new HttpError(403, "你已经不在这个日历");
+      if (["events", "photos", "comments", "files"].includes(r) && !["GET", "HEAD"].includes(method) && c.role === "viewer") throw new HttpError(403, "你只能查看这个日历");
+    }
+    // 新网页指定了日历，但已经不在里面 → 不要偷偷改读另一个日历（画面会以为是原本那个）；帐号、日历清单、通知不分日历
+    if (!strict && req.headers.get("x-client") === "2" && wantCal && !myCals.some((c) => c.id === wantCal) && !["auth", "calendars", "join", "notifications", "push", "feedback"].includes(r)) throw new HttpError(403, "你已经不在这个日历");
     // 没指定（新手机、重新登录）→ 打开上次用的日历
     const cur: any = myCals.find((c) => c.id === wantCal) || myCals.find((c) => c.id === me.last_calendar_id) || myCals[0] || { id: 0, role: "viewer" };
     const calId: number = cur.id;
-    if (wantCal && calId === wantCal && me.last_calendar_id !== calId) { me.last_calendar_id = calId; await db.setLastCalendar(me.id, calId); }
+    if (!strict && wantCal && calId === wantCal && me.last_calendar_id !== calId) { me.last_calendar_id = calId; await db.setLastCalendar(me.id, calId); }
     const templates = dash.calTemplates(cur), labelList = dash.calLabels(cur); // 这个日历的模板和标签
     // 每个日历自己管理：创建者 = 老板（什么都可以）；管理员由创建者在这个日历里选
     const adminIn = (cid: number | null) => { const c = myCals.find((x) => x.id === cid); return !!c && (c.role === "owner" || !!c.is_admin); };
@@ -153,6 +172,7 @@ export async function handleApi(req: Request): Promise<Response> {
     const needEvent = async (eid: number, write: boolean) => {
       const e: any = await db.getEvent(eid);
       if (!e || e.deleted_at || !roleIn(e.calendar_id)) notFound();
+      if (strict && e.calendar_id !== calId) throw new HttpError(403, "这个活动不在这个日历里");
       if (write && roleIn(e.calendar_id) === "viewer") throw new HttpError(403, "你只能查看这个日历");
       return e;
     };
@@ -188,7 +208,11 @@ export async function handleApi(req: Request): Promise<Response> {
       // 注册到一半按「返回登录」→ 这个帐号不算注册（只限还没完成设定的帐号）
       if (seg[1] === "me" && !seg[2] && method === "DELETE") {
         if (me.onboarded) throw new Error("帐号已经完成设定，不能这样删除");
-        return Response.json({ ok: await db.cancelSignup(me.id) });
+        if (await db.cancelSignup(me.id)) return Response.json({ ok: true });
+        // 没有删 → 说清楚原因；只有真的已经在某个日历里才回 has_calendar
+        const now: any = await db.getUser(me.id);
+        const reason = !now ? "gone" : now.onboarded ? "onboarded" : (await db.listMyCalendars(me.id)).length ? "has_calendar" : "unknown";
+        return Response.json({ ok: false, reason });
       }
       if (seg[1] === "me" && seg[2] === "avatar" && method === "PUT") {
         const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(String((await body()).data || ""));
@@ -871,8 +895,8 @@ export async function handleApi(req: Request): Promise<Response> {
 
     return notFound();
   } catch (err: any) {
-    const status = err instanceof HttpError || err instanceof AuthError ? err.status : 400;
+    const status = err instanceof HttpError || err instanceof AuthError ? err.status : isDbDown(err) ? 503 : 400;
     if (!(err instanceof HttpError) && !(err instanceof AuthError)) console.error(err);
-    return Response.json({ error: tr(String(err?.message || err), lang) }, { status });
+    return Response.json({ error: tr(isDbDown(err) ? "系统维修中，请稍后再试" : String(err?.message || err), lang), ...(err instanceof HttpError && err.code ? { code: err.code } : {}) }, { status });
   }
 }

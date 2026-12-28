@@ -6,6 +6,13 @@ export const langFrom = (req: Request) => normLang(req.headers.get("x-lang"));
 
 // 服务器内部用简体中文写错误讯息，回传前依语言翻译（$1、$2 是括号里抓到的内容）
 const T: [RegExp, Record<Exclude<Lang, "zh">, string>][] = [
+  [/^请关掉 App 再打开$/, { en: "Please close and reopen the app", "zh-TW": "請關掉 App 再打開", ms: "Sila tutup dan buka semula aplikasi" }],
+  [/^这个画面是另一个帐号的，请重新载入$/, { en: "This page belongs to another account. Please reload.", "zh-TW": "這個畫面是另一個帳號的，請重新載入", ms: "Halaman ini milik akaun lain. Sila muat semula." }],
+  [/^缺少帐号资料，请重新载入$/, { en: "Account details are missing. Please reload.", "zh-TW": "缺少帳號資料，請重新載入", ms: "Maklumat akaun tiada. Sila muat semula." }],
+  [/^没有指定日历$/, { en: "No calendar was specified", "zh-TW": "沒有指定日曆", ms: "Tiada kalendar dinyatakan" }],
+  [/^你已经不在这个日历$/, { en: "You're no longer in this calendar", "zh-TW": "你已經不在這個日曆", ms: "Anda tidak lagi dalam kalendar ini" }],
+  [/^这个活动不在这个日历里$/, { en: "This event isn't in this calendar", "zh-TW": "這個活動不在這個日曆裡", ms: "Acara ini bukan dalam kalendar ini" }],
+  [/^系统维修中，请稍后再试$/, { en: "Under maintenance. Please try again later.", "zh-TW": "系統維修中，請稍後再試", ms: "Dalam penyelenggaraan. Sila cuba sebentar lagi." }],
   [/^这个日历已经由 (.+) 同步 (\S+)，你不用再连接$/, { en: "This calendar is already synced with $2 by $1. You don't need to connect.", "zh-TW": "這個日曆已經由 $1 同步 $2，你不用再連接", ms: "Kalendar ini sudah disegerakkan dengan $2 oleh $1. Anda tidak perlu menyambung." }],
   [/^这个日历已经由 (.+) 同步 (\S+)$/, { en: "This calendar is already synced with $2 by $1", "zh-TW": "這個日曆已經由 $1 同步 $2", ms: "Kalendar ini sudah disegerakkan dengan $2 oleh $1" }],
   [/^(\S+) 已经由 (.+) 连接，你不用再连接$/, { en: "$1 is already connected by $2. You don't need to connect.", "zh-TW": "$1 已經由 $2 連接，你不用再連接", ms: "$1 sudah disambung oleh $2. Anda tidak perlu menyambung." }],

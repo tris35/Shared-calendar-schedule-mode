@@ -26,7 +26,7 @@ import { checkHealth, healthDue, publicHealth } from "./lib/health.mts";
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*", // 登录用 Authorization 标头（不用 cookie），所以可以开放
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, content-type, x-lang, x-cal, apikey, x-client-info",
+  "Access-Control-Allow-Headers": "authorization, content-type, x-lang, x-cal, apikey, x-client-info, x-client, x-op-user, x-cal-strict, x-op-key",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -91,7 +91,7 @@ export async function handle(req: Request): Promise<Response> {
       // 维护用（要 cron key）：和 /api/google/sync-all 一样；done: false → 再呼叫一次
       else if (seg[2] === "google-sync-all") { const b: any = await req.json(); res = Response.json(await syncAll(Number(b.userId), mainUrl(""))); }
       else res = new Response("not found", { status: 404 });
-    } else if (seg[1] === "health" && req.method === "GET") res = Response.json(await publicHealth(), { headers: { "Cache-Control": "public, max-age=60" } }); // 给 App 的维修通知（不用登录）
+    } else if (seg[1] === "health" && req.method === "GET") res = Response.json(await publicHealth(req), { headers: { "Cache-Control": "public, max-age=60", Vary: "x-client" } }); // 给 App 的维修通知（不用登录）
     else if (seg[0] === "api") res = await handleApi(req);
     else res = Response.json({ ok: true, app: "shared-calendar" }); // 健康检查
   } catch (err) {

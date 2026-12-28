@@ -14,7 +14,7 @@ async function ensurePeople(force = false) {
 document.addEventListener("change", (e) => { if (e.target.matches?.("[data-person]") && form) { form.person_id = e.target.value; form.miss?.delete("person_id"); e.target.closest(".tick-f")?.classList.remove("miss"); } });
 // 活动表单的草稿：停止输入 1 秒后存在这台装置；下次打开同一个（或新活动）时恢复；保存成功后清掉
 const DRAFT_KEYS = ["title", "all_day", "date", "st", "et", "template_id", "label_id", "brand", "soft", "sales_type", "person_id", "notes", "ptext", "extra", "repeat", "reminders", "location", "url", "date2", "tz"];
-const draftKey = (f) => `draft:ev:${store.get("cal") || "-"}:${f.id || "new"}`;
+const draftKey = (f) => `draft:ev:u${f.uid}:${f.cal || "-"}:${f.id || "new"}`; // 每个帐号分开；旧的草稿没有写是谁的，不自动填
 const draftSnap = (f) => JSON.stringify(Object.fromEntries(DRAFT_KEYS.map((k) => [k, f[k] ?? ""])));
 let draftTimer = null;
 function saveDraftNow() {
@@ -40,6 +40,7 @@ async function openForm(ev, day, hour = null) {
   } : { id: null, title: "", all_day: hour == null, tz: "", date: day || ymdIn(Date.now()), st: hour == null ? "10:00" : `${pad(hour)}:00`, et: hour == null ? "11:00" : `${pad(Math.min(23, hour + 1))}:${hour >= 23 ? "59" : "00"}`,
       template_id: "", brand: "", soft: "", sales_type: "", label_id: "", notes: "", person_id: "", extra: {}, repeat: rpBlank(),
       reminders: [], location: "", url: "", files: [] }; // 新活动预设不提醒
+  form.uid = SESSION.uid; form.cal = String(ev?.calendar_id || SESSION.cal); // 打开表单时的帐号和日历：之后换了也存回这里
   form.ptext = ""; form.errs = {};
   if (!form.date2 || form.date2 < form.date) form.date2 = form.date; // 结束日期（跨几天的活动）
   // 重复活动：改之前的设定和日期（保存时问「只有这个 / 这个和以后的 / 全部」）
@@ -608,6 +609,7 @@ function unsentPost() {
 async function saveForm() {
   const f = form;
   if (f.saving) return; // 同一个请求不发两次
+  if (f.uid !== SESSION.uid) return freezeTab();
   readForm();
   if (unsentPost()) return;
   const err = (m) => { $("#f-err").textContent = m; chime("bad"); };
@@ -656,19 +658,19 @@ async function saveForm() {
     ...(!f.id || JSON.stringify(f.reminders) !== f.rem0 ? { reminders: f.reminders ?? [] } : {}),
   };
   try {
-    const saved = await api(f.id ? `/api/events/${f.id}` : "/api/events", { method: f.id ? "PATCH" : "POST", body });
+    const saved = await api(f.id ? `/api/events/${f.id}` : "/api/events", { method: f.id ? "PATCH" : "POST", body, cal: f.cal });
     queuePost(f); // 打了字 / 选了照片但没按「加入」的，也一起发
     for (const p of f.posts || []) {
       try {
         const fd = new FormData(); fd.append("text", p.text);
         for (const x of p.files) fd.append("photos", await shrink(x.file), "photo.jpg");
-        await api(`/api/events/${saved.id}/posts`, { method: "POST", body: fd });
+        await api(`/api/events/${saved.id}/posts`, { method: "POST", body: fd, cal: f.cal });
       } catch (er) { fail(er); }
     }
     f.posts = [];
     // 附加文件：活动存好之后再上传
     if (f.newFiles?.length) {
-      try { const fd = new FormData(); for (const x of f.newFiles) fd.append("files", x, x.name); await api(`/api/events/${saved.id}/files`, { method: "POST", body: fd }); }
+      try { const fd = new FormData(); for (const x of f.newFiles) fd.append("files", x, x.name); await api(`/api/events/${saved.id}/files`, { method: "POST", body: fd, cal: f.cal }); }
       catch (er) { fail(er); }
       f.newFiles = [];
     }
