@@ -7,6 +7,7 @@ import { Buffer } from "node:buffer";
 import * as db from "./db.mts";
 import { env, apiBase, appUrl } from "./env.mts";
 import { deletePhotoData } from "./photos.mts";
+import { enqueueRevoke } from "./revoke.mts";
 import { calLabels, labelForGoogleColor, calTemplates, extraLines } from "./dashboard.mts";
 export { deletePhotoData };
 import { getSettings, sign, verify, photoSignature, type Settings } from "./settings.mts";
@@ -38,7 +39,9 @@ export async function authUrl(siteUrl: string, userId: number, gmail: string, ap
   const g = gmail.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g)) throw new Error("请输入正确的 Gmail 地址");
   const ts = String(Date.now());
-  const state = `${ts}.${userId}.${b64(g)}.${appCal}.${await sign(`oauth:${ts}:${userId}:${g}:${appCal}`)}`;
+  // 每一次连接记一笔（版本 +1：比较旧、还没完成的连接失效）；回调只能用自己这一笔
+  const att = await db.startOAuthAttempt(userId, g, appCal);
+  const state = `${ts}.${userId}.${b64(g)}.${appCal}.${att}.${await sign(`oauth2:${ts}:${userId}:${g}:${appCal}:${att}`)}`;
   const u = new URL(AUTH_URL);
   u.search = new URLSearchParams({
     client_id: c.id, redirect_uri: redirectUri(siteUrl), response_type: "code", scope: SCOPES.join(" "),
@@ -48,6 +51,7 @@ export async function authUrl(siteUrl: string, userId: number, gmail: string, ap
 }
 
 async function tokenRequest(params: Record<string, string>) {
+  db.assertNoTx("Google 登录");
   const res = await fetch(TOKEN_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -61,48 +65,86 @@ async function tokenRequest(params: Record<string, string>) {
 export async function handleCallback(url: URL) {
   const err = url.searchParams.get("error");
   if (err) throw new Error(err === "access_denied" ? "你取消了 Google 授权" : `Google 授权失败：${err}`);
-  const [ts, uid, g64, cal, sig] = (url.searchParams.get("state") || "").split(".");
-  const userId = Number(uid), appCal = Number(cal);
+  const [ts, uid, g64, cal, att, sig] = (url.searchParams.get("state") || "").split(".");
+  const userId = Number(uid), appCal = Number(cal), attemptId = Number(att);
   const gmail = g64 ? Buffer.from(g64, "base64url").toString() : "";
-  if (!ts || !userId || !appCal || !(await verify(`oauth:${ts}:${userId}:${gmail}:${appCal}`, sig || "")) || Date.now() - Number(ts) > 15 * 60_000)
-    throw new Error("连接已过期，请重新按「连接 Google 日历」");
+  const expired = "连接已过期，请重新按「连接 Google 日历」";
+  if (!ts || !userId || !appCal || !attemptId || !(await verify(`oauth2:${ts}:${userId}:${gmail}:${appCal}:${attemptId}`, sig || "")) || Date.now() - Number(ts) > 15 * 60_000)
+    throw new Error(expired);
+  // 已经失效（中断了、或之后又按了一次连接）→ 不去换 token（不会产生新的授权）
+  const a0: any = await db.getOAuthAttempt(attemptId);
+  if (!a0 || a0.status !== "started" || Number(a0.gen) !== Number(a0.cur_gen) || Number(a0.user_id) !== userId) throw new Error(expired);
   const c = clientCredentials();
   if (!c) throw new Error("App 还没设定 Google 登录");
-  const tok = await tokenRequest({
-    code: url.searchParams.get("code") || "", client_id: c.id, client_secret: c.secret,
-    redirect_uri: redirectUri(), grant_type: "authorization_code",
-  });
+  let tok: any;
+  try {
+    tok = await tokenRequest({
+      code: url.searchParams.get("code") || "", client_id: c.id, client_secret: c.secret,
+      redirect_uri: redirectUri(), grant_type: "authorization_code",
+    });
+  } catch (e) { await db.finishAttempt(attemptId, "failed").catch(() => {}); throw e; } // 没拿到 token：只记失败
+  // 拿到的 token（撤销用 refresh token；没有就用 access token：撤销哪一个都会撤销整个授权）
+  const token = String(tok.refresh_token || tok.access_token || "");
   let chosen = "";
   try { chosen = String(JSON.parse(Buffer.from(String(tok.id_token).split(".")[1], "base64url").toString()).email || "").toLowerCase(); } catch {}
-  if (chosen !== gmail) {
-    if (tok.access_token) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tok.access_token)}`, { method: "POST" }).catch(() => {});
-    throw new Error(`你选了 ${chosen || "另一个帐号"}，但你填的是 ${gmail}。请重新连接，并在 Google 画面选择 ${gmail}`);
-  }
-  if (!tok.refresh_token) throw new Error("Google 没有给长期授权，请到 myaccount.google.com/permissions 移除本 App 后再连接一次");
-  if (!String(tok.scope || "").includes("auth/calendar")) throw new Error("请在 Google 授权画面勾选「日历」权限");
+  /** 不存连结：这一次标成 status，token 排进撤销（同一个交易） */
+  const reject = async (status: "failed" | "late_result_queued", source: string, msg: string, revoke = true): Promise<never> => {
+    await db.tx(async () => {
+      await db.finishAttempt(attemptId, status, ["started", "expired"]); // 已经被中断（expired）也一样：token 排进撤销
+      if (revoke) await enqueueRevoke(token, chosen || gmail, source, attemptId);
+    });
+    throw new Error(msg);
+  };
+  if (chosen !== gmail) await reject("failed", "wrong_account", `你选了 ${chosen || "另一个帐号"}，但你填的是 ${gmail}。请重新连接，并在 Google 画面选择 ${gmail}`);
+  if (!tok.refresh_token) await reject("failed", "no_refresh", "Google 没有给长期授权，请到 myaccount.google.com/permissions 移除本 App 后再连接一次", false);
+  if (!String(tok.scope || "").includes("auth/calendar")) await reject("failed", "no_scope", "请在 Google 授权画面勾选「日历」权限", false);
 
-  // 一个 Gmail 只能由一个人连接；一个 App 日历也只能有一个 Google 连结（两个人连同一个会互相复制、产生重复活动）
-  const taken: any = await db.gmailLinkedBy(gmail, userId);
-  const target = appCal; // 要同步的 App 日历（连接时选的那一个）
-  const calTaken: any = target ? await db.calendarSyncLink(target) : null;
-  if (taken || (calTaken && calTaken.user_id !== userId)) {
-    if (tok.access_token) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tok.access_token)}`, { method: "POST" }).catch(() => {});
-    const who = taken || calTaken;
-    throw new Error(`这个日历已经由 ${who.name} 同步 ${calTaken?.gmail || gmail}，你不用再连接`);
-  }
-  const { timezone } = await getSettings();
-  const old = await db.getGoogleLink(userId);
-  const link: Link = { user_id: userId, gmail, refresh_token: tok.refresh_token, calendar_id: old?.gmail === gmail ? old.calendar_id : "" };
-  tokenCache.set(link.refresh_token, { token: tok.access_token, exp: Date.now() + (tok.expires_in ?? 3600) * 1000 });
+  // 要连网络的部分（Google 上有没有这个日历）在交易外面先做
+  const old0 = await db.getGoogleLink(userId);
+  const probe: Link = { user_id: userId, gmail, refresh_token: tok.refresh_token, calendar_id: old0?.gmail === gmail ? old0.calendar_id : "" };
+  tokenCache.set(probe.refresh_token, { token: tok.access_token, exp: Date.now() + (tok.expires_in ?? 3600) * 1000 });
+  const calOk = !!probe.calendar_id && (await calendarExists(probe).catch(() => false));
   const lang = normLang((await db.getUser(userId))?.lang);
-  // 直接同步这个 Gmail 的主日历（日历 ID = Gmail），不另外建立新日历
-  if (!link.calendar_id || !(await calendarExists(link))) link.calendar_id = gmail;
-  if (old?.gmail !== gmail || old?.calendar_id !== link.calendar_id) await db.clearEventGoogle(userId); // 新日历 → 全部重新同步
-  await db.saveGoogleLink(link);
-  // 新连接：默认和自己的 App 日历同步
-  await db.setGoogleAppCalendar(userId, target);
-  if (!old || old.calendar_id !== link.calendar_id) await db.switchGoogleCalendar(userId, link.calendar_id, link.calendar_id === gmail ? gmail : desc(lang, "calendar"));
-  return link;
+
+  // 交易：日历 → 授权版本 → 这一次连接；还有效、Gmail 和日历都没被别人连 → 存连结
+  let out: { ok: true; link: Link } | { ok: false; status: "failed" | "late_result_queued"; msg: string };
+  try {
+    out = await db.tx(async () => {
+      await db.lockCalendar(appCal);
+      if (!(await db.lockAttemptValid(userId, attemptId))) {
+        await db.finishAttempt(attemptId, "late_result_queued", ["started", "expired"]);
+        await enqueueRevoke(token, gmail, "late_result", attemptId);
+        return { ok: false as const, status: "late_result_queued" as const, msg: expired };
+      }
+      // 一个 Gmail 只能由一个人连接；一个 App 日历也只能有一个 Google 连结（两个人连同一个会互相复制、产生重复活动）
+      const taken: any = await db.gmailLinkedBy(gmail, userId);
+      const calTaken: any = await db.calendarSyncLink(appCal);
+      if (taken || (calTaken && calTaken.user_id !== userId)) {
+        await db.finishAttempt(attemptId, "failed");
+        await enqueueRevoke(token, gmail, "taken", attemptId); // 同一个 Gmail 还有连结 → worker 不会撤销（会连别人的一起撤销）
+        const who = taken || calTaken;
+        return { ok: false as const, status: "failed" as const, msg: `这个日历已经由 ${who.name} 同步 ${calTaken?.gmail || gmail}，你不用再连接` };
+      }
+      const old = await db.getGoogleLink(userId);
+      const link: Link = { user_id: userId, gmail, refresh_token: tok.refresh_token, calendar_id: old?.gmail === gmail && calOk ? old.calendar_id : gmail };
+      // 直接同步这个 Gmail 的主日历（日历 ID = Gmail），不另外建立新日历
+      if (old?.gmail !== gmail || old?.calendar_id !== link.calendar_id) await db.clearEventGoogle(userId); // 新日历 → 全部重新同步
+      await db.saveGoogleLink(link);
+      await db.setGoogleAppCalendar(userId, appCal); // 新连接：默认和自己的 App 日历同步
+      if (!old || old.calendar_id !== link.calendar_id) await db.switchGoogleCalendar(userId, link.calendar_id, link.calendar_id === gmail ? gmail : desc(lang, "calendar"));
+      await db.finishAttempt(attemptId, "committed");
+      return { ok: true as const, link };
+    });
+  } catch (e: any) {
+    // 存不进去（例如同一个 Gmail 刚好被别人连了、资料库有问题）→ token 不能丢：排进撤销，这一次记失败
+    console.error("[Google 连接] 存连结失败", attemptId, e?.code || e?.message);
+    try { await db.tx(async () => { await db.finishAttempt(attemptId, "failed", ["started", "expired"]); await enqueueRevoke(token, gmail, "save_failed", attemptId); }); }
+    catch (e2: any) { console.error("[Google 连接] 排撤销也失败（token 没有存）", attemptId, e2?.message); }
+    if (e?.code === "23505") throw new Error(`${gmail} 已经由别人连接到另一个日历`);
+    throw e;
+  }
+  if (!out.ok) throw new Error(out.msg);
+  return out.link;
 }
 
 const tokenCache = new Map<string, { token: string; exp: number }>();
@@ -116,6 +158,7 @@ async function accessToken(l: Link) {
   return tok.access_token as string;
 }
 async function gfetch(l: Link, path: string, init: RequestInit = {}) {
+  db.assertNoTx("Google 日历");
   const token = await accessToken(l);
   const go = () => fetch(`${API}/calendar/v3${path}`, {
     ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers || {}) },
@@ -147,14 +190,20 @@ async function createCalendar(l: Link, tz: string, lang: Lang) {
 /** 读取这个 Gmail 的通讯录（只读）：每个联络人的名字和第一个电话 */
 
 /** 取消连接：撤销授权（Google 日历上已同步的内容会保留） */
+/**
+ * 中断 Google 连结。停止推送通知（要连 Google）在交易外面先做；
+ * 交易里一起：版本 +1、还没完成的连接失效、旧 token 排进撤销、删掉连结 → 之前开始的连接都不能再把连结存回来。
+ */
 export async function disconnect(userId: number) {
-  const l = await db.getGoogleLink(userId);
-  if (l) {
-    await stopWatch(l as any);
-    await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(l.refresh_token)}`, { method: "POST" }).catch(() => {});
-    tokenCache.delete(l.refresh_token);
-  }
-  await db.deleteGoogleLink(userId);
+  const l0 = await db.getGoogleLink(userId);
+  if (l0) await stopWatch(l0 as any).catch((e) => console.error("[中断] 停止推送", e?.message));
+  const l: any = await db.tx(async () => {
+    const link = await db.expireOAuthForDisconnect(userId);
+    if (link) await enqueueRevoke(link.refresh_token, link.gmail, "disconnect", null, 0);
+    await db.deleteGoogleLink(userId);
+    return link;
+  });
+  if (l) tokenCache.delete(l.refresh_token);
 }
 
 // ---------- 活动内容（Google 同步和订阅链接共用） ----------

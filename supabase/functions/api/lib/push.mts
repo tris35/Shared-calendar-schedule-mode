@@ -63,6 +63,7 @@ export function okEndpoint(endpoint: string) {
 
 /** 送一则通知；回传 HTTP 状态（404 / 410 = 这台手机已经取消，删掉） */
 export async function sendPush(sub: { endpoint: string; p256dh: string; auth: string }, data: unknown, subject: string) {
+  db.assertNoTx("手机通知");
   if (!okEndpoint(sub.endpoint)) return 400;
   const v = await vapidKeys();
   const body = await encryptPayload(sub.p256dh, sub.auth, enc.encode(JSON.stringify(data)));
