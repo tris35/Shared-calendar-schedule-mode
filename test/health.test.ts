@@ -74,7 +74,24 @@ pages = { [SB]: { incidents: [inc("s9", "Database errors")], scheduled_maintenan
 await checkHealth(fetcher, NOW + 9000_000);
 ok(await healthDue(NOW + 9000_000 + 900_000), "Problem → due again after 15 min");
 
-// 7. cron 要 cron key
+// 8. 信里写原因、影响的部分、App 会不会受影响、怎么解决；App 没用到的部分坏了 → 不给用户看
+await db.setKv("health", null); testOutbox.length = 0;
+const upd = (body: string, at: string) => ({ body, created_at: at });
+pages = { [SB]: { incidents: [{ ...inc("dash", "Customer Login Issues", ["Dashboard", "Auth"], "minor"), incident_updates: [upd("Old note", "2027-01-10T03:01:00Z"), upd("Some users cannot log in to the dashboard.", "2027-01-10T03:20:00Z")] }], scheduled_maintenances: [] } };
+await checkHealth(fetcher, NOW + 20000_000);
+let m0 = testOutbox.at(-1)!;
+ok(/App OK/.test(m0.subject) && /原因：Some users cannot log in to the dashboard\./.test(m0.text) && /影响的部分：Dashboard、Auth/.test(m0.text) && /App 会受影响吗：不会/.test(m0.text) && /怎么解决：不用做什么/.test(m0.text), "Email: latest reason, parts, App not affected, what to do");
+ok((await publicHealth()).problems.length === 0, "Part the app doesn't use → users don't see the maintenance notice");
+pages = { [SB]: { incidents: [{ ...inc("ef", "Elevated errors", ["Edge Functions"]), incident_updates: [upd("Investigating errors on Edge Functions in ap-southeast-1.", "2027-01-10T03:05:00Z")] }], scheduled_maintenances: [] } };
+await checkHealth(fetcher, NOW + 20900_000);
+m0 = testOutbox.filter((m) => /Elevated|App affected/.test(m.subject + m.text)).at(-1)!;
+ok(/App affected/.test(m0.subject) && /App 会受影响吗：会/.test(m0.text) && /等 Supabase 修好/.test(m0.text), "Part the app uses → 'App affected' with how to cope");
+ok((await publicHealth()).problems.length === 1, "…and users see the notice");
+pages = {}; await checkHealth(fetcher, NOW + 21800_000);
+m0 = testOutbox.filter((m) => /Fixed/.test(m.subject)).at(-1)!;
+ok(/原因：Investigating errors/.test(m0.text) && /问题持续/.test(m0.text), "'Fixed' email repeats the reason and how long it lasted");
+
+// 9. cron 要 cron key
 const bad = await handle(new Request("http://x/api/cron/health", { method: "POST", headers: { "x-cron-key": "nope" } }));
 ok(bad.status === 403, "Cron health needs the cron key");
 
