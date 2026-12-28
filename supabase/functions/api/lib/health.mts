@@ -67,7 +67,7 @@ export function alertText(p: Problem, now = Date.now()) {
       `原因：${p.reason || "官方还没写原因"}`,
       `影响的部分：${p.parts?.length ? p.parts.join("、") : "官方没写"}`,
       `App 会受影响吗：${APP_LINE[app]}`,
-      `怎么解决：${fix}`,
+      `解决方法：${fix}`,
       `详情：${p.url}`,
     ].join("\n"),
   };
