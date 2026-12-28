@@ -38,7 +38,7 @@ async function renderPeople(sec = "member") {
   $("#lab-add")?.addEventListener("click", () => openLabelDlg(() => drawLabels()));
   drawLabels();
   $("#people").innerHTML = Array.from({ length: 4 }, (_, i) => sk("sk-person", `animation-delay:${i * 0.08}s`)).join("");
-  const cal = store.get("cal") || state.config.calendarId;
+  const cal = SESSION.cal || state.config.calendarId;
   const manage = state.config.calendarRole === "owner" || isAdmin(); // 创建者和管理员一样
   const roleTag = (k) => `<span class="tag role-${k}">${t({ owner: "role_owner", admin: "admin", editor: "editor", viewer: "viewer" }[k])}</span>`;
   const day = (iso) => new Date(iso).toLocaleDateString(loc(), { timeZone: tz(), day: "numeric", month: "short", year: "numeric" });

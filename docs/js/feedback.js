@@ -98,7 +98,7 @@ const shakeSupported = () => typeof DeviceMotionEvent !== "undefined" && matchMe
 const shakeOn = () => (needMotionAsk() ? store.get("shake_fb") === "on" : store.get("shake_fb") !== "off");
 let shakeBound = false, shakeHits = [], shakeBusy = false;
 function onMotion(e) {
-  if (!shakeOn() || shakeBusy || !token() || $("#dlg2[open]")) return;
+  if (!shakeOn() || shakeBusy || !SESSION.uid || SESSION.frozen || $("#dlg2[open]")) return;
   const a = e.accelerationIncludingGravity || e.acceleration; if (!a) return;
   const g = Math.sqrt((a.x || 0) ** 2 + (a.y || 0) ** 2 + (a.z || 0) ** 2);
   if (g < 25) return; // 用力摇才算（手机放着不动约 9.8）

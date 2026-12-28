@@ -82,6 +82,14 @@ async function disablePush() {
   if (sub) { await api("/api/push/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
   store.set("push_off", "1");
 }
+/** 登出：这台装置不再收到这个帐号的提醒（不是关掉开关，下次登录会再开） */
+async function dropPush() {
+  try {
+    const reg = pushSupported() ? await navigator.serviceWorker.getRegistration() : null, sub = await reg?.pushManager.getSubscription(); if (!sub) return;
+    if (navigator.onLine) await send("/api/push/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint }, force: true }).catch(() => {});
+    await sub.unsubscribe();
+  } catch {}
+}
 async function pushIsOn() {
   if (!pushSupported() || Notification.permission !== "granted" || store.get("push_off")) return false;
   return !!(await pushSub(false).catch(() => null));

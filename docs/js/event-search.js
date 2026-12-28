@@ -6,7 +6,7 @@
 // 从详情页返回：回到原来的清单（搜索结果 / 同一时间的活动），保留内容和捲动位置
 let dlgBack = null;
 async function searchIndex() {
-  const cal = store.get("cal");
+  const cal = SESSION.cal;
   if (sIdx && sIdx.cal === cal && Date.now() - sIdx.at < 5 * 60_000) return sIdx.idx;
   const [, list] = await Promise.all([loadPinyin(), api("/api/events")]);
   const idx = buildIndex(list.filter((e) => !e.birthday_user_id));

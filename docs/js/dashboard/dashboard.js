@@ -91,27 +91,64 @@ const SAMPLE = { sample: false, events: [], rates: {} };
   }
   // ---------- 和网站的后台连线 ----------
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } } };
-  // 离线查看：跟网站共用同一个资料快取（同一个日历），离线时通知网站显示「离线中」
-  const DATA_CACHE = 'tlw-data-v1';
-  const cacheKey = (path) => `${location.origin}/__data/${store.get('cal') || '-'}${path}`;
+  const params = new URLSearchParams(location.search), inEn = (params.get('lang') || store.get('lang')) === 'en';
+  // 登录身份：在网站里由主画面给（只收同一个网站、而且真的是上层视窗送来的）；单独打开时自己建立。
+  // 打开后就固定，不会跟着别的分页换帐号（换了 → 停下来，清掉画面）
+  const SESSION = { uid: null, token: '', cal: null, frozen: false };
+  const uidOf = (tok) => { try { const p = String(tok).split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); const u = JSON.parse(atob(p + '==='.slice((p.length + 3) % 4))).u; return Number.isInteger(u) ? u : null; } catch { return null; } };
+  const inApp = window.parent !== window;
+  const toApp = (m) => { try { if (inApp) window.parent.postMessage(m, location.origin); } catch {} };
+  const session = new Promise((ok, bad) => {
+    if (!inApp) { const tok = store.get('token'); Object.assign(SESSION, { token: tok || '', uid: uidOf(tok), cal: store.get('cal') }); return ok(); }
+    window.addEventListener('message', (e) => {
+      if (SESSION.token || e.origin !== location.origin || e.source !== window.parent || e.data?.type !== 'dash-session') return;
+      const { uid, token, cal } = e.data;
+      if (!uid || uidOf(token) !== uid) return;
+      Object.assign(SESSION, { uid, token, cal: cal ? String(cal) : null }); ok();
+    });
+    toApp({ type: 'dash-hello' });
+    setTimeout(() => bad(new Error(inEn ? 'Please close and reopen the app.' : '请关掉 App 再打开')), 8000); // 主画面还是旧版
+  });
+  session.catch(() => {});
+  function freeze() { if (SESSION.frozen) return; SESSION.frozen = true; data = { events: [], rates: {}, sample: false, fixed: {} }; document.body.textContent = ''; }
+  function alive() {
+    const cur = store.get('token');
+    if (SESSION.uid && cur && cur !== SESSION.token && uidOf(cur) !== SESSION.uid) freeze();
+    if (SESSION.frozen) throw new Error('frozen');
+  }
+  window.addEventListener('storage', (e) => { if (e.key === 'token' || e.key === null) { try { alive(); } catch {} } });
+  // 离线查看：跟网站共用同一个资料快取（同一个帐号、同一个日历），离线时通知网站显示「离线中」
+  const DATA_CACHE = 'tlw-data-v2:u';
+  const cacheKey = (path) => `${location.origin}/__data/${SESSION.cal || '-'}${path}`;
+  const NEVER = new Promise(() => {}); // 停下来之后，旧的回应不再交给画面
   async function server(path, opts = {}) {
+    try { const out = await serverRaw(path, opts); return SESSION.frozen ? NEVER : out; } catch (e) { if (SESSION.frozen) return NEVER; throw e; }
+  }
+  async function serverRaw(path, opts) {
+    await session;
     try {
-      const out = await serverNet(path, opts);
-      if (!opts.method || opts.method === 'GET') { try { const c = await caches.open(DATA_CACHE); await c.put(cacheKey(path), new Response(JSON.stringify({ at: Date.now(), data: out }), { headers: { 'Content-Type': 'application/json' } })); } catch {} }
+      const out = await send(path, opts);
+      if ((!opts.method || opts.method === 'GET') && SESSION.uid && !SESSION.frozen) { try { const c = await caches.open(DATA_CACHE + SESSION.uid); if (!SESSION.frozen) await c.put(cacheKey(path), new Response(JSON.stringify({ at: Date.now(), data: out }), { headers: { 'Content-Type': 'application/json' } })); } catch {} }
       return out;
     } catch (e) {
-      if (!(e instanceof TypeError)) throw e;
-      let c = null; try { const r = await (await caches.open(DATA_CACHE)).match(cacheKey(path)); c = r ? await r.json() : null; } catch {}
-      try { window.parent.postMessage({ type: 'offline', at: c?.at || Date.now() }, location.origin); } catch {}
+      if (!(e instanceof TypeError) || SESSION.frozen) throw e;
+      let c = null; try { const r = await (await caches.open(DATA_CACHE + SESSION.uid)).match(cacheKey(path)); c = r ? await r.json() : null; } catch {}
+      toApp({ type: 'offline', at: c?.at || Date.now() });
       if (c && (!opts.method || opts.method === 'GET')) return c.data;
-      throw new Error(new URLSearchParams(location.search).get('lang') === 'en' ? 'You are offline.' : '离线中');
+      throw new Error(inEn ? 'You are offline.' : '离线中');
     }
   }
-  async function serverNet(path, opts = {}) {
-    const headers = { 'x-lang': new URLSearchParams(location.search).get('lang') || store.get('lang') || 'zh', ...(store.get('token') ? { Authorization: `Bearer ${store.get('token')}` } : {}), ...(store.get('cal') ? { 'x-cal': store.get('cal') } : {}) };
+  /** 送到伺服器：这一页只有这里可以呼叫 API */
+  async function send(path, opts = {}) {
+    alive();
+    const method = opts.method || 'GET', headers = { 'x-client': '2', 'x-lang': params.get('lang') || store.get('lang') || 'zh',
+      ...(SESSION.uid ? { 'x-op-user': String(SESSION.uid) } : {}), ...(SESSION.token ? { Authorization: `Bearer ${SESSION.token}` } : {}), ...(SESSION.cal ? { 'x-cal': SESSION.cal } : {}), ...(method !== 'GET' ? { 'x-cal-strict': '1' } : {}) };
     if (opts.body) headers['Content-Type'] = 'application/json';
-    const res = await fetch((window.APP_CONFIG?.apiBase || '') + path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const res = await fetch((window.APP_CONFIG?.apiBase || '') + path, { method, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const out = await res.json().catch(() => ({}));
+    if (res.status === 409 && out.code === 'op_user') freeze();
+    if (res.status === 401) toApp({ type: 'dash-401' }); // 主画面会确认登录；单独打开时显示错误
+    if ([502, 503, 504, 546].includes(res.status)) throw new TypeError(`Error ${res.status}`);
     if (!res.ok) throw new Error(out.error || `Error ${res.status}`);
     return out;
   }
@@ -134,7 +171,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
       if (!isAdmin) { for (let i = TOUR.length - 1; i >= 0; i--) if (TOUR[i].page === 'rates' || TOUR[i].admin) TOUR.splice(i, 1); if (state.page === 'rates') state.page = 'photo'; }
       api.setData({ events: d.events || [], rates: d.rates || {}, fixed: d.fixed || {}, sample: false });
     } catch (e) { showLoadError('Dashboard 读取失败：' + e.message); }
-    try { if (window.parent !== window) window.parent.postMessage('dash-ready', '*'); } catch {}
+    toApp('dash-ready');
   }
   api.reload = () => loadData().then(() => enter());
   async function saveRate(b, cat, from, list, custom) {
@@ -589,7 +626,7 @@ const SAMPLE = { sample: false, events: [], rates: {} };
     } catch (err) { sfx.blip(); alert(err.message); }
   }
   // 点活动 → 在网站里打开活动详情（跟日历一样）
-  const openEvent = (id) => { try { window.parent.postMessage({ type: 'open-event', id }, location.origin); } catch {} };
+  const openEvent = (id) => toApp({ type: 'open-event', id });
   document.addEventListener('click', (ev) => {
     const card = ev.target.closest('[data-evcard]');
     if (card) { if (!card.disabled) openEvList(card.dataset.evcard); return; }

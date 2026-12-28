@@ -4,15 +4,10 @@
 
 // ================= 第一次登录的步骤 =================
 const ob = { step: 0, emoji: null, color: null, photo: null, name: "", bm: "", bd: "", calMode: "create", calName: "", link: "" };
-let obLive = false; // 正在注册设定中（还没按「完成」）
-// 没完成注册就关掉 / 离开网页 → 这个帐号马上删掉（不算注册）
-window.addEventListener("pagehide", () => {
-  if (!obLive || !token()) return;
-  try { navigator.sendBeacon(`${API_BASE}/api/auth/cancel`, JSON.stringify({ token: token() })); } catch {}
-  store.set("token", null); store.set("cal", null);
-});
+// 关掉 / 离开网页：不删帐号，也不清登录；下次打开从这里继续（真的不要了 → 按「返回登录」，或 1 小时后伺服器自动清掉）
 function renderOnboarding() {
-  stopLoops(); helloNext = false; obLive = true; store.set("ob-pending", token());
+  if (SESSION.frozen) return;
+  stopLoops(); helloNext = false;
   if (ob.step === 0 && !ob.emoji) {
     Object.assign(ob, { emoji: state.me.emoji || EMOJIS[Math.floor(Math.random() * 20)], color: state.me.color || PROFILE_COLORS[0], name: state.me.name || "", photo: state.me.avatar || null });
     const j = store.get("join"); if (j) { ob.calMode = "join"; ob.link = j; }
@@ -72,10 +67,17 @@ async function avEditClick(e, onPick, onRemove) {
 }
 // 注册到一半按「返回登录」：直接删掉这个还没完成的帐号（Gmail 和密码都不算注册）→ 回登录页
 async function cancelSignup() {
-  obLive = false; store.set("ob-pending", null);
-  try { await api("/api/auth/me", { method: "DELETE" }); } catch (e) { return fail(e); }
-  clearDataCache(); store.set("token", null); store.set("cal", null); Object.assign(ob, { step: 0, emoji: null, photo: null });
-  boot();
+  let r;
+  try { r = await api("/api/auth/me", { method: "DELETE" }); } // 帐号不同（409）→ api 会让这个分页停下来；登录失效（401）→ 回登录页
+  catch (e) { if (e.status === 401) return; if (e.status === 400) return location.reload(); return fail(e); } // 400 = 已经完成注册 → 进入 App；其他：留在这里，可以再按
+  if (r.ok !== true) { // 没有删：留在注册画面，钥匙和填写内容都在
+    if (r.reason === "onboarded") return location.reload(); // 刚好在别的分页完成了 → 进入 App
+    if (r.reason !== "has_calendar") return fail(new Error(t("signup_not_deleted"))); // 原因不明 → 不要说「已有日历」
+    state.cals = (await api("/api/calendars").catch(() => ({}))).calendars || state.cals;
+    if (state.cals.length) ob.calMode = "have";
+    return fail(new Error(t("signup_has_cal")));
+  }
+  await clearDataCache(); clearOwnToken(); location.reload();
 }
 function bdSelects(m, d, id = "ob") {
   const days = m ? new Date(Date.UTC(2024, Number(m), 0)).getUTCDate() : 31;
@@ -97,18 +99,17 @@ async function obNext() {
   try {
     if (ob.calMode === "create") {
       const r = await api("/api/calendars", { method: "POST", body: { name: ob.calName || "The Legend Wedding" } });
-      store.set("cal", String(r.id));
+      setCal(r.id);
     } else if (ob.calMode === "join") {
       const tok = (ob.link.match(/join=([\w-]+)/) || [])[1] || ob.link;
       const r = await api("/api/join", { method: "POST", body: { token: tok } });
-      store.set("cal", String(r.id)); store.set("join", null);
+      setCal(r.id); store.set("join", null);
     }
     state.me = { ...state.me, ...(await api("/api/auth/me", { method: "PATCH", body: {
       emoji: ob.emoji, color: ob.color, name: ob.name, birth_month: ob.bm ? Number(ob.bm) : null, birth_day: ob.bd ? Number(ob.bd) : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang, onboarded: true } })) };
     if (ob.photo?.startsWith("data:")) state.me = { ...state.me, ...(await api("/api/auth/me/avatar", { method: "PUT", body: { data: ob.photo } })) };
     else if (!ob.photo && state.me.avatar) state.me = { ...state.me, ...(await api("/api/auth/me/avatar", { method: "DELETE" })) };
-    obLive = false; store.set("ob-pending", null);
     welcome();
   } catch (e) { err(e.message); btn.disabled = false; }
 }
