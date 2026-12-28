@@ -4,7 +4,7 @@
 
 // ---------------- 状态 ----------------
 const state = {
-  me: null, config: null, cals: [], page: "calendar", cursor: null, sel: null, events: [], untagged: [],
+  me: null, config: null, cals: [], page: "calendar", cursor: null, sel: null, events: [],
   notes: { items: [], unread: 0, seen: Number(store.get("notes-seen") || 0) }, actUnread: 0, loadingMonth: false,
 };
 // 每个日历自己管理：这个日历的创建者或管理员
@@ -94,4 +94,3 @@ function pickAvatarPhoto() {
     inp.click();
   });
 }
-const untaggedEv = (e) => !e.template_id && !e.birthday_user_id && ymdIn(e.start) >= DASH_START;

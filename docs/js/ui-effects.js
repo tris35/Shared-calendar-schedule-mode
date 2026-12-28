@@ -61,7 +61,7 @@ function toast(msg, bad = false) {
 const fail = (e) => { toast(e.message || String(e), true); chime("bad"); };
 
 // ---------------- 点击波纹 ----------------
-const RIPPLE = "button,.btn,.nav-btn,.icon-btn,.lab,.tpl-btn,.cal-cell,.ev-row,.sw,.emo,.gear,.warn-bar,.linkish,.check";
+const RIPPLE = "button,.btn,.nav-btn,.icon-btn,.lab,.tpl-btn,.cal-cell,.ev-row,.sw,.emo,.gear,.linkish,.check";
 document.addEventListener("pointerdown", (e) => {
   const el = e.target.closest?.(RIPPLE);
   if (!el || el.disabled || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

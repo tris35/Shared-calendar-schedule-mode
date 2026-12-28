@@ -5,7 +5,8 @@ const eq = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringif
 const throws = (fn: () => unknown, msg: string) => { try { fn(); } catch (e) { if (String((e as Error).message).includes(msg)) return; throw e; } throw new Error(`expected error: ${msg}`); };
 const T = DEFAULT_TEMPLATES;
 
-Deno.test("新增活动一定要选模板", () => throws(() => resolveTicks({ title: "x" }, null, T, true), "请选择模板"));
+Deno.test("新增活动可以不选模板", () => eq(resolveTicks({ title: "x" }, null, T, true), { template_id: null, brand: null, soft: null, sales_type: null }));
+Deno.test("选了模板可以拿掉", () => eq(resolveTicks({ template_id: null }, { template_id: "photo", brand: "WM", soft: "all_soft" }, T), { template_id: null, brand: null, soft: null, sales_type: null }));
 Deno.test("选片：要勾品牌和 All Soft / Non-All Soft", () => {
   throws(() => resolveTicks({ template_id: "photo" }, null, T, true), "Legends 或 WM");
   throws(() => resolveTicks({ template_id: "photo", brand: "WM" }, null, T, true), "All Soft");
@@ -24,7 +25,7 @@ Deno.test("改标题不用重选模板；只改品牌会沿用旧的勾", () => 
   eq(resolveTicks({ brand: "WM" }, { template_id: "photo", brand: "Legends", soft: "non_all_soft" }, T),
     { template_id: "photo", brand: "WM", soft: "non_all_soft", sales_type: null });
 });
-Deno.test("Dashboard：未选模板的列出来、普通不算、手动数据取代那个月", () => {
+Deno.test("Dashboard：没选模板和普通都不算、手动数据取代那个月", () => {
   const rows = [
     { date: "2026-11-03", template_id: "photo", brand: "Legends", soft: "non_all_soft", person: "Tris", title: "a" },
     { date: "2026-11-04", template_id: null, person: "Tris · Google", title: "b" },
@@ -35,7 +36,7 @@ Deno.test("Dashboard：未选模板的列出来、普通不算、手动数据取
   const manual = [{ month: "2026-10", person: "Eve", brand: "WM", non_all_soft: 2, all_soft: 0, visit: 1, vc: 0 }];
   const { events, manualMonths } = buildEvents(rows, manual, T);
   eq(manualMonths, ["2026-10"]);
-  eq(events.filter((e) => e.date.startsWith("2026-11")).map((e) => [e.type, e.brand]), [["Non-All Soft", "Legends"], ["未选模板", ""], ["未选模板", ""]]);
+  eq(events.filter((e) => e.date.startsWith("2026-11")).map((e) => [e.type, e.brand]), [["Non-All Soft", "Legends"]]);
   eq(events.filter((e) => e.date.startsWith("2026-10")).map((e) => e.type), ["Non-All Soft", "Non-All Soft", "上门了解"]);
 });
 Deno.test("Rate：不能早于 2026-10-01，至少要有一个数字", () => {

@@ -55,7 +55,8 @@ check("日历列表有刚建的日历", ok(r) && (r.data.calendars || r.data).so
 r = await call(O, "POST", "events", { title: "", template_id: "normal", start: wall("2027-03-10", "10:00"), end: wall("2027-03-10", "11:00") });
 check("没写标题 → 挡下来", r.status === 400, r);
 r = await call(O, "POST", "events", { title: "X", start: wall("2027-03-10", "10:00"), end: wall("2027-03-10", "11:00") });
-check("没选模板 → 挡下来", r.status === 400, r);
+check("没选模板也可以建立", ok(r) && r.data.template_id == null, r);
+if (ok(r)) await call(O, "DELETE", `events/${r.data.id}`);
 r = await call(O, "POST", "events", { title: "X", template_id: "normal", start: wall("2027-03-10", "11:00"), end: wall("2027-03-10", "10:00") });
 check("结束比开始早 → 挡下来", r.status === 400, r);
 r = await call(O, "POST", "events", { title: "选片 Amy", template_id: "photo", brand: "Legends", soft: "all_soft", person_id: ownerId, start: wall("2027-03-10", "10:00"), end: wall("2027-03-10", "12:00"), location: "Studio A" });
