@@ -1,4 +1,4 @@
-// 平常每半天检查一次；有问题时每 15 分钟检查一次（排程每 15 分钟叫一次，用 healthDue 决定要不要真的检查）。看 Supabase / Cloudflare / GitHub 的状态页、资料库和照片空间；
+// 每 15 分钟检查一次（排程叫）。看 Supabase / Cloudflare / GitHub 的状态页、资料库和照片空间；
 // 有问题或维修 → 寄信给 ALERT_EMAIL（修好了再寄一次）；结果存在 kv "health"，App 用 /api/health 读来显示维修通知
 import * as db from "./db.mts";
 import { ALERT_EMAIL, alertOnce, mailReady, sendMail } from "./mail.mts";
@@ -133,11 +133,9 @@ export async function checkHealth(fetcher = fetchJson, now = Date.now()) {
   return { ...state, sent, db: dbBytes, photos: photoBytes };
 }
 
-/** 要不要检查：上次有问题 → 每次都查（15 分钟）；没问题 → 半天查一次 */
-export async function healthDue(now = Date.now()) {
-  const h = ((await db.getKv("health")) as any) || {};
-  if (!h.checked || (h.problems || []).length) return true;
-  return now - Date.parse(h.checked) >= 12 * 3600_000 - 5 * 60_000; // 少 5 分钟，排程晚一点也不会跳过一轮
+/** 要不要检查：每次都查（排程每 15 分钟一次）。结果只存一笔、每次覆盖，资料库不会越存越多 */
+export async function healthDue(_now = Date.now()) {
+  return true;
 }
 
 /** 给 App 看的（不用登录）：只给标题、服务名、影响程度，不给任何内部资料 */

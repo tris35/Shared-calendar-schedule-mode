@@ -66,13 +66,9 @@ await checkHealth(fetcher, NOW + 6300_000);
 ok(testOutbox.length === before + 1, "Database warning not repeated within a week");
 Deno.env.delete("DB_LIMIT_MB");
 
-// 7. 平常半天一次；有问题每 15 分钟
+// 7. 每 15 分钟都检查（结果存在 kv 的同一笔，每次覆盖）
 pages = {}; await checkHealth(fetcher, NOW + 7200_000);
-ok(!(await healthDue(NOW + 7200_000 + 900_000)), "No problem → not due 15 min later");
-ok(await healthDue(NOW + 7200_000 + 12 * 3600_000), "No problem → due after 12 hours");
-pages = { [SB]: { incidents: [inc("s9", "Database errors")], scheduled_maintenances: [] } };
-await checkHealth(fetcher, NOW + 9000_000);
-ok(await healthDue(NOW + 9000_000 + 900_000), "Problem → due again after 15 min");
+ok(await healthDue(NOW + 7200_000 + 900_000), "Checked again 15 min later");
 
 // 8. 信里写原因、影响的部分、App 会不会受影响、怎么解决；App 没用到的部分坏了 → 不给用户看
 await db.setKv("health", null); testOutbox.length = 0;
