@@ -1,5 +1,6 @@
 // 资料层：Supabase Postgres（Edge Function 会自动提供 SUPABASE_DB_URL）
 import pg from "pg";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "./env.mts";
 
 let _pool: pg.Pool | null = null;
@@ -12,14 +13,59 @@ function pool() {
   }
   return _pool;
 }
-// 统一用连接池执行参数化查询（$1, $2 …）
+// ---------- 交易（transaction）：几句 SQL 要一起成功、一起失败 ----------
+// 交易里面呼叫的所有 db 函数，自动用同一条连线（AsyncLocalStorage 记住现在的交易），不会有哪一句跑到交易外面。
+// 交易里不可以连网络（Google、寄信、照片空间、手机通知）：连线池只有 3 条，网络慢会卡住别人 → assertNoTx() 会直接报错。
+type TxStore = { client: pg.PoolClient; done: boolean; id: number };
+const txStore = new AsyncLocalStorage<TxStore>();
+let txSeq = 0;
+/** 现在是不是在交易里（测试用） */
+export const inTx = () => { const s = txStore.getStore(); return !!s && !s.done; };
+/** 网络呼叫前检查：交易里不可以连网络 */
+export function assertNoTx(what: string) {
+  if (inTx()) throw new Error(`交易里不可以连网络：${what}`);
+}
+// 统一执行参数化查询（$1, $2 …）：在交易里 → 用交易的连线；否则用连接池
 async function q(text: string, params: any[] = []): Promise<any[]> {
-  const r: any = await pool().query(text, params);
+  const s = txStore.getStore();
+  const r: any = s && !s.done ? await s.client.query(text, params) : await pool().query(text, params);
   return r.rows;
 }
+const toText = (strings: TemplateStringsArray) => strings.reduce((acc, s, i) => acc + s + (i < strings.length - 1 ? "$" + (i + 1) : ""), "");
 // sql`... ${value} ...` 自动变成参数化查询，防止 SQL 注入
-const sql = (strings: TemplateStringsArray, ...values: any[]) =>
-  q(strings.reduce((acc, s, i) => acc + s + (i < values.length ? "$" + (i + 1) : ""), ""), values);
+const sql = (strings: TemplateStringsArray, ...values: any[]) => q(toText(strings), values);
+
+/** 可以再试一次的资料库错误：等锁太久（55P03）、互相等待（40P01）、序列化失败（40001） */
+const retryable = (e: any) => ["55P03", "40P01", "40001"].includes(String(e?.code || ""));
+export class TxBusy extends Error { code = "tx_busy"; constructor() { super("资料正在被别人修改，请稍后再试"); } }
+/**
+ * 在一个交易里执行 fn。失败 → 全部复原；连线一定会还回去。
+ * 等锁最多 5 秒；等锁太久或互相等待 → 整个再试一次，还是不行 → TxBusy（回 503，网页会留着再送）。
+ * 不可以在交易里再开交易。
+ */
+export async function tx<T>(fn: () => Promise<T>, opts: { lockTimeout?: string; retry?: boolean } = {}): Promise<T> {
+  if (inTx()) throw new Error("交易里不可以再开交易");
+  for (let attempt = 0; ; attempt++) {
+    const client = await pool().connect();
+    const store: TxStore = { client, done: false, id: ++txSeq };
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL lock_timeout = '${opts.lockTimeout || "5s"}'`);
+      await client.query("SET LOCAL statement_timeout = '15s'");
+      const out = await txStore.run(store, fn);
+      await client.query("COMMIT");
+      return out;
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => {});
+      if (retryable(e) && attempt === 0 && opts.retry !== false) continue;
+      if (retryable(e)) throw new TxBusy();
+      throw e;
+    } finally {
+      store.done = true; // 交易结束后，在交易里开始的背景工作改用连接池
+      client.release();
+    }
+  }
+}
 
 const iso = (v: any) => (v == null || v === "" ? null : new Date(v).toISOString());
 // DATE 栏位（pg 读成当地午夜的 Date）→ "YYYY-MM-DD"
@@ -684,11 +730,37 @@ export async function getCalendar(id: number) {
 export async function listAllCalendars() {
   return sql`SELECT id, name, labels, label_names FROM calendars ORDER BY id`;
 }
-export async function createCalendar(name: string, ownerId: number, color: string | null = null) {
+/** HTTP 错误（交易里用：回滚后路由照这个状态回覆） */
+export class DbHttpError extends Error { constructor(public status: number, message: string, public code?: string) { super(message); } }
+/** 锁住几个帐号（一句、id 由小到大）。全部 PR3 交易都用这个顺序：帐号 → 日历 → 其他资料 */
+export async function lockUsers(ids: number[], mode: "SHARE" | "NO KEY UPDATE" | "UPDATE") {
+  const uniq = [...new Set(ids.filter((x) => Number.isInteger(x) && x > 0))].sort((a, b) => a - b);
+  if (!uniq.length) return [];
+  return q(`SELECT id, link_owner, onboarded, removed_at FROM users WHERE id = ANY($1::int[]) ORDER BY id FOR ${mode}`, [uniq]);
+}
+/** 锁住日历（不挡住新增成员时外键要的 KEY SHARE） */
+export async function lockCalendar(id: number) {
+  return (await sql`SELECT id, owner_id FROM calendars WHERE id = ${id} FOR NO KEY UPDATE`)[0] ?? null;
+}
+/** 这个日历里某个人现在的身份（锁住这一行）；不在 → null */
+export async function lockMember(calendarId: number, userId: number) {
+  return (await sql`SELECT user_id, role, (is_admin OR role = 'owner') AS admin FROM calendar_members WHERE calendar_id = ${calendarId} AND user_id = ${userId} FOR UPDATE`)[0] ?? null;
+}
+/**
+ * 建立日历：帐号检查、日历、创建者成员、「成员」名字、动态 → 一起成功或一起失败。
+ * 帐号用 FOR SHARE 锁住 → 「注册到一半就退出」要等这里做完，不会删掉帐号却留下日历。
+ */
+export async function createCalendar(name: string, ownerId: number, color: string | null = null, memberName: string | null = null) {
   const col = color && /^#[0-9a-f]{6}$/i.test(color) ? color : null;
-  const [c] = await sql`INSERT INTO calendars (name, owner_id, color) VALUES (${clean(name, 60) || "My calendar"}, ${ownerId}, ${col}) RETURNING id`;
-  await sql`INSERT INTO calendar_members (calendar_id, user_id, role) VALUES (${c.id}, ${ownerId}, 'owner') ON CONFLICT DO NOTHING`;
-  return c.id as number;
+  return tx(async () => {
+    const [u] = await lockUsers([ownerId], "SHARE");
+    if (!u || u.removed_at) throw new DbHttpError(409, "帐号已经不在");
+    const [c] = await sql`INSERT INTO calendars (name, owner_id, color) VALUES (${clean(name, 60) || "My calendar"}, ${ownerId}, ${col}) RETURNING id`;
+    await sql`INSERT INTO calendar_members (calendar_id, user_id, role) VALUES (${c.id}, ${ownerId}, 'owner')`;
+    if (memberName) await ensureMember(memberName, c.id);
+    await logActivity(c.id, ownerId, "calendar_created", null, null);
+    return c.id as number;
+  });
 }
 export async function renameCalendar(id: number, name: string) {
   const n = clean(name, 60);
@@ -759,6 +831,49 @@ export async function calendarOwnerEmails() {
 export async function calendarOwnerIds() {
   return (await sql`SELECT DISTINCT c.owner_id FROM calendars c JOIN users u ON u.id = c.owner_id WHERE u.removed_at IS NULL`).map((r: any) => r.owner_id as number);
 }
+const MEMBER_CHANGED = "成员已经变了，请重新整理";
+/**
+ * 成员的修改（改权限、移除、离开、管理员、批准申请）：锁住日历 → 锁住相关成员 → 在锁里重新检查权限 → 写入（一定要改到 1 行）→ 动态。
+ * 和「交出创建者」同一把日历锁，所以不会把创建者交给刚被移除的人。
+ */
+export async function changeMember(calendarId: number, byId: number, targetId: number,
+  kind: "role" | "remove" | "admin_on" | "admin_off" | "approve", opts: { role?: string; requestId?: number } = {}) {
+  return tx(async () => {
+    if (!(await lockCalendar(calendarId))) throw new DbHttpError(404, "找不到");
+    const ids = [...new Set([byId, targetId])].sort((a, b) => a - b);
+    const rows = new Map<number, any>();
+    for (const uid of ids) rows.set(uid, await lockMember(calendarId, uid));
+    const by = rows.get(byId), t = rows.get(targetId);
+    if (!by) throw new DbHttpError(403, "你已经不在这个日历");
+    const self = byId === targetId;
+    if (kind === "remove") {
+      if (!t) throw new DbHttpError(409, MEMBER_CHANGED, "member_changed");
+      if (t.role === "owner") throw new DbHttpError(409, self ? "日历创建者不能离开，请先交给别人" : "不能移除日历创建者", "member_changed");
+      if (!self) {
+        if (!by.admin) throw new DbHttpError(403, "只有管理员或日历创建者可以移除");
+        if (t.admin && by.role !== "owner") throw new DbHttpError(403, "只有日历创建者可以移除管理员");
+      }
+      const n = await sql`DELETE FROM calendar_members WHERE calendar_id = ${calendarId} AND user_id = ${targetId} AND role <> 'owner' RETURNING user_id`;
+      if (n.length !== 1) throw new DbHttpError(409, MEMBER_CHANGED, "member_changed");
+      return { name: (await sql`SELECT name FROM users WHERE id = ${targetId}`)[0]?.name || "" };
+    }
+    if (by.role !== "owner") throw new DbHttpError(403, "只有日历创建者可以设定");
+    if (kind === "approve") {
+      const d = (await sql`UPDATE admin_requests SET status = 'approved', decided_by = ${byId}, decided_at = NOW()
+        WHERE id = ${opts.requestId} AND calendar_id = ${calendarId} AND status = 'pending' AND user_id = ${targetId} RETURNING user_id`)[0];
+      if (!d) throw new DbHttpError(404, "找不到");
+    }
+    if (!t || t.role === "owner") throw new DbHttpError(409, MEMBER_CHANGED, "member_changed");
+    const n = kind === "role"
+      ? await sql`UPDATE calendar_members SET role = ${opts.role} WHERE calendar_id = ${calendarId} AND user_id = ${targetId} AND role <> 'owner' RETURNING user_id`
+      : await sql`UPDATE calendar_members SET is_admin = ${kind !== "admin_off"} WHERE calendar_id = ${calendarId} AND user_id = ${targetId} AND role <> 'owner' RETURNING user_id`;
+    if (n.length !== 1) throw new DbHttpError(409, MEMBER_CHANGED, "member_changed");
+    const name = (await sql`SELECT name FROM users WHERE id = ${targetId}`)[0]?.name || "";
+    if (kind === "admin_on" || kind === "approve") await logActivity(calendarId, byId, "admin_added", name, null);
+    if (kind === "admin_off") await logActivity(calendarId, byId, "admin_removed", name, null);
+    return { name };
+  });
+}
 export async function setCalendarRole(id: number, userId: number, role: string) {
   return (await sql`UPDATE calendar_members SET role = ${role} WHERE calendar_id = ${id} AND user_id = ${userId} AND role <> 'owner' RETURNING user_id`).length > 0;
 }
@@ -791,6 +906,22 @@ export async function markInviteUsed(token: string, userId: number) {
 }
 export async function revokeInvites(calendarId: number) {
   await sql`UPDATE calendar_invites SET revoked = TRUE WHERE calendar_id = ${calendarId}`;
+}
+/** 用邀请加入：帐号检查、邀请（还有效）、成员、「成员」名字、动态 → 同一个交易。回 { already } */
+export async function joinWithInvite(token: string, userId: number, memberName: string) {
+  return tx(async () => {
+    const [u] = await lockUsers([userId], "SHARE");
+    if (!u || u.removed_at) throw new DbHttpError(409, "帐号已经不在");
+    const inv: any = (await sql`SELECT calendar_id, role FROM calendar_invites WHERE token = ${token} AND NOT revoked AND used_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) FOR UPDATE`)[0];
+    if (!inv) throw new DbHttpError(404, "邀请连结无效或已经失效");
+    if (!(await lockCalendar(inv.calendar_id))) throw new DbHttpError(404, "邀请连结无效或已经失效");
+    const already = !!(await lockMember(inv.calendar_id, userId));
+    await sql`UPDATE calendar_invites SET used_by = ${userId}, used_at = NOW() WHERE token = ${token}`;
+    await joinCalendar(inv.calendar_id, userId, inv.role);
+    await ensureMember(memberName, inv.calendar_id);
+    if (!already) await logActivity(inv.calendar_id, userId, "joined", null, null);
+    return { already };
+  });
 }
 export async function joinCalendar(calendarId: number, userId: number, role: string) {
   // 已经是成员：保留比较高的权限
@@ -854,14 +985,43 @@ export async function setProfile(id: number, p: { name?: string; emoji?: string 
   return getUser(id);
 }
 // ---- 注册到一半就退出：帐号不算数（还没完成第一次设定、没有加入任何日历） ----
+/**
+ * 删掉没完成注册的帐号。先锁住帐号（FOR UPDATE）→ 正在建立 / 加入日历的要先做完；再重新看有没有日历。
+ * 回 { deleted, reason }：gone / removed（管理员移除的，资料要保留，绝不删）/ onboarded / has_calendar
+ */
+export async function cancelSignupTx(id: number): Promise<{ deleted: boolean; reason: string }> {
+  return tx(async () => {
+    const [u] = await lockUsers([id], "UPDATE");
+    if (!u) return { deleted: false, reason: "gone" };
+    if (u.removed_at) return { deleted: false, reason: "removed" };
+    if (u.onboarded) return { deleted: false, reason: "onboarded" };
+    if ((await sql`SELECT 1 FROM calendar_members WHERE user_id = ${id} LIMIT 1`).length) return { deleted: false, reason: "has_calendar" };
+    if (!(await sql`DELETE FROM users WHERE id = ${id} RETURNING id`).length) return { deleted: false, reason: "unknown" }; // 没删到（例如资料库挡住）
+    return { deleted: true, reason: "deleted" };
+  });
+}
 export async function cancelSignup(id: number) {
-  return (await sql`DELETE FROM users WHERE id = ${id} AND NOT onboarded AND removed_at IS NULL
-    AND NOT EXISTS (SELECT 1 FROM calendar_members WHERE user_id = ${id}) RETURNING id`).length > 0;
+  return (await cancelSignupTx(id)).deleted;
 }
 /** 注册后超过 1 小时还没完成设定的帐号（例如手机没电、网页没正常关掉） → 删掉（Gmail 空出来，可以重新注册） */
 export async function dropUnfinishedSignups() {
-  return (await sql`DELETE FROM users u WHERE NOT u.onboarded AND u.removed_at IS NULL AND u.created_at < NOW() - INTERVAL '1 hour'
-    AND NOT EXISTS (SELECT 1 FROM calendar_members WHERE user_id = u.id) RETURNING id`).length;
+  const ids = (await sql`SELECT id FROM users u WHERE NOT u.onboarded AND u.removed_at IS NULL AND u.created_at < NOW() - INTERVAL '1 hour'
+    AND NOT EXISTS (SELECT 1 FROM calendar_members WHERE user_id = u.id) ORDER BY id LIMIT 50`).map((r: any) => Number(r.id));
+  let deleted = 0, skipped = 0, failed = 0;
+  for (const id of ids) {
+    try {
+      // 每个帐号自己一个交易；正在建立 / 加入日历（锁住了）→ 这次跳过
+      const done = await tx(async () => {
+        const [u] = await sql`SELECT onboarded, removed_at, created_at < NOW() - INTERVAL '1 hour' AS old FROM users WHERE id = ${id} FOR UPDATE SKIP LOCKED`;
+        if (!u || u.onboarded || u.removed_at || !u.old) return false;
+        if ((await sql`SELECT 1 FROM calendar_members WHERE user_id = ${id} LIMIT 1`).length) return false;
+        return (await sql`DELETE FROM users WHERE id = ${id} RETURNING id`).length > 0;
+      });
+      if (done) deleted++; else skipped++;
+    } catch (e) { failed++; console.error(`[没完成的注册] id=${id}`, e); }
+  }
+  if (failed) console.error(`[没完成的注册] deleted=${deleted} skipped=${skipped} failed=${failed}`);
+  return deleted;
 }
 // ---- 导览：看过哪一页的（photo / sales / rates） ----
 export async function addTourSeen(id: number, page: string) {
@@ -897,6 +1057,7 @@ export async function linkUserForNew(userId: number, calendarId: number) {
 }
 async function ensureLinkUser(ownerId: number, calendarId: number) {
   const email = `link-${ownerId}-${calendarId}@sync.invalid`;
+  // 交易里（交出创建者）：已经有这个同步帐号 → 已经在一开始锁住了；新建的别人看不到，不会乱了锁的顺序
   const [u] = await sql`INSERT INTO users (email, name, password_hash, lang, onboarded, link_owner)
     SELECT ${email}, o.name, '!', o.lang, TRUE, o.id FROM users o WHERE o.id = ${ownerId}
     ON CONFLICT (email) DO UPDATE SET link_owner = EXCLUDED.link_owner RETURNING id`;
@@ -907,10 +1068,37 @@ async function ensureLinkUser(ownerId: number, calendarId: number) {
  * 原本的人如果有这个日历的 Google 同步，也一起交给对方（同一个 Gmail 继续同步，不用重新连接、不会重复）。
  */
 export async function transferCalendar(calendarId: number, fromId: number, toId: number): Promise<number | null> {
-  const src = await linkUserFor(fromId, calendarId);
-  await sql`UPDATE calendar_members SET role = 'owner' WHERE calendar_id = ${calendarId} AND user_id = ${toId}`;
-  await sql`UPDATE calendar_members SET role = 'editor' WHERE calendar_id = ${calendarId} AND user_id = ${fromId}`;
+  // 先（不锁）看会用到哪些帐号 → 一次锁住（id 由小到大）→ 再看一次；变了 → 重来一次，还是变 → 409
+  const destMail = `link-${toId}-${calendarId}@sync.invalid`;
+  const need = async () => {
+    const src = await linkUserFor(fromId, calendarId);
+    const ex = (await sql`SELECT id FROM users WHERE email = ${destMail}`)[0];
+    return { src, ex: ex ? Number(ex.id) : null };
+  };
+  for (let round = 0; ; round++) {
+    const r = await tx(async () => {
+      const before = await need();
+      await lockUsers([fromId, toId, before.src ?? 0, before.ex ?? 0], "NO KEY UPDATE");
+      const after = await need();
+      if (after.src !== before.src || after.ex !== before.ex) return { retry: true as const };
+      if (!(await lockCalendar(calendarId))) throw new DbHttpError(404, "找不到");
+      const f = await lockMember(calendarId, fromId), t = await lockMember(calendarId, toId);
+      if (!f || f.role !== "owner") throw new DbHttpError(403, "只有日历拥有者可以这样做");
+      if (!t || toId === fromId) throw new DbHttpError(409, "请选择这个日历里的另一个人", "member_changed");
+      return { moved: await transferLocked(calendarId, fromId, toId, after.src) };
+    });
+    if (!("retry" in r)) return r.moved;
+    if (round >= 1) throw new DbHttpError(409, "请再试一次");
+  }
+}
+async function transferLocked(calendarId: number, fromId: number, toId: number, src: number | null): Promise<number | null> {
+  // 先降、再升（一个日历只能有一个创建者：资料库每句都检查）；一定要各改到 1 行
+  if ((await sql`UPDATE calendar_members SET role = 'editor', is_admin = TRUE WHERE calendar_id = ${calendarId} AND user_id = ${fromId} AND role = 'owner' RETURNING 1`).length !== 1
+    || (await sql`UPDATE calendar_members SET role = 'owner' WHERE calendar_id = ${calendarId} AND user_id = ${toId} RETURNING 1`).length !== 1)
+    throw new DbHttpError(409, MEMBER_CHANGED, "member_changed");
   await sql`UPDATE calendars SET owner_id = ${toId} WHERE id = ${calendarId}`;
+  const toName = (await sql`SELECT name FROM users WHERE id = ${toId}`)[0]?.name || "";
+  await logActivity(calendarId, fromId, "calendar_transferred", toName, null);
   if (!src) return null;
   if (src !== fromId) { await sql`UPDATE users SET link_owner = ${toId} WHERE id = ${src}`; return src; } // 同步帐号：换主人就好
   // 对方自己已经连了别的日历 → 搬到对方这个日历专用的同步帐号
@@ -1194,4 +1382,84 @@ export async function dropOpKey(userId: number, key: string) {
 }
 export async function cleanOpKeys() {
   await q(`DELETE FROM op_keys WHERE created_at < now() - interval '24 hours'`);
+}
+
+// ---------- Google 授权：版本、每次连接、要撤销的 token（PR3） ----------
+// 锁的顺序：日历 → 授权版本（google_oauth_state）→ 这一次连接（google_oauth_attempts）→ 其他
+async function lockOAuthState(userId: number) {
+  await sql`INSERT INTO google_oauth_state (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`;
+  return Number((await sql`SELECT gen FROM google_oauth_state WHERE user_id = ${userId} FOR UPDATE`)[0].gen);
+}
+/** 开始一次连接：版本 +1（比较旧、还没完成的连接都失效，不能盖掉新的），记下这一次 */
+export async function startOAuthAttempt(userId: number, gmailLc: string, calendarId: number | null = null) {
+  return tx(async () => {
+    const gen = (await lockOAuthState(userId)) + 1;
+    await sql`UPDATE google_oauth_state SET gen = ${gen} WHERE user_id = ${userId}`;
+    await sql`UPDATE google_oauth_attempts SET status = 'expired', finished_at = now() WHERE user_id = ${userId} AND status = 'started'`;
+    const [a] = await sql`INSERT INTO google_oauth_attempts (user_id, gen, gmail_lc, calendar_id) VALUES (${userId}, ${gen}, ${gmailLc}, ${calendarId}) RETURNING id`;
+    return Number(a.id);
+  });
+}
+/** 这一次连接现在的状态（不锁；只用来决定要不要去换 token） */
+export async function getOAuthAttempt(id: number) {
+  return (await sql`SELECT a.*, s.gen AS cur_gen FROM google_oauth_attempts a LEFT JOIN google_oauth_state s ON s.user_id = a.user_id WHERE a.id = ${id}`)[0] ?? null;
+}
+/** 交易里：锁住版本 → 锁住这一次；还有效（started、版本一样）→ true */
+export async function lockAttemptValid(userId: number, attemptId: number) {
+  const gen = await lockOAuthState(userId);
+  const a = (await sql`SELECT status, gen, user_id FROM google_oauth_attempts WHERE id = ${attemptId} FOR UPDATE`)[0];
+  return !!a && Number(a.user_id) === userId && a.status === "started" && Number(a.gen) === gen;
+}
+/** 只改还在 started 的（重复呼叫不会改两次） */
+export async function finishAttempt(attemptId: number, status: "committed" | "failed" | "late_result_queued", fromStatuses = ["started"]) {
+  return (await sql`UPDATE google_oauth_attempts SET status = ${status}, finished_at = now() WHERE id = ${attemptId} AND status = ANY(${fromStatuses}::text[]) RETURNING id`).length > 0;
+}
+/** 中断连结（交易里）：版本 +1、还没完成的连接全部失效、旧 token 排进撤销、删掉连结 → 一起 */
+export async function expireOAuthForDisconnect(userId: number) {
+  const gen = (await lockOAuthState(userId)) + 1;
+  await sql`UPDATE google_oauth_state SET gen = ${gen} WHERE user_id = ${userId}`;
+  await sql`SELECT id FROM google_oauth_attempts WHERE user_id = ${userId} AND status = 'started' ORDER BY id FOR UPDATE`;
+  await sql`UPDATE google_oauth_attempts SET status = 'expired', finished_at = now() WHERE user_id = ${userId} AND status = 'started'`;
+  return (await sql`SELECT * FROM google_links WHERE user_id = ${userId} FOR UPDATE`)[0] ?? null;
+}
+/** 中断时要处理哪些连结帐号：已经有连结的那个，加上这个日历还没完成的连接（自己或自己的同步帐号） */
+export async function disconnectTargets(ownerId: number, calendarId: number, linked: number | null) {
+  const rows = await sql`SELECT DISTINCT a.user_id FROM google_oauth_attempts a JOIN users u ON u.id = a.user_id
+    WHERE a.status = 'started' AND a.calendar_id = ${calendarId} AND (a.user_id = ${ownerId} OR u.link_owner = ${ownerId})`;
+  return [...new Set([...(linked ? [linked] : []), ...rows.map((r: any) => Number(r.user_id))])].sort((a, b) => a - b);
+}
+/** 排进撤销（同一个 token 只排一次）。true = 新排的 */
+export async function insertRevoke(r: { fp: string; enc: string; gmail: string; source: string; attemptId?: number | null; delayMin?: number }) {
+  return (await sql`INSERT INTO google_revoke_outbox (token_fp, token_enc, gmail_lc, source, attempt_id, next_try_at)
+    VALUES (${r.fp}, ${r.enc}, ${r.gmail.toLowerCase()}, ${r.source}, ${r.attemptId ?? null}, now() + make_interval(mins => ${r.delayMin ?? 20}))
+    ON CONFLICT (token_fp) DO NOTHING RETURNING id`).length > 0;
+}
+/** 领取到期的（一句完成；两个 worker 同时领也不会领到同一笔）；租约过期的 processing 也可以重新领 */
+export async function claimRevokes(owner: string, limit = 5, leaseSec = 120) {
+  return q(`UPDATE google_revoke_outbox SET status = 'processing', lease_owner = $1, lease_until = now() + make_interval(secs => $3), attempts = attempts + 1
+    WHERE id IN (SELECT id FROM google_revoke_outbox
+      WHERE (status = 'pending' AND next_try_at <= now()) OR (status = 'processing' AND lease_until < now())
+      ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED)
+    RETURNING id, token_enc, gmail_lc, attempts`, [owner, limit, leaseSec]);
+}
+/** 这个 Gmail 现在还在用吗（有连结 → 不能撤销：Google 会连现在的连结一起撤销）；有 15 分钟内还没完成的连接 → 晚点再看 */
+export async function gmailInUse(gmailLc: string) {
+  const link = (await sql`SELECT 1 FROM google_links WHERE lower(gmail) = ${gmailLc} LIMIT 1`).length > 0;
+  const pending = (await sql`SELECT 1 FROM google_oauth_attempts WHERE gmail_lc = ${gmailLc} AND status = 'started' AND created_at > now() - interval '15 minutes' LIMIT 1`).length > 0;
+  return { link, pending };
+}
+/** 结果：只有自己领的（租约还是自己的）才写 */
+export async function finishRevoke(id: number, owner: string, done: boolean, result: string, retryMin = 0) {
+  return (done
+    ? await sql`UPDATE google_revoke_outbox SET status = 'done', result = ${result}, token_enc = NULL, done_at = now(), lease_owner = NULL, lease_until = NULL
+        WHERE id = ${id} AND status = 'processing' AND lease_owner = ${owner} RETURNING id`
+    : await sql`UPDATE google_revoke_outbox SET status = 'pending', result = ${result}, next_try_at = now() + make_interval(mins => ${retryMin}), lease_owner = NULL, lease_until = NULL
+        WHERE id = ${id} AND status = 'processing' AND lease_owner = ${owner} RETURNING id`).length > 0;
+}
+/** 做完 30 天以上的撤销记录、连接记录：删掉 */
+export async function cleanOAuthHistory() {
+  await sql`DELETE FROM google_revoke_outbox WHERE status = 'done' AND done_at < now() - interval '30 days'`;
+  await sql`DELETE FROM google_oauth_attempts WHERE status <> 'started' AND created_at < now() - interval '30 days'
+    AND NOT EXISTS (SELECT 1 FROM google_revoke_outbox o WHERE o.attempt_id = google_oauth_attempts.id AND o.status <> 'done')`;
+  await sql`UPDATE google_oauth_attempts SET status = 'expired', finished_at = now() WHERE status = 'started' AND created_at < now() - interval '1 day'`;
 }

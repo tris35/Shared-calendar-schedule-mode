@@ -7,6 +7,7 @@
 //   /api/cron/google-pull     资料库排程：从 Google 日历读回变更
 //   /api/cron/health          每 15 分钟：Supabase / Cloudflare / GitHub 状态页、空间 → 寄信
 //   /api/health               App 的维修通知（不用登录）
+import { processRevokes } from "./lib/revoke.mts";
 import { sendDueReminders } from "./lib/push.mts";
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -57,6 +58,7 @@ async function repeats() {
 async function purgeTrash() {
   try { for (const k of await db.purgeTrash()) await deletePhotoData(k); } catch (e) { console.error("[回收站]", e); }
   try { await db.dropUnfinishedSignups(); } catch (e) { console.error("[没完成的注册]", e); }
+  try { await db.cleanOAuthHistory(); } catch (e) { console.error("[Google 授权记录]", e); }
 }
 
 async function cronAllowed(req: Request) {
@@ -84,7 +86,10 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "google-pull") { await pullAll(mainUrl("")); await birthdays(); await repeats(); await purgeTrash(); await backupPhotos().catch((e) => console.error("[照片备份]", e)); res = Response.json({ ok: true }); }
       else if (seg[2] === "backup") { await backupPhotos(true).catch((e) => console.error("[照片备份]", e)); res = Response.json(await saveBackup()); } // 每个星期一早上 3 点（马来西亚时间）
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
-      else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
+      else if (seg[2] === "warm") { // 每分钟叫醒一次，保存时不用等伺服器启动；顺便撤销到期的 Google 授权（每次最多 5 个）
+        const revoked = await processRevokes().catch((e) => { console.error("[撤销]", e); return null; });
+        res = Response.json({ ok: true, revoked });
+      }
       else if (seg[2] === "health") { await db.cleanOpKeys().catch((e) => console.error("[op-key]", e)); res = Response.json((await healthDue()) ? await checkHealth() : { skipped: true }); } // 每 15 分钟检查一次
       else if (seg[2] === "reminders") res = Response.json(await sendDueReminders(mainUrl(""))); // 每分钟：到时间的提醒送到手机
       // 维护用（要 cron key）：和「设置」里取消勾选一样（只拿掉对应，App 活动保留，那个 Google 日历不动）

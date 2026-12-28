@@ -2,6 +2,7 @@
 // 搬家期间：R2 里找不到的旧照片，会再去 Supabase 找
 import { AwsClient } from "aws4fetch";
 import { env } from "./env.mts";
+import { assertNoTx } from "./db.mts";
 
 // ---------- Cloudflare R2（S3 介面） ----------
 let r2c: AwsClient | null = null;
@@ -24,6 +25,7 @@ function storage() {
 const localPath = (key: string) => `${env("LOCAL_PHOTO_DIR")}/${key.replace(/[^\w.-]/g, "_")}`;
 
 export async function putPhoto(key: string, data: ArrayBuffer, mime: string) {
+  assertNoTx("照片空间");
   const r = r2();
   if (r) {
     const res = await r.aws.fetch(r.url(r.bucket, key), { method: "PUT", headers: { "Content-Type": mime }, body: data });
@@ -62,6 +64,7 @@ export async function getPhotoData(key: string): Promise<ArrayBuffer | null> {
 }
 
 export async function deletePhotoData(key: string) {
+  assertNoTx("照片空间");
   const r = r2();
   if (r) await r.aws.fetch(r.url(r.bucket, key), { method: "DELETE" }).catch(() => {});
   const s = storage();
@@ -79,6 +82,7 @@ async function ensureBackupBucket(s: { headers: Record<string, string> }) {
   bucketReady = true;
 }
 export async function backupPhoto(key: string) {
+  assertNoTx("照片空间");
   const r = r2();
   if (r) { // R2 里复制到备份 bucket（伺服器内复制，不用下载）
     const res = await r.aws.fetch(r.url(r.backup, key), { method: "PUT", headers: { "x-amz-copy-source": `/${r.bucket}/${encodeURIComponent(key)}` } });

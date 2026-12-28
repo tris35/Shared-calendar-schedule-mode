@@ -13,6 +13,7 @@ export function mailReady() {
   return !!((env("GMAIL_USER") || "").trim() && (env("GMAIL_APP_PASSWORD") || "").trim());
 }
 export async function sendMail(to: string | string[], subject: string, text: string, html?: string, attachments?: { filename: string; content: Uint8Array; contentType: string }[]) {
+  db.assertNoTx("寄信");
   if (testMode()) { testOutbox.push({ to: Array.isArray(to) ? to : [to], subject, text, attachments }); return; }
   const gUser = (env("GMAIL_USER") || "").trim(), gPass = (env("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
   if (!gUser || !gPass) throw new Error("mail not configured");

@@ -208,11 +208,10 @@ export async function handleApi(req: Request): Promise<Response> {
       // 注册到一半按「返回登录」→ 这个帐号不算注册（只限还没完成设定的帐号）
       if (seg[1] === "me" && !seg[2] && method === "DELETE") {
         if (me.onboarded) throw new Error("帐号已经完成设定，不能这样删除");
-        if (await db.cancelSignup(me.id)) return Response.json({ ok: true });
-        // 没有删 → 说清楚原因；只有真的已经在某个日历里才回 has_calendar
-        const now: any = await db.getUser(me.id);
-        const reason = !now ? "gone" : now.onboarded ? "onboarded" : (await db.listMyCalendars(me.id)).length ? "has_calendar" : "unknown";
-        return Response.json({ ok: false, reason });
+        // 同一个交易里锁住帐号再决定（不会删了帐号却刚好有人建好日历）；被管理员移除的帐号资料要保留 → 网页看到 gone
+        const r = await db.cancelSignupTx(me.id);
+        if (r.deleted) return Response.json({ ok: true });
+        return Response.json({ ok: false, reason: r.reason === "removed" ? "gone" : r.reason });
       }
       if (seg[1] === "me" && seg[2] === "avatar" && method === "PUT") {
         const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(String((await body()).data || ""));
@@ -590,9 +589,8 @@ export async function handleApi(req: Request): Promise<Response> {
       if (!seg[1] && method === "GET") return Response.json({ current: calId, calendars: myCals.map((c) => ({ id: c.id, name: c.name, color: c.color || null, role: c.role, members: c.member_count })) });
       if (!seg[1] && method === "POST") { // 另外建立一个新日历
         const nb = await body();
-        const nid = await db.createCalendar(String(nb.name || ""), me.id, nb.color ? String(nb.color) : null);
-        await db.ensureMember(me.name, nid);
-        await db.logActivity(nid, me.id, "calendar_created", null, null);
+        // 日历、创建者、成员名字、动态：同一个交易（全部成功或全部没有）
+        const nid = await db.createCalendar(String(nb.name || ""), me.id, nb.color ? String(nb.color) : null, me.name);
         for (const eid of await db.ensureBirthdays(await tzOf(), birthdayLabel(await db.listMyCalendars(me.id)), me.id)) sync(eid);
         return Response.json({ id: nid });
       }
@@ -605,29 +603,26 @@ export async function handleApi(req: Request): Promise<Response> {
       if (seg[2] === "transfer" && method === "POST") {
         ownerOnly();
         const to = Number((await body()).userId);
-        const target: any = (await db.listCalendarPeople(cid)).find((u: any) => u.id === to);
-        if (!target || to === me.id) throw new Error("请选择这个日历里的另一个人");
+        if (!Number.isInteger(to) || to === me.id) throw new Error("请选择这个日历里的另一个人");
+        // 交易里：锁住帐号和日历，再检查一次（自己还是创建者、对方还在）；自己变成管理员、动态也在同一个交易
         const moved = await db.transferCalendar(cid, me.id, to);
-        await db.setCalendarAdmin(cid, me.id, true); // 交出去以后自己还是这个日历的管理员
         if (moved) later(ensureWatch(moved, siteUrl));
         await db.notify([to], "transfer", `${me.name} 把「${(myCals.find((c) => c.id === cid) || {}).name || ""}」的创建者${moved ? "和 Google 同步" : ""}交给了你`, `transfer:${cid}`);
-        await db.logActivity(cid, me.id, "calendar_transferred", target.name, null);
         return Response.json({ ok: true, google: !!moved });
       }
       if (seg[2] === "people" && method === "GET") return Response.json(await db.listCalendarPeople(cid));
       if (seg[2] === "people" && seg[3] && method === "PATCH") {
         ownerOnly();
         const nr = (await body()).role === "viewer" ? "viewer" : "editor";
-        return Response.json({ ok: await db.setCalendarRole(cid, Number(seg[3]), nr) });
+        await db.changeMember(cid, me.id, Number(seg[3]), "role", { role: nr }); // 在锁里再检查一次
+        return Response.json({ ok: true });
       }
       if (seg[2] === "people" && seg[3] && method === "DELETE") {
         const uid = Number(seg[3]);
-        if (uid !== me.id) { // 自己可以离开；移除别人：创建者，或管理员（管理员不能移除其他管理员）
-          if (!adminIn(cid)) throw new HttpError(403, "只有管理员或日历创建者可以移除");
-          const u: any = (await db.listCalendarPeople(cid)).find((x: any) => x.id === uid);
-          if (u?.admin && role !== "owner") throw new HttpError(403, "只有日历创建者可以移除管理员");
-        }
-        return Response.json({ ok: await db.removeCalendarMember(cid, uid) });
+        if (uid !== me.id && !adminIn(cid)) throw new HttpError(403, "只有管理员或日历创建者可以移除");
+        // 自己可以离开；移除别人：创建者，或管理员（管理员不能移除其他管理员）→ 在锁里再检查一次
+        await db.changeMember(cid, me.id, uid, "remove");
+        return Response.json({ ok: true });
       }
       // 邀请连结（可以编辑 / 只能查看）：只有管理员可以产生，3 天有效；管理员可以让旧连结全部失效
       // 邀请：可以编辑的人都可以（只能查看的不行）；只给一个 Gmail 用
@@ -665,12 +660,9 @@ export async function handleApi(req: Request): Promise<Response> {
       if (inv.email && String(inv.email).toLowerCase() !== String(me.email).toLowerCase()) throw new HttpError(403, "这个邀请不是给你的");
       if (method === "GET") return Response.json({ calendar: inv.calendar_name, role: inv.role });
       if (method === "POST") {
-        await db.markInviteUsed(token, me.id);
-        const already = roleIn(inv.calendar_id);
-        await db.joinCalendar(inv.calendar_id, me.id, inv.role);
-        await db.ensureMember(me.name, inv.calendar_id);
+        // 邀请（还有效）、成员、成员名字、动态：同一个交易
+        const { already } = await db.joinWithInvite(token, me.id, me.name);
         if (!already) {
-          await db.logActivity(inv.calendar_id, me.id, "joined", null, null);
           for (const eid of await db.ensureBirthdays(await tzOf(), birthdayLabel(await db.listMyCalendars(me.id)), me.id)) sync(eid);
         }
         return Response.json({ id: inv.calendar_id, name: inv.calendar_name, role: inv.role });
@@ -737,12 +729,8 @@ export async function handleApi(req: Request): Promise<Response> {
         mustCalAdmin();
         const uid = Number(seg[1]);
         if (uid === me.id) throw new Error("不能移除自己");
-        const u: any = (await db.listCalendarPeople(calId)).find((x: any) => x.id === uid);
-        if (!u) notFound();
-        if (u.role === "owner") throw new Error("不能移除日历创建者");
-        if (u.admin && cur.role !== "owner") throw new HttpError(403, "只有日历创建者可以移除管理员");
-        // 只移出这个日历：帐号还在，其他日历不受影响；他写过的活动、留言都留着
-        await db.removeCalendarMember(calId, uid);
+        // 只移出这个日历：帐号还在，其他日历不受影响；他写过的活动、留言都留着（在锁里再检查一次）
+        const u = await db.changeMember(calId, me.id, uid, "remove");
         await act("person_removed", u.name);
         return Response.json({ ok: true });
       }
@@ -800,7 +788,8 @@ export async function handleApi(req: Request): Promise<Response> {
         if (taken) throw new HttpError(409, `${gmail} 已经由 ${taken.name} 连接到另一个日历`);
         return Response.json({ url: await authUrl(siteUrl, uid, gmail, calId) });
       }
-      if (seg[1] === "disconnect" && method === "POST") { if (gu) await disconnect(gu); return Response.json({ ok: true }); }
+      // 中断：已经连好的，和还在连接中的（还没存连结）都要停掉 → 之后回调也不能存回来
+      if (seg[1] === "disconnect" && method === "POST") { for (const u of await db.disconnectTargets(me.id, calId, gu)) await disconnect(u); return Response.json({ ok: true }); }
       if (!gu) { if (seg[1] === "calendars" && method === "GET") return Response.json([]); if (seg[1] === "pull") return Response.json({ skipped: true }); throw new Error("这个日历还没连接 Google 日历"); }
       // 我的 Google「我的日历」清单，和每个日历是否同步（勾选）
       if (seg[1] === "calendars" && !seg[2] && method === "GET") return Response.json(await listSyncCalendars(gu));
@@ -838,12 +827,12 @@ export async function handleApi(req: Request): Promise<Response> {
       if (seg[1] === "requests" && seg[2] && method === "POST") {
         mustOwner();
         const approve = !!(await body()).approve;
-        const d: any = await db.decideAdminRequest(Number(seg[2]), approve, me.id, calId);
-        if (!d) notFound();
         if (approve) {
-          await db.setCalendarAdmin(calId, d.user_id, true);
-          await act("admin_added", (await db.getUser(d.user_id))?.name || "");
-        }
+          // 批准：申请还在等、申请人还在日历里 → 设成管理员；同一个交易（在锁里再检查一次）
+          const pend: any = (await db.listAdminRequests(calId)).find((x: any) => Number(x.id) === Number(seg[2]));
+          if (!pend) notFound();
+          await db.changeMember(calId, me.id, Number(pend.user_id), "approve", { requestId: Number(seg[2]) });
+        } else if (!(await db.decideAdminRequest(Number(seg[2]), false, me.id, calId))) notFound();
         await db.readNotificationsByRef(`admin_request:${seg[2]}`);
         return Response.json({ ok: true, requests: await withAvatar(await db.listAdminRequests(calId), "user_id") });
       }
@@ -856,11 +845,8 @@ export async function handleApi(req: Request): Promise<Response> {
       if (seg[1] === "list" && seg[2] && (method === "PUT" || method === "DELETE")) {
         mustOwner();
         const uid = Number(seg[2]);
-        const u: any = (await db.listCalendarPeople(calId)).find((x: any) => x.id === uid);
-        if (!u || u.role === "owner") notFound();
-        const on = method === "PUT";
-        await db.setCalendarAdmin(calId, uid, on);
-        await act(on ? "admin_added" : "admin_removed", u.name);
+        if (!(await db.listCalendarPeople(calId)).some((x: any) => x.id === uid && x.role !== "owner")) notFound();
+        await db.changeMember(calId, me.id, uid, method === "PUT" ? "admin_on" : "admin_off"); // 在锁里再检查一次；动态在同一个交易
         return Response.json({ ok: true });
       }
     }
@@ -895,8 +881,11 @@ export async function handleApi(req: Request): Promise<Response> {
 
     return notFound();
   } catch (err: any) {
-    const status = err instanceof HttpError || err instanceof AuthError ? err.status : isDbDown(err) ? 503 : 400;
-    if (!(err instanceof HttpError) && !(err instanceof AuthError)) console.error(err);
-    return Response.json({ error: tr(isDbDown(err) ? "系统维修中，请稍后再试" : String(err?.message || err), lang), ...(err instanceof HttpError && err.code ? { code: err.code } : {}) }, { status });
+    // 交易里的错误（db.DbHttpError）和路由的 HttpError 一样处理；资料正在被别人修改（db.TxBusy）→ 503，网页会留着再送
+    const known = err instanceof HttpError || err instanceof AuthError || err instanceof db.DbHttpError;
+    const status = known ? err.status : err instanceof db.TxBusy ? 503 : isDbDown(err) ? 503 : 400;
+    if (!known) console.error(err);
+    const code = (err instanceof HttpError || err instanceof db.DbHttpError) && err.code ? err.code : err instanceof db.TxBusy ? "tx_busy" : null;
+    return Response.json({ error: tr(isDbDown(err) ? "系统维修中，请稍后再试" : String(err?.message || err), lang), ...(code ? { code } : {}) }, { status, ...(err instanceof db.TxBusy ? { headers: { "Retry-After": "3" } } : {}) });
   }
 }
