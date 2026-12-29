@@ -1,6 +1,6 @@
 {
   "appId": "com.thelegend.calendar",
-  "appName": "The Legend",
+  "appName": "The Legend Wedding Calendar",
   "webDir": "www",
   "server": {
     "url": "https://tris35.github.io/Shared-calendar-schedule-mode/index.html",

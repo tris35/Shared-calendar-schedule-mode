@@ -53,7 +53,8 @@ async function openSettings(sec = "profile") {
     if (isNative()) {
       // Android App：提醒由手机自己响，不用网页通知
       $("#s-push", d).hidden = true; $("#s-native", d).hidden = false;
-      const st = () => nativeStatusText().then((x) => ($("#s-nat-st", d).textContent = x));
+      // 通知、后台、闹钟都允许了 → 不显示「设定提醒」
+      const st = () => nativeStatus().then((s) => { $("#s-nat-st", d).textContent = s.text; $("#s-nat-setup", d).hidden = s.ok; });
       st();
       $("#s-nat-setup", d).onclick = async () => { await nativeSetup(true); await nativeSync(); setTimeout(st, 1500); };
       $("#s-nat-test", d).onclick = () => nativeTest();

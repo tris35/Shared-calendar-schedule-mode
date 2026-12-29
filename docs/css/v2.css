@@ -1454,3 +1454,9 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 [data-theme="dark"] .gone-head .grow,[data-theme="dark"] .gone-head b{color:#9ca3af}
 @media (max-width:860px){.act-del{margin-left:0}}
 .gone-head .grow,.gone-line .grow{flex:1;min-width:0}
+
+/* 设置里一排小按钮：分开一点 */
+#s-native .push-tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+/* 打开视窗（新增活动、设置…）时，后面的页面不会跟着滑；滑到底就停住 */
+html:has(dialog[open]),html:has(dialog[open]) body{overflow:hidden}
+dialog,dialog .dlg,dialog .dlg-body,dialog .day-scroll{overscroll-behavior:contain}
