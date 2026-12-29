@@ -108,38 +108,50 @@ export async function sendTestPushes(siteUrl: string, n = 3, gapMs = 1500) {
 }
 /**
  * 送出到时间的提醒（每分钟跑一次）。每个活动各一个通知（跟 Google 日历一样，叠在一起、往下拉一个一个看）。
- * 同一时间有好几个：每个之间隔 gapMs（默认 1.5 秒），手机才不会把几个一起到的吞掉、只显示一个。
+ * 准时：每次也先找好「下一分钟内」要发的，等到那一秒才发（不是到了那一分钟才开始找，所以不会慢几秒）。
+ * 同一时间有好几个：一个一个发，每个之间隔 gapMs（默认 1 秒），手机才不会把几个一起到的吞掉。
+ * 发之前才记「已发」（markReminderSent），所以下一次排程不会重复发；这次中途停掉 → 下一次排程会补发。
  * 每一个的结果记在 push_sent.results（例如 "201"、"410"），数量不对时查得到。
  */
-export async function sendDueReminders(siteUrl: string, now = Date.now(), opts: { gapMs?: number } = {}) {
+export async function sendDueReminders(siteUrl: string, now = Date.now(), opts: { gapMs?: number; aheadMs?: number } = {}) {
   const subject = siteUrl.startsWith("https://") ? siteUrl : "https://github.com/tris35/Shared-calendar-schedule-mode";
+  const gap = opts.gapMs ?? 1000, ahead = opts.aheadMs ?? 60_000, t0 = Date.now();
+  const realTime = (at: number) => t0 + (at - now); // 测试用的 now 可以不是现在
+  const sleepUntil = async (t: number) => { const ms = Math.min(t - Date.now(), t0 + 100_000 - Date.now()); if (ms > 0) await new Promise((r) => setTimeout(r, ms)); };
   const events = await db.eventsForReminders(new Date(now - 15 * 60_000).toISOString(), new Date(now + 29 * 86400_000).toISOString());
-  let sent = 0, due = 0, gone = 0, pushes = 0;
-  const gap = opts.gapMs ?? 1500, t0 = Date.now();
-  const subsCache = new Map<number, any[]>();
+  const list: { e: any; m: number; at: number; tz: string }[] = [];
   for (const e of events as any[]) {
     const tz = (await db.calendarTz(e.calendar_id)) || (await getSettings()).timezone;
     for (const m of reminderMinutesFor(e, tz)) {
       const at = Date.parse(e.start) - m * 60_000;
-      if (at > now || at < now - 15 * 60_000) continue;
-      if (!(await db.markReminderSent(e.id, m, e.start))) continue; // 已经送过
-      due++;
-      if (!subsCache.has(e.calendar_id)) subsCache.set(e.calendar_id, await db.pushSubsForCalendar(e.calendar_id));
-      const results: string[] = [];
-      for (const s of subsCache.get(e.calendar_id)!) {
-        // 一个一个送，中间隔一下；已经送了 40 秒还没送完 → 剩下的不再等（排程每分钟一次）
-        if (pushes++ > 0 && gap > 0 && Date.now() - t0 < 40_000) await new Promise((r) => setTimeout(r, gap));
-        const lang = s.lang === "zh" ? "zh" : "en";
-        const st = await sendPush(s, {
-          title: e.title, body: [whenText(e, tz, lang, now), e.location].filter(Boolean).join(" · "),
-          tag: `ev-${e.id}-${m}`, url: `${siteUrl}?cal=${e.calendar_id}&ev=${e.id}`,
-        }, subject).catch((err) => { console.error("[通知]", err?.message || err); return 0; }); // 0 = 连不上推送服务
-        results.push(String(st));
-        if (st >= 200 && st < 300) { sent++; await db.touchPushSub(s.id); }
-        else if (st === 404 || st === 410) { gone++; await db.deletePushSubById(s.id); }
-      }
-      await db.savePushResults(e.id, m, e.start, results.join(",") || "no_device").catch((err) => console.error("[通知结果]", err));
+      if (at > now + ahead || at < now - 15 * 60_000) continue; // 15 分钟前到下一分钟
+      list.push({ e, m, at, tz });
     }
+  }
+  list.sort((a, b) => a.at - b.at || a.e.id - b.e.id);
+  let sent = 0, due = 0, gone = 0;
+  const lastPush = new Map<number, number>(); // 每台手机上一次发的时间（间隔只算同一台手机）
+  const subsCache = new Map<number, any[]>();
+  for (const { e, m, at, tz } of list) {
+    await sleepUntil(realTime(at)); // 还没到时间 → 等到那一秒
+    if (!(await db.markReminderSent(e.id, m, e.start))) continue; // 已经送过（别的排程送了）
+    due++;
+    if (!subsCache.has(e.calendar_id)) subsCache.set(e.calendar_id, await db.pushSubsForCalendar(e.calendar_id));
+    const results: string[] = [];
+    for (const s of subsCache.get(e.calendar_id)!) {
+      const prev = lastPush.get(s.id);
+      if (prev && gap > 0) await sleepUntil(prev + gap); // 同一台手机：一个一个发，中间隔 1 秒
+      lastPush.set(s.id, Date.now());
+      const lang = s.lang === "zh" ? "zh" : "en";
+      const st = await sendPush(s, {
+        title: e.title, body: [whenText(e, tz, lang, Math.max(now, at)), e.location].filter(Boolean).join(" · "),
+        tag: `ev-${e.id}-${m}`, url: `${siteUrl}?cal=${e.calendar_id}&ev=${e.id}`,
+      }, subject).catch((err) => { console.error("[通知]", err?.message || err); return 0; }); // 0 = 连不上推送服务
+      results.push(String(st));
+      if (st >= 200 && st < 300) { sent++; await db.touchPushSub(s.id); }
+      else if (st === 404 || st === 410) { gone++; await db.deletePushSubById(s.id); }
+    }
+    await db.savePushResults(e.id, m, e.start, results.join(",") || "no_device").catch((err) => console.error("[通知结果]", err));
   }
   return { due, sent, gone };
 }
