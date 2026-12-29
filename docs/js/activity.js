@@ -23,7 +23,7 @@ function actDay(start, allDay, deleted) {
 
 // ================= 最新动态 =================
 async function renderActivity() {
-  $("#main").innerHTML = topBar(t("nav_activity")) + `<section class="page"><div class="card"><div class="list" id="acts">${skRows(6, 58)}</div><button class="btn ghost" id="act-more" hidden>${t("more")}</button></div></section>`;
+  $("#main").innerHTML = topBar(t("nav_activity")) + `<section class="page act-page"><div class="card"><div class="list" id="acts">${skRows(6, 58)}</div><button class="btn ghost" id="act-more" hidden>${t("more")}</button></div></section>`;
   let items = [];
   if (!calPeople) api("/api/people").then((p) => (calPeople = p)).catch(() => {});
   // 有关联活动的那一行可以点：显示活动日期，点了打开完整资料
