@@ -85,7 +85,8 @@ function dayBody(ymd) {
   const allDay = list.filter(wholeDay), timed = list.filter((e) => !wholeDay(e));
   const d0 = new Date(ymd + "T12:00:00Z");
   const wk = d0.toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }).toUpperCase();
-  const my = d0.toLocaleDateString(loc(), { month: "long", year: "numeric", timeZone: "UTC" });
+  const sameYear = d0.getUTCFullYear() === new Date().getFullYear();
+  const my = d0.toLocaleDateString(loc(), sameYear ? { month: "short", timeZone: "UTC" } : { month: "short", year: "numeric", timeZone: "UTC" });
   const hourLbl = (h) => new Date(Date.UTC(2024, 0, 1, h)).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { hour: "numeric", hour12: true, timeZone: "UTC" });
   const laid = layoutDay(timed, ymd);
   const more = new Map(); for (const it of laid) if (it.hidden) { if (!more.has(it.gid)) more.set(it.gid, []); more.get(it.gid).push(it); }
@@ -213,15 +214,16 @@ function evRow(e, withDate = false, m = null) {
   const tpl = tplOf(e.template_id), lab = labelOf(e);
   const when = e.all_day ? t("all_day") : fmtTime(e.start);
   const who = e.person_name ? `${e.person_emoji || ""} ${e.person_name}` : e.creator_name ? `${e.creator_emoji || ""} ${e.creator_name}` : "";
+  const sub = [withDate ? fmtDay(ymdIn(e.start)) : "", when, lab?.name, who].filter(Boolean).join(" · ");
   return `<button class="ev-row" data-ev="${e.id}" style="--c:${esc(evColor(e))};--ink:${inkOf(evColor(e))}">
-    <span class="ev-time">${withDate ? esc(fmtDay(ymdIn(e.start))) + "<br>" : ""}${esc(when)}</span>
-    <span style="min-width:0"><div class="ev-title">${m ? highlight(e.title, m.hits, esc) : esc(e.title)}</div><div class="ev-sub">${esc([lab?.name, who].filter(Boolean).join(" · "))}</div>${m?.note ? `<div class="ev-note">${noteSnippet(e.notes, m.note, esc)}</div>` : ""}</span>
+    <span style="min-width:0"><div class="ev-title">${m ? highlight(e.title, m.hits, esc) : esc(e.title)}</div><div class="ev-sub">${esc(sub)}</div>${m?.note ? `<div class="ev-note">${noteSnippet(e.notes, m.note, esc)}</div>` : ""}</span>
     ${tpl ? `<span class="tag">${esc(tpl.name)}</span>` : ""}</button>`;
 }
 function drawDay(map) {
   const list = (map || byDay()).get(state.sel) || [];
   if (state.loadingMonth) { $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" }); $("#day-list").innerHTML = skRows(2, 62); return; }
   $("#day-title").textContent = fmtDay(state.sel, { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+  setTimeout(() => fitText($("#day-list"), ".ev-sub"), 0);
   $("#day-list").innerHTML = list.length ? list.map((e) => evRow(e)).join("") : `<div class="empty">${t("no_events")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
   $("#day-list").onclick = (e) => { if (e.target.closest("[data-empty-new]")) return openForm(null, state.sel); const r = e.target.closest("[data-ev]"); if (r) openDetail(Number(r.dataset.ev)); };
 }

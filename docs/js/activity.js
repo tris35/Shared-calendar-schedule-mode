@@ -1,9 +1,14 @@
-/** 活动日期那一行：日期、时间、「在回收站」各自不拆开（只会在它们之间换行，不会变成「2:00 / PM」） */
+// 名字可以换行；日期那一行一定一行
+const fitLines = (root) => fitText(root, ".act-bot .act-day");
+let fitTimer = 0;
+addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { fitLines(document.getElementById("acts")); fitText(document, ".ev-row .ev-sub"); }, 150); });
+/** 活动日期那一行（一行字）：今年的不写年份；日期、时间、「在回收站」 */
 function actDay(start, allDay, deleted) {
-  const d = `<span class="nw">${esc(fmtDay(ymdIn(start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}</span>`;
+  const y = ymdIn(start), thisYear = y.slice(0, 4) === ymdIn(new Date().toISOString()).slice(0, 4);
+  const d = esc(fmtDay(y, thisYear ? { month: "short", day: "numeric", weekday: "short" } : { year: "numeric", month: "short", day: "numeric", weekday: "short" }));
   const tm = allDay ? "" : ` <span class="nw">· ${esc(fmtTime(start))}</span>`;
-  const gone = deleted ? ` <span class="nw">· <span class="act-gone">${t("act_in_trash")}</span></span>` : "";
-  return `<div class="sub act-day">${ICON.calendar}${d}${tm}${gone}</div>`;
+  const gone = deleted ? ` <span class="act-gone act-bin" title="${t("act_in_trash")}" aria-label="${t("act_in_trash")}">${ICON.trash}</span>` : "";
+  return `<div class="sub act-day act-line">${ICON.calendar}<span class="nw">${d}</span>${tm}${gone}</div>`;
 }
 // activity.js — 最新动态 · Activity feed
 // 网站的程式按 index.html 里的顺序载入，大家共用同一个范围（不是 ES module）。
@@ -11,17 +16,23 @@ function actDay(start, allDay, deleted) {
 
 // ================= 最新动态 =================
 async function renderActivity() {
-  $("#main").innerHTML = topBar(t("nav_activity")) + `<section class="page"><div class="card"><div class="list" id="acts">${skRows(6, 58)}</div><button class="btn ghost" id="act-more" hidden>${t("more")}</button></div></section>`;
+  $("#main").innerHTML = topBar(t("nav_activity")) + `<section class="page act-page"><div class="card"><div class="list" id="acts">${skRows(6, 58)}</div><button class="btn ghost" id="act-more" hidden>${t("more")}</button></div></section>`;
   let items = [];
   if (!calPeople) api("/api/people").then((p) => (calPeople = p)).catch(() => {});
   // 有关联活动的那一行可以点：显示活动日期，点了打开完整资料
+  // 每一行：第一行「谁做了什么」+ 右边的时间；第二行：活动日期，或模板那些的内容。每行都只有一行字（太长用 …）
   const row = (a, i) => {
-    if (a.n_events > 0) return `<div class="act-grp" data-grp="${a.id}"><div class="item rise act-open" style="--i:${i}" role="button" tabindex="0" aria-expanded="false" data-list="${a.id}">${avatar(a.emoji, a.color, "sm", a.avatar)}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}</div><span class="act-when" data-t="${esc(a.created_at)}" title="${esc(agoFull(a.created_at))}">${esc(ago(a.created_at))}</span><span class="act-go act-chev" aria-hidden="true">›</span></div><div class="act-sub" hidden></div></div>`;
+    const split = a.action === "event_template" || a.action === "template_renamed"; // 「选了模板：8 个活动 → 普通」→ 两行
+    const head = split ? t("a_" + a.action + "_h", { who: a.name }) : t("a_" + a.action, { who: a.name, t: a.title || "" });
+    const when = `<span class="act-when" data-t="${esc(a.created_at)}" title="${esc(agoFull(a.created_at))}">${esc(ago(a.created_at))}</span>`;
+    const top = `<div class="act-top"><div class="act-head">${head}</div>${when}</div>`; // 第一行（可以换行）+ 右上角的时间
+    const bot = (detail) => (detail ? `<div class="act-bot">${detail}</div>` : ""); // 第二行：日期 / 内容，一定一行
+    if (a.n_events > 0) return `<div class="act-grp" data-grp="${a.id}"><div class="item rise act-open act-row" style="--i:${i}" role="button" tabindex="0" aria-expanded="false" data-list="${a.id}">${avatar(a.emoji, a.color, "sm", a.avatar)}
+        <div class="grow act-text">${top}${bot(split ? `<div class="sub act-line">${esc(a.title || "")}</div>` : "")}</div><span class="act-go act-chev" aria-hidden="true">›</span></div><div class="act-sub" hidden></div></div>`;
     const open = a.event_id && a.ev_exists;
-    const day = a.ev_start ? actDay(a.ev_start, a.ev_all_day, a.ev_deleted) : "";
-    const rowHtml = `<div class="item rise${open ? " act-open" : ""}" style="--i:${i}" ${open ? `role="button" tabindex="0" data-ev="${a.event_id}" ${a.ev_deleted ? `data-gone="1" aria-expanded="false"` : ""}` : ""}>${avatar(a.emoji, a.color, "sm", a.avatar)}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when" data-t="${esc(a.created_at)}" title="${esc(agoFull(a.created_at))}">${esc(ago(a.created_at))}</span></div>`; // 只有一个活动：整行点了就打开，不用「›」
+    const second = a.ev_start ? actDay(a.ev_start, a.ev_all_day, a.ev_deleted) : split ? `<div class="sub act-line">${esc(a.title || "")}</div>` : "";
+    const rowHtml = `<div class="item rise act-row${open ? " act-open" : ""}" style="--i:${i}" ${open ? `role="button" tabindex="0" data-ev="${a.event_id}" ${a.ev_deleted ? `data-gone="1" aria-expanded="false"` : ""}` : ""}>${avatar(a.emoji, a.color, "sm", a.avatar)}
+        <div class="grow act-text">${top}${bot(second)}</div></div>`; // 只有一个活动：整行点了就打开，不用「›」
     return open && a.ev_deleted ? `<div class="act-grp">${rowHtml}<div class="act-del" hidden></div></div>` : rowHtml;
   };
   const load = async (before) => {
@@ -30,6 +41,7 @@ async function renderActivity() {
       // 第一次：整个清单错峰进来；按「更多」：只有新的那几笔错峰进来
       if (!before) $("#acts").innerHTML = more.length ? more.map(row).join("") : `<div class="empty">${t("no_activity")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
       else $("#acts").insertAdjacentHTML("beforeend", more.map(row).join(""));
+      fitLines($("#acts"));
       items = [...items, ...more];
       $("#act-more").hidden = more.length < 50;
       if (!before && more[0]) { api("/api/activity/seen", { method: "POST", body: { upTo: more[0].id } }).catch(() => {}); setActUnread(0); }

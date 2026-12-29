@@ -21,8 +21,8 @@ async function nativeSetup(force = false) {
   if (!force && Date.now() - Number(store.get("native_asked_at") || 0) < 3 * 86400_000) return;
   store.set("native_asked_at", String(Date.now()));
   if (!s.notifications) s = await Native.askNotifications().catch(() => s);
-  if (!s.battery && (await confirmBox({ title: t("nat_title"), text: t("nat_battery"), ok: t("nat_go"), no: t("later"), danger: false }))) await Native.askBattery().catch(() => {});
-  if (!s.exact && (await confirmBox({ title: t("nat_title"), text: t("nat_exact"), ok: t("nat_go"), no: t("later"), danger: false }))) await Native.askExact().catch(() => {});
+  if (!s.battery && (await confirmBox({ title: t("nat_title"), ok: t("nat_go"), no: t("later"), danger: false }))) await Native.askBattery().catch(() => {});
+  if (!s.exact && (await confirmBox({ title: t("nat_exact"), ok: t("nat_go"), no: t("later"), danger: false }))) await Native.askExact().catch(() => {});
 }
 
 /** 设置里的状态：已开启、几个提醒已排好；ok = 通知、后台、闹钟都允许了 */

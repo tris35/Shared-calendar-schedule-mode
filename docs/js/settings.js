@@ -37,7 +37,7 @@ async function openSettings(sec = "profile") {
       <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
       <div class="sec" data-sec="storage"><h3>${t("nav_storage")}</h3><div id="st-box">${sk("", "height:46px")}</div></div>
-      <div class="sec" data-sec="backup"><h3>${t("nav_backup")}</h3><div class="sub" id="bk-info">${t("no_backup")}</div>
+      <div class="sec" data-sec="backup"><h3>${t("nav_backup")} ${tip(t("no_backup"))}</h3><div class="sub" id="bk-info"></div>
         <div class="lbl" style="margin-top:6px">${t("now_data")}</div>
         <div class="row"><button class="btn sm" data-dl="csv">${t("dl_csv")}</button><button class="btn ghost sm" data-dl="json">${t("dl_json")}</button></div>
         <div id="bk-saved"></div><div class="sub" id="bk-photos"></div></div>

@@ -29,6 +29,7 @@ function openSearch(back = null) {
       try { idx = await searchIndex(); } catch (er) { return fail(er); }
       if (my !== seq) return;
       shown = fuzzySearch(idx, q, 100);
+      setTimeout(() => fitText(box, ".ev-sub"), 0);
       box.innerHTML = shown.length ? shown.map((m) => evRow(m.e, true, m)).join("") : `<div class="empty">${t("no_results")}<button class="btn ghost sm" data-clear-q>${t("clear_search")}</button></div>`;
       $("[data-clear-q]", box)?.addEventListener("click", () => { inp.value = ""; box.innerHTML = ""; inp.focus(); });
     };
