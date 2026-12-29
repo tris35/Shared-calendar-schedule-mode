@@ -1,14 +1,7 @@
-/** 一行字放不下 → 把那一行的字缩小到刚好放得下（不换行、不用 …）；最小 10px */
-function fitLines(root) {
-  if (!root) return;
-  for (const el of root.querySelectorAll(".act-bot .act-day")) { // 名字可以换行；日期那一行一定一行
-    el.style.fontSize = "";
-    let fs = parseFloat(getComputedStyle(el).fontSize);
-    while (el.scrollWidth > el.clientWidth + 1 && fs > 10) { fs -= 0.5; el.style.fontSize = fs + "px"; }
-  }
-}
+// 名字可以换行；日期那一行一定一行
+const fitLines = (root) => fitText(root, ".act-bot .act-day");
 let fitTimer = 0;
-addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitLines(document.getElementById("acts")), 150); });
+addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { fitLines(document.getElementById("acts")); fitText(document, ".ev-row .ev-sub"); }, 150); });
 /** 活动日期那一行（一行字）：今年的不写年份；日期、时间、「在回收站」 */
 function actDay(start, allDay, deleted) {
   const y = ymdIn(start), thisYear = y.slice(0, 4) === ymdIn(new Date().toISOString()).slice(0, 4);

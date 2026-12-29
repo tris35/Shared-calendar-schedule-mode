@@ -1498,3 +1498,17 @@ dialog,dialog .dlg,dialog .dlg-body,dialog .day-scroll{overscroll-behavior:conta
 .act-page .act-when{font-size:14px;line-height:1.5;padding-top:1px}
 .act-page .act-row .avatar.sm{width:28px;height:28px;font-size:15px}
 .act-page .act-sub{margin-left:56px}
+
+/* 其他页面的清单也照参考图：名字 16px 粗体（可以换行）、下面 14px 一行、行距 1.5、内距 16px、间隔 12px */
+.day-list,.bell-list,#trash-list,#s-res,.list:has(> .ev-row){gap:12px}
+.ev-row{grid-template-columns:minmax(0,1fr) auto;padding:14px 16px;border-radius:16px;gap:12px}
+.ev-row .ev-title{font-size:16px;font-weight:700;line-height:1.5;white-space:normal;overflow:visible;word-break:keep-all;overflow-wrap:anywhere}
+.ev-row .ev-sub{font-size:14px;line-height:1.5;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.feed-item{padding:16px;border-radius:16px;gap:12px}
+.feed-item b.raw{font-size:16px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.feed-item .sub{font-size:14px;line-height:1.5}
+.bell-item{padding:14px 16px;border-radius:16px;font-size:14px;line-height:1.5}
+/* 一天的清单模式：名字完整显示（可以换行），不用 … */
+.dl-t b{font-size:16px;line-height:1.5;white-space:normal;overflow:visible;word-break:keep-all;overflow-wrap:anywhere}
+.dl-main small{font-size:14px;line-height:1.5}
+@media (max-width:860px){.dl-t b{font-size:16px}}

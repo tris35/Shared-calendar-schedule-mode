@@ -18,3 +18,13 @@ const API_BASE = String(window.APP_CONFIG?.apiBase || "").replace(/\/$/, "");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const passwordOk = (pw) => pw.length >= 6 && /[^\p{L}\p{N}\s]/u.test(pw);
 const DASH_START = "2026-12-01"; // 10、11 月是固定数据，从 12 月开始才算行程
+
+/** 日期 / 时间那种一定要一行的字：放不下就把那一行的字缩小到刚好放得下（不换行、不用 …），最小 10px */
+function fitText(root, sel) {
+  if (!root) return;
+  for (const el of root.querySelectorAll(sel)) {
+    el.style.fontSize = "";
+    let fs = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && fs > 10) { fs -= 0.5; el.style.fontSize = fs + "px"; }
+  }
+}
