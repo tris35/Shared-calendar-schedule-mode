@@ -94,16 +94,81 @@ async function pushIsOn() {
   if (!pushSupported() || Notification.permission !== "granted" || store.get("push_off")) return false;
   return !!(await pushSub(false).catch(() => null));
 }
-/** 每次打开 App：已经开了的 → 再告诉伺服器一次（换了金钥或订阅过期也会补上）；还没问过的手机 → 问一次 */
+/**
+ * 每次打开 App 检查提醒通知：
+ * - 已经开了 → 再告诉伺服器一次（换了金钥或订阅过期也会补上）；上一个通知迟到了（被手机省电扣住）→ 教这台手机怎么设定
+ * - 被关掉了（不允许通知）→ 每 3 天教一次怎么打开
+ * - 还没开 → 每 3 天问一次要不要开
+ */
+const ASK_EVERY = 3 * 86400_000;
 async function startPush() {
   if (!pushSupported() || !state.me) return;
-  if (Notification.permission === "granted" && !store.get("push_off")) { enablePush().catch(() => {}); return; }
-  if (Notification.permission !== "default" || store.get("push_asked") || !(isInstalled() || PHONE())) return;
-  store.set("push_asked", "1");
-  setTimeout(askPush, 1500);
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "push-late") showLate(e.data.delay); });
+  if (Notification.permission === "granted" && !store.get("push_off")) {
+    enablePush().catch(() => {});
+    const flag = await caches.open("tlw-flags").then((c) => c.match("push-late")).then((r) => r?.json()).catch(() => null);
+    if (flag && Date.now() - flag.at < 7 * 86400_000) setTimeout(() => showLate(flag.delay), 1500);
+    return;
+  }
+  if (!(isInstalled() || PHONE()) || Date.now() - Number(store.get("push_asked_at") || 0) < ASK_EVERY) return;
+  store.set("push_asked_at", String(Date.now()));
+  setTimeout(() => (Notification.permission === "denied" ? pushSteps({ denied: true }) : askPush()), 1500);
 }
 async function askPush() {
   const ok = await confirmBox({ title: t("push_ask"), ok: t("push_on"), no: t("later"), danger: false });
   if (!ok) return;
   try { await enablePush(); toast(t("push_done")); chime("ok"); } catch (e) { fail(e); }
+}
+let lateShown = false;
+function showLate(delay) {
+  if (lateShown) return;
+  lateShown = true;
+  caches.open("tlw-flags").then((c) => c.delete("push-late")).catch(() => {});
+  pushSteps({ lateMin: Math.max(3, Math.round(Number(delay || 0) / 60)) });
+}
+/** 认出手机品牌（认不出 → 其他 Android）；用户也可以自己选 */
+async function phoneBrand() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "iphone";
+  if (!/Android/i.test(ua)) return "computer";
+  let model = "";
+  try { model = (await navigator.userAgentData?.getHighEntropyValues(["model"]))?.model || ""; } catch {}
+  const m = `${model} ${ua}`;
+  if (/\b(CPH\d|PH[A-Z]\d|RMX\d|OPPO|realme|OnePlus)/i.test(m)) return "oppo";
+  if (/\b(SM-[A-Z]|Samsung)/i.test(m)) return "samsung";
+  if (/\b(V2\d{3}|vivo|iQOO)/i.test(m)) return "vivo";
+  if (/\b(Xiaomi|Redmi|POCO|Mi \d|M\d{4}[A-Z]|2\d{4}[0-9A-Z]{3,})/i.test(m)) return "xiaomi";
+  if (/\b(HUAWEI|HONOR|[A-Z]{3}-[A-Z]{1,2}\d{1,2}\b)/.test(m)) return "huawei";
+  return "android";
+}
+const BRAND_STEPS = { oppo: 3, xiaomi: 3, vivo: 2, huawei: 1, samsung: 1, android: 1, iphone: 1, computer: 1 };
+function brandSteps(brand, denied) {
+  const inst = isInstalled();
+  const v = { apps: inst ? t("push_apps2") : "Chrome", app: inst ? "The Legend" : "Chrome" };
+  const out = [];
+  if (denied && brand !== "iphone") out.push(inst ? t("st_allow", { apps: "The Legend" }) : t("st_site"));
+  for (let i = 1; i <= BRAND_STEPS[brand]; i++) out.push(t(`st_${brand}${i}`, v));
+  return out;
+}
+/** 设定步骤视窗：迟到了 / 被关掉了 / 从设置打开 */
+async function pushSteps({ lateMin = 0, denied = Notification.permission === "denied" } = {}) {
+  let brand = await phoneBrand();
+  const title = lateMin ? t("push_late_title") : denied ? t("push_denied_title") : t("push_fix_title");
+  const draw = () => showDlg("#dlg2", `<div class="dlg push-dlg">
+    <div class="dlg-head"><h2>${title}</h2><button type="button" class="icon-btn" data-close aria-label="${t("close")}">${ICON.x}</button></div>
+    <div class="dlg-body">
+      ${lateMin ? `<p class="push-late">${t("push_late_line", { min: lateMin })}</p>` : ""}
+      <label class="push-brand"><span>${t("push_brand")}</span><select class="input" id="push-brand">${Object.keys(BRAND_STEPS).map((b) => `<option value="${b}"${b === brand ? " selected" : ""}>${t(`br_${b}`)}</option>`).join("")}</select></label>
+      <ol class="push-steps">${brandSteps(brand, denied).map((x) => `<li>${x}</li>`).join("")}</ol>
+    </div>
+    <div class="dlg-foot">${denied ? "" : `<button type="button" class="btn ghost" id="push-test">${t("push_test")}</button>`}<button type="button" class="btn" data-close>${t("done")}</button></div>
+  </div>`, (d) => {
+    $("#push-brand", d).addEventListener("change", (e) => { brand = e.target.value; draw(); });
+    $("#push-test", d)?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; if (await sendTestPush()) d.close(); else e.currentTarget.disabled = false; });
+  });
+  draw();
+}
+/** 发测试通知：1 分钟后到（先锁屏等） */
+async function sendTestPush() {
+  try { await enablePush(); await api("/api/push/test", { method: "POST", body: {} }); toast(t("push_test_sent")); chime("ok"); return true; } catch (e) { fail(e); return false; }
 }

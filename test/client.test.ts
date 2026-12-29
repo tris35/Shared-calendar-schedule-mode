@@ -43,15 +43,15 @@ const inv = (await call(A.t, "POST", `calendars/${c1}/invite`, { email: "b@test.
 const e2 = (await call(A.t, "POST", "events", ev("trash"), H(A))).data.id; await call(A.t, "DELETE", `events/${e2}`, undefined, H(A));
 const chat = () => { const f = new FormData(); f.append("message", "hi"); return f; }, fb = () => { const f = new FormData(); f.append("text", "hi"); return f; };
 
-// ---------- 61 个会写资料的 API（54 个要 x-client，7 个例外） ----------
+// ---------- 63 个会写资料的 API（55 个要 x-client，8 个例外） ----------
 const OPEN: [string, string, unknown][] = [
   ["POST", "auth/signup", { email: "n@test.com", name: "n", password: "abc123!x" }], ["POST", "auth/login", { email: "a@test.com", password: "abc123!x" }], ["POST", "auth/forgot", { email: "a@test.com" }],
-  ["POST", "auth/reset", { email: "a@test.com", code: "000000", password: "abc123!x" }], ["POST", "auth/cancel", { token: "x" }], ["POST", "auth/logout", {}], ["POST", "google/push", {}]];
+  ["POST", "auth/reset", { email: "a@test.com", code: "000000", password: "abc123!x" }], ["POST", "auth/cancel", { token: "x" }], ["POST", "auth/logout", {}], ["POST", "google/push", {}], ["POST", "push/ack", { endpoint: "https://fcm.googleapis.com/none", ts: Date.now() }]];
 const WRITES: [string, string, unknown?][] = [
   ["DELETE", "auth/me"], ["PUT", "auth/me/avatar", { data: "data:image/png;base64,AAAA" }], ["DELETE", "auth/me/avatar"], ["PATCH", "auth/me", { name: "zzz" }], ["POST", "auth/password", { oldPassword: "abc123!x", newPassword: "abc123!y" }],
   ["POST", "events", ev("old page")], ["POST", "events/bulk-ticks", { items: [{ id: e1, template_id: "normal" }] }], ["POST", `events/${e1}/posts`, "form"], ["POST", `events/${e1}/sync`, {}], ["POST", `events/${e1}/reactions`, { type: "comment", target: cm, emoji: "👍" }],
   ["POST", `events/${e1}/files`, "files"], ["PATCH", `events/${e1}`, { title: "changed" }], ["DELETE", `events/${e1}`], ["POST", `photos/${ph}/comments`, { body: "x" }], ["DELETE", `photos/${ph}`],
-  ["POST", "feedback", "fb"], ["POST", "push/subscribe", { endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) } }], ["POST", "push/unsubscribe", { endpoint: "x" }],
+  ["POST", "feedback", "fb"], ["POST", "push/test", {}], ["POST", "push/subscribe", { endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) } }], ["POST", "push/unsubscribe", { endpoint: "x" }],
   ["DELETE", `files/${fi}`], ["DELETE", `comments/${cm}`], ["PUT", "dashboard/exclude", { id: e1, excluded: true }], ["PUT", "dashboard/rates", { brand: "WM", cat: "photo", from: "2026-12-01", list: 1000 }], ["DELETE", "dashboard/rates?brand=WM&cat=photo&from=2026-12-01"],
   ["PUT", "event-templates", { templates: [] }], ["PUT", "label-list", { labels: [] }], ["POST", "label-list", { name: "L", color: "5" }],
   ["POST", "calendars", { name: "new" }], ["PATCH", `calendars/${c1}`, { name: "zz" }], ["POST", `calendars/${c1}/transfer`, { userId: B.id }], ["PATCH", `calendars/${c1}/people/${B.id}`, { role: "viewer" }], ["DELETE", `calendars/${c1}/people/${A.id}`],
@@ -61,7 +61,7 @@ const WRITES: [string, string, unknown?][] = [
   ["POST", "google/connect", { gmail: "a@gmail.com" }], ["POST", "google/disconnect", {}], ["PUT", "google/calendars/x", { enabled: false }], ["POST", "google/sync-calendar", { calendarId: "x" }], ["POST", "google/pull", {}], ["POST", "google/sync-all", {}],
   ["POST", "admin/requests/1", { approve: true }], ["PUT", `admin/list/${B.id}`, {}], ["DELETE", `admin/list/${B.id}`], ["PUT", "settings/timezone", { timezone: "Asia/Tokyo" }], ["POST", "chat", "chat"]];
 const mkBody = (b: unknown) => (b === "form" ? post() : b === "files" ? upl() : b === "chat" ? chat() : b === "fb" ? fb() : b);
-check("清单：61 个写入 = 54 个要 x-client + 7 个例外", WRITES.length === 54 && OPEN.length === 7 && NO_CLIENT_OK.size === 7 && OPEN.every(([m, p]) => NO_CLIENT_OK.has(`${m} ${p}`)), [WRITES.length, OPEN.length]);
+check("清单：63 个写入 = 55 个要 x-client + 8 个例外", WRITES.length === 55 && OPEN.length === 8 && NO_CLIENT_OK.size === 8 && OPEN.every(([m, p]) => NO_CLIENT_OK.has(`${m} ${p}`)), [WRITES.length, OPEN.length]);
 // 代码里每一个写入路径的第一段都在清单里（新增 API 时提醒更新清单）
 const src = await Deno.readTextFile(new URL("../supabase/functions/api/routes/api.mts", import.meta.url));
 const heads = new Set([...src.matchAll(/\b(?:r|seg\[0\]) === "([\w-]+)"/g)].map((m) => m[1]));
@@ -72,12 +72,12 @@ check("还没打开 MIN_CLIENT：旧网页照旧可以写", (await call(A.t, "PO
 Deno.env.set("MIN_CLIENT", "2");
 let s0 = await snap(), bad: string[] = [];
 for (const [m, p, b] of WRITES) for (const h of [{}, { "x-client": "1" }] as Record<string, string>[]) { const r = await call(A.t, m, p, mkBody(b), { "x-cal": String(c1), ...h }); if (r.status !== 503) bad.push(`${m} ${p} ${r.status}`); }
-check("54 个 API 没有 x-client: 2 → 全部 503", !bad.length, bad);
+check("55 个 API 没有 x-client: 2 → 全部 503", !bad.length, bad);
 let s1 = await snap();
 check("…资料库每一张表和照片档案都没有变", !diff(s0, s1).length, diff(s0, s1));
 bad = [];
 for (const [m, p, b] of OPEN) { const r = await call(p === "auth/logout" ? (await mk("lo" + Date.now())).t : null, m, p, b); if (r.status === 503 && !/忘记密码功能/.test(r.data?.error)) bad.push(`${m} ${p} ${JSON.stringify(r.data)}`); }
-check("7 个例外：不带 x-client 也可以", !bad.length, bad);
+check("8 个例外：不带 x-client 也可以", !bad.length, bad);
 s0 = await snap(); bad = [];
 for (const [m, p, b] of OPEN) for (const [m2, p2] of [[m === "POST" ? "PUT" : "POST", p], ["DELETE", p], [m, p + "/x"]]) { const r = await call(A.t, m2, p2, b); if (r.status !== 503) bad.push(`${m2} ${p2} ${r.status}`); }
 check("例外换 method 或多一段路径 → 503", !bad.length && !diff(s0, await snap()).length, bad);
@@ -90,7 +90,7 @@ check("新网页没有这条", !(await call(null, "GET", "health", undefined, X)
 // ---------- x-op-user ----------
 s0 = await snap(); bad = [];
 for (const [m, p, b] of WRITES) { const x = await call(B.t, m, p, mkBody(b), H(A)); if (x.status !== 409 || x.data.code !== "op_user") bad.push(`${m} ${p} ${x.status}`); }
-check("画面是 A、钥匙是 B → 54 个全部 409，什么都没变", !bad.length && !diff(s0, await snap()).length, bad);
+check("画面是 A、钥匙是 B → 55 个全部 409，什么都没变", !bad.length && !diff(s0, await snap()).length, bad);
 check("看资料也一样 409", (await call(B.t, "GET", "events", undefined, { ...X, "x-op-user": String(A.id) })).status === 409);
 check("新网页的写入没有写是谁 → 400", (await call(A.t, "POST", "events", ev("x"), { ...X, "x-cal": String(c1), "x-cal-strict": "1" })).status === 400);
 

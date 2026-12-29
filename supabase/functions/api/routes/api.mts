@@ -20,6 +20,8 @@ import { oldClientWrite, isDbDown } from "../lib/client.mts";
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 附加文件：每个最多 10 MB
+const LATE_SEC = 120; // 通知迟到超过 2 分钟 = 被手机扣住了
+const testPushAt = new Map<number, number>(); // 每人上一次「发测试通知」的时间
 
 class HttpError extends Error {
   status: number; code?: string;
@@ -115,6 +117,17 @@ export async function handleApi(req: Request): Promise<Response> {
         const msg = tr(String(err?.message || err), normLang(u?.lang));
         return Response.redirect(`${mainUrl(siteUrl)}/?google_error=${encodeURIComponent(msg)}#settings`, 302);
       }
+    }
+
+    // 手机收到通知后回报（手机的背景程式送来，没有登录资料；用订阅网址认是哪台手机）
+    // 用伺服器自己的时间算迟到几秒（ts 是伺服器发通知时放进去的），手机时间不准也没关系
+    if (seg[0] === "push" && seg[1] === "ack" && method === "POST") {
+      const b = await body();
+      const endpoint = String(b.endpoint || ""), ts = Number(b.ts);
+      if (!push.okEndpoint(endpoint) || !Number.isFinite(ts) || ts > Date.now() + 60_000 || ts < Date.now() - 7 * 86400_000) throw new Error("无效的回报");
+      const delay = Math.max(0, Math.round((Date.now() - ts) / 1000));
+      const found = await db.ackPushSub(endpoint, delay);
+      return Response.json({ ok: found, delay, late: delay > LATE_SEC });
     }
 
     // ---------- 以下都要登录 ----------
@@ -490,6 +503,15 @@ export async function handleApi(req: Request): Promise<Response> {
         if (!push.okEndpoint(endpoint) || !/^[\w-]{80,100}$/.test(p256dh) || !/^[\w-]{16,30}$/.test(auth)) throw new Error("无效的通知订阅");
         await db.savePushSub(me.id, endpoint, p256dh, auth);
         return Response.json({ ok: true });
+      }
+      // 发测试通知：1 分钟后到（先锁屏等），每人每 2 分钟最多一次
+      if (seg[1] === "test" && method === "POST") {
+        const last = testPushAt.get(me.id) || 0;
+        if (Date.now() - last < 120_000) throw new HttpError(429, "刚发过测试通知，请等 2 分钟再试");
+        if (!(await db.pushSubsForUser(me.id)).length) throw new Error("这台手机还没打开提醒通知");
+        testPushAt.set(me.id, Date.now());
+        later(push.sendMyTestPush(mainUrl(siteUrl), me.id, 60_000));
+        return Response.json({ ok: true, in_sec: 60 });
       }
       if (seg[1] === "unsubscribe" && method === "POST") { await db.deletePushSub(me.id, String((await body()).endpoint || "")); return Response.json({ ok: true }); }
     }

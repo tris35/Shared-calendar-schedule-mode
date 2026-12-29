@@ -100,11 +100,24 @@ export async function sendTestPushes(siteUrl: string, n = 3, gapMs = 1500) {
   for (let i = 1; i <= Math.min(n, 10); i++) {
     if (i > 1) await new Promise((r) => setTimeout(r, gapMs));
     for (const s of subs) {
-      const st = await sendPush(s, { title: `testing (${i})`, body: "", tag: `test-${Date.now()}-${i}`, url: siteUrl }, subject).catch(() => 0);
+      const st = await sendPush(s, { title: `testing (${i})`, body: "", tag: `test-${Date.now()}-${i}`, url: siteUrl, ts: Date.now() }, subject).catch(() => 0);
       results.push(String(st));
     }
   }
   return { devices: subs.length, results };
+}
+/** 「发测试通知」：等 delayMs（让用户先锁屏），再发一个给这个人的每台设备 */
+export async function sendMyTestPush(siteUrl: string, userId: number, delayMs = 60_000) {
+  const subject = siteUrl.startsWith("https://") ? siteUrl : "https://github.com/tris35/Shared-calendar-schedule-mode";
+  if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+  const results: number[] = [];
+  for (const s of await db.pushSubsForUser(userId)) {
+    const title = ({ zh: "测试通知：收到就表示正常", "zh-TW": "測試通知：收到就表示正常", ms: "Ujian: pemberitahuan berfungsi" } as Record<string, string>)[s.lang] || "Test: notifications work";
+    const st = await sendPush(s, { title, body: "", tag: `test-${Date.now()}`, url: siteUrl, ts: Date.now() }, subject).catch(() => 0);
+    results.push(st);
+    if (st === 404 || st === 410) await db.deletePushSubById(s.id);
+  }
+  return results;
 }
 /**
  * 送出到时间的提醒（每分钟跑一次）。每个活动各一个通知（跟 Google 日历一样，叠在一起、往下拉一个一个看）。
@@ -145,7 +158,7 @@ export async function sendDueReminders(siteUrl: string, now = Date.now(), opts: 
       const lang = s.lang === "zh" ? "zh" : "en";
       const st = await sendPush(s, {
         title: e.title, body: [whenText(e, tz, lang, Math.max(now, at)), e.location].filter(Boolean).join(" · "),
-        tag: `ev-${e.id}-${m}`, url: `${siteUrl}?cal=${e.calendar_id}&ev=${e.id}`,
+        tag: `ev-${e.id}-${m}`, url: `${siteUrl}?cal=${e.calendar_id}&ev=${e.id}`, ts: Date.now(), // ts：手机用来算有没有迟到
       }, subject).catch((err) => { console.error("[通知]", err?.message || err); return 0; }); // 0 = 连不上推送服务
       results.push(String(st));
       if (st >= 200 && st < 300) { sent++; await db.touchPushSub(s.id); }

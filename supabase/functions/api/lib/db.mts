@@ -521,6 +521,14 @@ export async function deletePushSub(userId: number, endpoint: string) {
   await sql`DELETE FROM push_subscriptions WHERE user_id = ${userId} AND endpoint = ${endpoint}`;
 }
 export async function deletePushSubById(id: number) { await sql`DELETE FROM push_subscriptions WHERE id = ${id}`; }
+export async function pushSubsForUser(userId: number) {
+  return await sql`SELECT s.id, s.endpoint, s.p256dh, s.auth, u.lang FROM push_subscriptions s JOIN users u ON u.id = s.user_id WHERE s.user_id = ${userId}`;
+}
+/** 手机回报收到通知：delaySec = 从发出到手机收到几秒（被省电扣住会很久） */
+export async function ackPushSub(endpoint: string, delaySec: number) {
+  const r = await sql`UPDATE push_subscriptions SET last_ack_at = now(), last_delay_sec = ${delaySec} WHERE endpoint = ${endpoint} RETURNING id`;
+  return r.length > 0;
+}
 export async function touchPushSub(id: number) { await sql`UPDATE push_subscriptions SET last_used_at = now() WHERE id = ${id}`; }
 /** 日历里每个成员的每台手机 */
 export async function pushSubsForCalendar(calendarId: number) {
