@@ -1,3 +1,10 @@
+/** 活动日期那一行：日期、时间、「在回收站」各自不拆开（只会在它们之间换行，不会变成「2:00 / PM」） */
+function actDay(start, allDay, deleted) {
+  const d = `<span class="nw">${esc(fmtDay(ymdIn(start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}</span>`;
+  const tm = allDay ? "" : ` <span class="nw">· ${esc(fmtTime(start))}</span>`;
+  const gone = deleted ? ` <span class="nw">· <span class="act-gone">${t("act_in_trash")}</span></span>` : "";
+  return `<div class="sub act-day">${ICON.calendar}${d}${tm}${gone}</div>`;
+}
 // activity.js — 最新动态 · Activity feed
 // 网站的程式按 index.html 里的顺序载入，大家共用同一个范围（不是 ES module）。
 'use strict';
@@ -10,11 +17,11 @@ async function renderActivity() {
   // 有关联活动的那一行可以点：显示活动日期，点了打开完整资料
   const row = (a, i) => {
     if (a.n_events > 0) return `<div class="act-grp" data-grp="${a.id}"><div class="item rise act-open" style="--i:${i}" role="button" tabindex="0" aria-expanded="false" data-list="${a.id}">${avatar(a.emoji, a.color, "sm", a.avatar)}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}</div><span class="act-when" data-t="${esc(a.created_at)}">${esc(ago(a.created_at))}</span><span class="act-go act-chev" aria-hidden="true">›</span></div><div class="act-sub" hidden></div></div>`;
+        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}</div><span class="act-when" data-t="${esc(a.created_at)}" title="${esc(agoFull(a.created_at))}">${esc(ago(a.created_at))}</span><span class="act-go act-chev" aria-hidden="true">›</span></div><div class="act-sub" hidden></div></div>`;
     const open = a.event_id && a.ev_exists;
-    const day = a.ev_start ? `<div class="sub act-day">${ICON.calendar}${esc(fmtDay(ymdIn(a.ev_start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${a.ev_all_day ? "" : " · " + esc(fmtTime(a.ev_start))}${a.ev_deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div>` : "";
+    const day = a.ev_start ? actDay(a.ev_start, a.ev_all_day, a.ev_deleted) : "";
     const rowHtml = `<div class="item rise${open ? " act-open" : ""}" style="--i:${i}" ${open ? `role="button" tabindex="0" data-ev="${a.event_id}" ${a.ev_deleted ? `data-gone="1" aria-expanded="false"` : ""}` : ""}>${avatar(a.emoji, a.color, "sm", a.avatar)}
-        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when" data-t="${esc(a.created_at)}">${esc(ago(a.created_at))}</span></div>`; // 只有一个活动：整行点了就打开，不用「›」
+        <div class="grow act-text">${t("a_" + a.action, { who: a.name, t: a.title || "" })}${day}</div><span class="act-when" data-t="${esc(a.created_at)}" title="${esc(agoFull(a.created_at))}">${esc(ago(a.created_at))}</span></div>`; // 只有一个活动：整行点了就打开，不用「›」
     return open && a.ev_deleted ? `<div class="act-grp">${rowHtml}<div class="act-del" hidden></div></div>` : rowHtml;
   };
   const load = async (before) => {
@@ -38,7 +45,7 @@ async function renderActivity() {
     try {
       const list = await api(`/api/activity/${r.dataset.list}/events`);
       box.dataset.done = "1";
-      box.innerHTML = list.map((e) => `<div class="item act-open act-ev" role="button" tabindex="0" data-ev="${e.id}" ${e.deleted ? 'data-gone="1"' : ""}><div class="grow"><b class="raw">${esc(e.title)}</b><div class="sub act-day">${ICON.calendar}${esc(fmtDay(ymdIn(e.start), { year: "numeric", month: "short", day: "numeric", weekday: "short" }))}${e.all_day ? "" : " · " + esc(fmtTime(e.start))}${e.deleted ? ` · <span class="act-gone">${t("act_in_trash")}</span>` : ""}</div></div>${e.deleted ? "" : '<span class="act-go" aria-hidden="true">›</span>'}</div>`).join("");
+      box.innerHTML = list.map((e) => `<div class="item act-open act-ev" role="button" tabindex="0" data-ev="${e.id}" ${e.deleted ? 'data-gone="1"' : ""}><div class="grow"><b class="raw">${esc(e.title)}</b>${actDay(e.start, e.all_day, e.deleted)}</div>${e.deleted ? "" : '<span class="act-go" aria-hidden="true">›</span>'}</div>`).join("");
     } catch (er) { box.textContent = er.message; }
   };
   // 删除的活动：展开卡片（划掉的标题和日期、历史、删除的人可以复原）

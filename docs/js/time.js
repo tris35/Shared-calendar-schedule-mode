@@ -32,8 +32,12 @@ function ago(iso) {
   if (s < 60) return t("just_now");
   if (s < 3600) return t("min_ago", { n: Math.floor(s / 60) });
   if (s < 86400) return t("hr_ago", { n: Math.floor(s / 3600) });
-  return fmtDay(ymdIn(iso), { month: "short", day: "numeric" }) + " " + fmtTime(iso);
+  // 超过一天：只写日期（短一点才放得下）；完整时间放在 title（按住看得到）
+  const thisYear = new Date(iso).getFullYear() === new Date().getFullYear();
+  return fmtDay(ymdIn(iso), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
 }
+/** 「几小时前」的完整时间（按住时显示） */
+function agoFull(iso) { return fmtDay(ymdIn(iso), { year: "numeric", month: "short", day: "numeric" }) + " " + fmtTime(iso); }
 
 // ---------------- 时区（活动可以绑定时区） ----------------
 const TZ_CITIES = [

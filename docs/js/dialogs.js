@@ -45,3 +45,43 @@ function showDlg(sel, html, wire) {
   if (!d.open) { d.firstElementChild?.classList.add("anim"); d.showModal(); }
   return d;
 }
+
+// ---------------- 手机的「返回」键 ----------------
+// 有视窗打开 → 关最上面的视窗（跟按 ✕ 一样，活动表单会先问要不要放弃）；没有视窗 → 交给手机（离开 App）
+const dlgStack = [];
+new MutationObserver(() => {
+  for (const d of document.querySelectorAll("dialog")) {
+    const i = dlgStack.indexOf(d);
+    if (d.open && i < 0) dlgStack.push(d);
+    if (!d.open && i >= 0) dlgStack.splice(i, 1);
+  }
+  backGuard();
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+
+/** 按了返回：关掉了视窗 → true；没有视窗可以关 → false */
+function appBack() {
+  const d = dlgStack[dlgStack.length - 1];
+  if (!d || !d.open) return false;
+  const ev = new Event("cancel", { cancelable: true });
+  d.dispatchEvent(ev);
+  if (!ev.defaultPrevented) d.close();
+  return true;
+}
+window.appBack = appBack;
+
+// 网页版（手机浏览器 / 加到主画面）：视窗打开时多放一格「上一页」，按返回就只关视窗
+let guarded = false, dropping = false;
+function backGuard() {
+  if (window.Capacitor?.isNativePlatform?.()) return; // APK 由手机那边处理
+  const any = dlgStack.length > 0;
+  if (any && !guarded) { history.pushState({ dlgGuard: 1 }, ""); guarded = true; }
+  else if (!any && guarded && history.state?.dlgGuard) { guarded = false; dropping = true; history.back(); }
+  else if (!any) guarded = false;
+}
+addEventListener("popstate", () => {
+  if (dropping) { dropping = false; return; }
+  if (!guarded) return;
+  guarded = false;
+  appBack();
+  setTimeout(backGuard, 0); // 还有视窗（或活动表单问「要放弃吗」没关）→ 再放一格
+});
