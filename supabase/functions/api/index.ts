@@ -86,7 +86,7 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2]?.startsWith("audit-")) res = Response.json(await auditGoogleCalendar(1, Number(seg[2].slice(6)))); // 只读检查（不改 Google）
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
       else if (seg[2] === "health") { await db.cleanOpKeys().catch((e) => console.error("[op-key]", e)); res = Response.json((await healthDue()) ? await checkHealth() : { skipped: true }); } // 每 15 分钟检查一次
-      else if (seg[2] === "test-push") res = Response.json(await sendTestPushes(mainUrl(""), 3)); // 维护用：发 3 个测试通知
+      else if (seg[2] === "test-push") res = Response.json(await sendTestPushes(mainUrl(""), Number(seg[3]) || 3, Math.min(20, Math.max(0, Number(seg[4]) || 1.5)) * 1000)); // 维护用：/cron/test-push/个数/间隔秒数
       else if (seg[2] === "reminders") res = Response.json(await sendDueReminders(mainUrl(""))); // 每分钟：到时间的提醒送到手机
       // 维护用（要 cron key）：和「设置」里取消勾选一样（只拿掉对应，App 活动保留，那个 Google 日历不动）
       else if (seg[2] === "google-untick") { const b: any = await req.json(); const r = await setCalendarEnabled(Number(b.userId), String(b.calendarId), false); res = Response.json({ ok: true, unlinked: r.unlinked.length }); }
