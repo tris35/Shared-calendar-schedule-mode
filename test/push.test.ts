@@ -81,7 +81,11 @@ let fails = 0;
 const check = (ok: boolean, msg: string) => { console.log(`${ok ? "✅" : "❌"} ${msg}`); if (!ok) fails++; };
 const titles = (n: string) => phones.get(n)!.got.map((g) => g.title).sort().join(",");
 
-const r1 = await sendDueReminders("https://site.example/app/", now);
+const t1 = Date.now();
+const r1 = await sendDueReminders("https://site.example/app/", now, { gapMs: 200 });
+check(Date.now() - t1 >= 5 * 200, `6 则一个一个送，中间隔开（不是同时到）：${Date.now() - t1} ms`);
+const res = (await db.query("SELECT results FROM push_sent ORDER BY event_id")).rows.map((r: any) => r.results);
+check(res.length === 2 && res.every((x: string) => x === "201,201,201"), `每个提醒记下每台手机的结果：${JSON.stringify(res)}`);
 check(r1.due === 2 && r1.sent === 6, `到时间的提醒：2 个，送出 6 则（3 台成员手机 × 2） → ${JSON.stringify(r1)}`);
 check(titles("a1") === "NY call,拍婚纱" && titles("a2") === "NY call,拍婚纱" && titles("b1") === "NY call,拍婚纱", "成员的每台手机都收到（同一个人两台手机都收到）");
 check(phones.get("c1")!.got.length === 0, "不是这个日历成员的人收不到");
