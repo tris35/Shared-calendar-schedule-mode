@@ -1460,3 +1460,10 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 /* 打开视窗（新增活动、设置…）时，后面的页面不会跟着滑；滑到底就停住 */
 html:has(dialog[open]),html:has(dialog[open]) body{overflow:hidden}
 dialog,dialog .dlg,dialog .dlg-body,dialog .day-scroll{overscroll-behavior:contain}
+
+/* 最新动态：日期、时间不拆开；右边的时间不会挤出卡片 */
+.nw{white-space:nowrap}
+.act-day .nw{display:inline-block}
+.act-when{flex:none}
+.act-text{flex:1 1 0}
+.act-text{word-break:keep-all;overflow-wrap:anywhere}

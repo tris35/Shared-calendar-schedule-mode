@@ -2,6 +2,7 @@ package com.thelegend.calendar;
 
 import android.content.Intent;
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -10,6 +11,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RemindersPlugin.class);
         super.onCreate(savedInstanceState);
         openFromNotification(getIntent());
+        // 手机的返回键：先让网页关最上面的视窗；没有视窗可以关 → 把 App 放到后面（不关掉，提醒照样会响）
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null) { moveTaskToBack(true); return; }
+                getBridge().getWebView().evaluateJavascript(
+                    "(window.appBack && window.appBack()) ? 'closed' : 'none'",
+                    (v) -> { if (v == null || !v.contains("closed")) moveTaskToBack(true); });
+            }
+        });
     }
 
     @Override
