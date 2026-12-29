@@ -31,7 +31,7 @@ async function openSettings(sec = "profile") {
         ${isTop() ? `<div class="field"><label for="s-tz">${t("timezone")}</label><select class="input" id="s-tz">${tzs.map((z) => `<option ${z === tz() ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>` : ""}</div>
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
-      <div class="sec" data-sec="general" id="s-push"><label class="item check push-row"><input type="checkbox" id="s-push-on" role="switch"><span class="grow">${t("push_label")}</span></label></div>
+      <div class="sec" data-sec="general" id="s-push"><label class="item check push-row"><input type="checkbox" id="s-push-on" role="switch"><span class="grow">${t("push_label")}</span></label><div class="push-tools" id="s-push-tools" hidden><button type="button" class="btn ghost sm" id="s-push-steps">${t("push_steps_btn")}</button><button type="button" class="btn ghost sm" id="s-push-test">${t("push_test")}</button></div></div>
       <div class="sec" data-sec="general" id="s-shake"><label class="item check push-row"><input type="checkbox" id="s-shake-on" role="switch"><span class="grow">${t("fb_shake")}</span></label></div>
       <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
@@ -52,11 +52,14 @@ async function openSettings(sec = "profile") {
     const pushBox = $("#s-push-on", d);
     if (pushBox) {
       if (!pushSupported()) $("#s-push", d).hidden = true;
-      else pushIsOn().then((on) => (pushBox.checked = on));
+      else pushIsOn().then((on) => { pushBox.checked = on; $("#s-push-tools", d).hidden = !on; });
+      $("#s-push-steps", d).onclick = () => pushSteps();
+      $("#s-push-test", d).onclick = async (e) => { e.currentTarget.disabled = true; await sendTestPush(); e.currentTarget.disabled = false; };
       pushBox.onchange = async () => {
         pushBox.disabled = true;
         try { if (pushBox.checked) { await enablePush(); toast(t("push_done")); } else { await disablePush(); toast(t("saved")); } chime("ok"); }
         catch (e) { pushBox.checked = false; fail(e); }
+        $("#s-push-tools", d).hidden = !pushBox.checked;
         pushBox.disabled = false;
       };
     }

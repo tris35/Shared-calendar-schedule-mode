@@ -1454,3 +1454,11 @@ button.lab-dot:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 [data-theme="dark"] .gone-head .grow,[data-theme="dark"] .gone-head b{color:#9ca3af}
 @media (max-width:860px){.act-del{margin-left:0}}
 .gone-head .grow,.gone-line .grow{flex:1;min-width:0}
+
+/* 提醒通知：设置里的两个按钮、设定步骤视窗 */
+.push-tools{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 10px}
+.push-dlg .push-late{margin:0 0 12px;color:var(--bad,#c0392b);font-weight:600}
+.push-dlg .push-brand{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.push-dlg .push-brand span{white-space:nowrap}
+.push-dlg .push-brand select{flex:1}
+.push-dlg .push-steps{margin:0;padding-left:1.4em;display:grid;gap:10px;line-height:1.5}

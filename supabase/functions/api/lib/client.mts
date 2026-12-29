@@ -3,10 +3,11 @@
 
 export const minClient = () => Number(Deno.env.get("MIN_CLIENT") || 0) || 0;
 
-/** 可以不带 x-client: 2 的写入：只有这 7 个（method 和路径要完全一样）。新增的 API 预设都要带 */
+/** 可以不带 x-client: 2 的写入：只有这 8 个（method 和路径要完全一样）。新增的 API 预设都要带 */
 export const NO_CLIENT_OK = new Set([
   "POST auth/signup", "POST auth/login", "POST auth/forgot", "POST auth/reset", "POST auth/cancel", "POST auth/logout",
   "POST google/push", // Google 伺服器送来的，不是网页
+  "POST push/ack", // 手机的背景程式回报收到通知，不是网页
 ]);
 const isRead = (method: string) => method === "GET" || method === "HEAD" || method === "OPTIONS";
 

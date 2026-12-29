@@ -6,7 +6,8 @@ import { Buffer } from "node:buffer";
 const PORT = 9103;
 Deno.env.set("PUSH_TEST_ENDPOINT", `http://localhost:${PORT}/push/`);
 Deno.env.set("API_BASE", "http://localhost:1/functions/v1/api");
-const { sendDueReminders } = await import("../supabase/functions/api/lib/push.mts");
+const { sendDueReminders, sendMyTestPush } = await import("../supabase/functions/api/lib/push.mts");
+const { handleApi } = await import("../supabase/functions/api/routes/api.mts");
 
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
@@ -130,6 +131,32 @@ check(r10.due === 0, "下一次排程不会重复发");
 await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES ('late', $1, 1, '[{"n":10,"u":"min"}]')`, [iso(2)]);
 const r5 = await sendDueReminders("https://site.example/app/", now);
 check(r5.due === 1, "晚了几分钟：15 分钟内还是会补送");
+
+// 每个通知都带发出时间（手机用来回报有没有迟到）
+const on1 = phones.get("b1")!.got.find((g) => g.title === "on1");
+check(on1 && Math.abs(on1.at - on1.ts) < 1_000, `提醒带发出时间 ts：${on1 ? on1.at - on1.ts : "?"} ms`);
+
+// 手机回报收到：用伺服器自己的时间算迟到几秒；迟到 2 分钟以上 = late
+const ack = async (b: unknown) => { const r = await handleApi(new Request("http://x/api/push/ack", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })); return { status: r.status, data: await r.json() }; };
+const epB1 = `http://localhost:${PORT}/push/b1`;
+let a1 = await ack({ endpoint: epB1, ts: Date.now() - 5_000 });
+check(a1.status === 200 && a1.data.ok && a1.data.delay === 5 && !a1.data.late, `准时收到：迟到 5 秒不算 late ${JSON.stringify(a1.data)}`);
+a1 = await ack({ endpoint: epB1, ts: Date.now() - 90 * 60_000 });
+check(a1.data.ok && a1.data.late && a1.data.delay === 5400, `被扣住 90 分钟：late ${JSON.stringify(a1.data)}`);
+const row = (await db.query("SELECT last_ack_at, last_delay_sec FROM push_subscriptions WHERE endpoint = $1", [epB1])).rows[0];
+check(row.last_ack_at && row.last_delay_sec === 5400, `记下最后一次回报：${row.last_delay_sec} 秒`);
+check((await ack({ endpoint: `http://localhost:${PORT}/push/nobody`, ts: Date.now() })).data.ok === false, "不认识的手机：不改任何东西");
+check((await ack({ endpoint: epB1, ts: "x" })).status === 400 && (await ack({ endpoint: epB1, ts: Date.now() + 3_600_000 })).status === 400 && (await ack({ endpoint: "https://evil.example/x", ts: Date.now() })).status === 400, "奇怪的回报 → 400");
+check((await db.query("SELECT last_delay_sec FROM push_subscriptions WHERE endpoint = $1", [epB1])).rows[0].last_delay_sec === 5400, "奇怪的回报没有改到资料");
+
+// 发测试通知：只发给自己的手机，用自己的语言
+const uidB = (await db.query("SELECT user_id FROM push_subscriptions WHERE endpoint = $1", [epB1])).rows[0].user_id;
+await db.query("UPDATE users SET lang = 'zh' WHERE id = $1", [uidB]);
+const before = [...phones.values()].map((p) => p.got.length);
+const rt = await sendMyTestPush("https://site.example/app/", uidB, 0);
+const gotNew = [...phones.values()].map((p, i) => p.got.slice(before[i]).map((g) => `${p.name}:${g.title}`)).flat();
+const mine = (await db.query("SELECT endpoint FROM push_subscriptions WHERE user_id = $1", [uidB])).rows.map((r: any) => r.endpoint.split("/").pop());
+check(rt.every((x) => x === 201) && gotNew.length === mine.length && gotNew.every((g) => mine.includes(g.split(":")[0]) && g.endsWith("测试通知：收到就表示正常")), `测试通知只到自己的手机：${gotNew.join(", ")}`);
 
 await db.end(); await server.shutdown();
 if (fails) { console.log(`❌ ${fails} 项没通过`); Deno.exit(1); }
