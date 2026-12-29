@@ -32,6 +32,7 @@ async function openSettings(sec = "profile") {
         ${state.cals.length > 1 ? `<div class="field"><label for="s-cal">${t("calendar")}</label><select class="input" id="s-cal">${state.cals.map((c) => `<option value="${c.id}" ${c.id === cal?.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
       </div>
       <div class="sec" data-sec="general" id="s-push"><label class="item check push-row"><input type="checkbox" id="s-push-on" role="switch"><span class="grow">${t("push_label")}</span></label></div>
+      <div class="sec" data-sec="general" id="s-native" hidden><div class="item push-row"><span class="grow">${t("nat_label")}<br><small class="muted" id="s-nat-st"></small></span></div><div class="push-tools"><button type="button" class="btn ghost sm" id="s-nat-setup">${t("nat_setup")}</button><button type="button" class="btn ghost sm" id="s-nat-test">${t("nat_test")}</button></div></div>
       <div class="sec" data-sec="general" id="s-shake"><label class="item check push-row"><input type="checkbox" id="s-shake-on" role="switch"><span class="grow">${t("fb_shake")}</span></label></div>
       <div class="sec" id="s-google" data-sec="google"><h3>${t("nav_google")}${state.cals.length > 1 && cal ? ` · <span class="cal-dot" style="--c:${esc(calColor(cal))}"></span>${esc(cal.name)}` : ""}${tip(t("g_per_cal"))}</h3><div id="g-box"></div></div>
       ${isAdmin() ? `
@@ -49,7 +50,15 @@ async function openSettings(sec = "profile") {
     const PART = { general: ["general", "google", "storage", "backup"] };
     $$("[data-sec]", d).forEach((x) => (x.hidden = !(PART[sec] || [sec]).includes(x.dataset.sec)));
     // 手机通知开关
-    const pushBox = $("#s-push-on", d);
+    if (isNative()) {
+      // Android App：提醒由手机自己响，不用网页通知
+      $("#s-push", d).hidden = true; $("#s-native", d).hidden = false;
+      const st = () => nativeStatusText().then((x) => ($("#s-nat-st", d).textContent = x));
+      st();
+      $("#s-nat-setup", d).onclick = async () => { await nativeSetup(true); await nativeSync(); setTimeout(st, 1500); };
+      $("#s-nat-test", d).onclick = () => nativeTest();
+    }
+    const pushBox = isNative() ? null : $("#s-push-on", d);
     if (pushBox) {
       if (!pushSupported()) $("#s-push", d).hidden = true;
       else pushIsOn().then((on) => (pushBox.checked = on));

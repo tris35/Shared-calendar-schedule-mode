@@ -491,6 +491,11 @@ export async function handleApi(req: Request): Promise<Response> {
         await db.savePushSub(me.id, endpoint, p256dh, auth);
         return Response.json({ ok: true });
       }
+      // Android App：接下来 14 天要响的提醒（手机自己存起来）
+      if (seg[1] === "upcoming" && method === "GET") {
+        const lang = normLang(req.headers.get("x-lang") || me.lang) === "zh" ? "zh" : "en";
+        return Response.json({ items: await push.upcomingFor(me.id, lang, mainUrl(siteUrl)) });
+      }
       if (seg[1] === "unsubscribe" && method === "POST") { await db.deletePushSub(me.id, String((await body()).endpoint || "")); return Response.json({ ok: true }); }
     }
 

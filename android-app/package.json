@@ -1,0 +1,13 @@
+{
+  "name": "the-legend-android",
+  "private": true,
+  "description": "Android 外壳：打开 GitHub Pages 上的 App，加上「提醒存在手机里，时间到手机自己响」",
+  "scripts": { "sync": "cap sync android" },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/local-notifications": "8.3.2"
+  },
+  "devDependencies": { "@capacitor/cli": "8.7.2" }
+}

@@ -1,0 +1,11 @@
+{
+  "appId": "com.thelegend.calendar",
+  "appName": "The Legend",
+  "webDir": "www",
+  "server": {
+    "url": "https://tris35.github.io/Shared-calendar-schedule-mode/index.html",
+    "allowNavigation": ["tris35.github.io", "nfgurpefaszqymudfiop.supabase.co"]
+  },
+  "android": { "allowMixedContent": false },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_notify", "iconColor": "#2563eb" } }
+}

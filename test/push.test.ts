@@ -6,7 +6,7 @@ import { Buffer } from "node:buffer";
 const PORT = 9103;
 Deno.env.set("PUSH_TEST_ENDPOINT", `http://localhost:${PORT}/push/`);
 Deno.env.set("API_BASE", "http://localhost:1/functions/v1/api");
-const { sendDueReminders } = await import("../supabase/functions/api/lib/push.mts");
+const { sendDueReminders, upcomingFor } = await import("../supabase/functions/api/lib/push.mts");
 
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
@@ -130,6 +130,27 @@ check(r10.due === 0, "下一次排程不会重复发");
 await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES ('late', $1, 1, '[{"n":10,"u":"min"}]')`, [iso(2)]);
 const r5 = await sendDueReminders("https://site.example/app/", now);
 check(r5.due === 1, "晚了几分钟：15 分钟内还是会补送");
+
+// Android App：每个人只拿到自己日历的提醒；时间对；改了开始时间 → key 变
+{
+  const owners = (await db.query("SELECT DISTINCT user_id FROM calendar_members")).rows.map((r: any) => r.user_id);
+  const uid = owners[0];
+  const mine = new Set((await db.query("SELECT calendar_id FROM calendar_members WHERE user_id = $1", [uid])).rows.map((r: any) => r.calendar_id));
+  await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES ('up1', $1, 1, '[{"n":30,"u":"min"}]')`, [new Date(now + 3 * 3600_000).toISOString()]);
+  const other = (await db.query("SELECT id FROM calendars WHERE id <> ALL($1::int[]) LIMIT 1", [[...mine]])).rows[0]?.id;
+  if (other) await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES ('notmine', $1, $2, '[{"n":30,"u":"min"}]')`, [new Date(now + 3 * 3600_000).toISOString(), other]);
+  const items = await upcomingFor(uid, "zh", "https://site.example/app/", now);
+  const up1 = items.find((x) => x.title === "up1");
+  const inMine = mine.has(1);
+  check(inMine ? !!up1 && up1.at === now + 3 * 3600_000 - 30 * 60_000 && up1.url.includes("ev=") : !up1, `Android：提醒时间对（开始前 30 分钟）${up1 ? up1.key : "-"}`);
+  check(!items.some((x) => x.title === "notmine"), "Android：别人日历的活动不会出现");
+  check(items.every((x) => x.at >= now - 60_000) && new Set(items.map((x) => x.key)).size === items.length, `Android：只有还没到的、key 不重复（${items.length} 个）`);
+  if (up1) {
+    await db.query("UPDATE events SET start = $1 WHERE title = 'up1'", [new Date(now + 4 * 3600_000).toISOString()]);
+    const up2 = (await upcomingFor(uid, "zh", "https://site.example/app/", now)).find((x) => x.title === "up1");
+    check(!!up2 && up2.key !== up1.key, "Android：改了开始时间 → key 变了（手机会取消旧的、排新的）");
+  }
+}
 
 await db.end(); await server.shutdown();
 if (fails) { console.log(`❌ ${fails} 项没通过`); Deno.exit(1); }

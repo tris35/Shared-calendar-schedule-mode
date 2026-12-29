@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">The Legend</string>
+    <string name="title_activity_main">The Legend</string>
+    <string name="package_name">com.thelegend.calendar</string>
+    <string name="custom_url_scheme">com.thelegend.calendar</string>
+</resources>
