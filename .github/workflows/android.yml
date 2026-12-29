@@ -1,0 +1,33 @@
+# 打包 Android App（APK），放在 GitHub「Releases → android-test」给手机下载
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/android-app]
+    paths: ["android-app/**", ".github/workflows/android.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Install
+        working-directory: android-app
+        run: npm ci && npx cap sync android
+      - name: Build APK
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/TheLegend.apk"
+      - name: Publish to release android-test
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Android App（测试版）" --notes "The Legend Android App 测试版。下载 TheLegend.apk 安装。"
+          gh release upload android-test TheLegend.apk --clobber
+          echo "Built from ${GITHUB_SHA::7}"

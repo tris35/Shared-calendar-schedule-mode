@@ -107,6 +107,23 @@ export async function sendTestPushes(siteUrl: string, n = 3, gapMs = 1500) {
   return { devices: subs.length, results };
 }
 /**
+ * Android App 用：这个人接下来 days 天要响的提醒（手机自己存起来，时间到由手机自己响，不靠网络）。
+ * key 包含活动、几分钟前、开始时间：活动改了时间 → key 变了 → 手机取消旧的、排新的。
+ */
+export async function upcomingFor(userId: number, lang: string, siteUrl: string, now = Date.now(), days = 14) {
+  const events = await db.eventsForRemindersOfUser(userId, new Date(now - 86400_000).toISOString(), new Date(now + (days + 30) * 86400_000).toISOString());
+  const out: { key: string; at: number; title: string; body: string; url: string }[] = [];
+  for (const e of events as any[]) {
+    const tz = (await db.calendarTz(e.calendar_id)) || (await getSettings()).timezone;
+    for (const m of reminderMinutesFor(e, tz)) {
+      const at = Date.parse(e.start) - m * 60_000;
+      if (at < now - 60_000 || at > now + days * 86400_000) continue;
+      out.push({ key: `${e.id}-${m}-${Date.parse(e.start)}`, at, title: e.title, body: [whenText(e, tz, lang, at), e.location].filter(Boolean).join(" · "), url: `${siteUrl}?cal=${e.calendar_id}&ev=${e.id}` });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at).slice(0, 400);
+}
+/**
  * 送出到时间的提醒（每分钟跑一次）。每个活动各一个通知（跟 Google 日历一样，叠在一起、往下拉一个一个看）。
  * 准时：每次也先找好「下一分钟内」要发的，等到那一秒才发（不是到了那一分钟才开始找，所以不会慢几秒）。
  * 同一时间有好几个：一个一个发，每个之间隔 gapMs（默认 1 秒），手机才不会把几个一起到的吞掉。
