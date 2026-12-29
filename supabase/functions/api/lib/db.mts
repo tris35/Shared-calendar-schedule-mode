@@ -535,6 +535,9 @@ export async function eventsForReminders(from: string, to: string) {
       AND (remind OR (reminders IS NOT NULL AND jsonb_array_length(reminders) > 0))`).map((r: any) => ({ ...r, start: iso(r.start), end: r.end ? iso(r.end) : null }));
 }
 /** 记下「这个提醒送过了」；送过的回传 false */
+export async function allPushSubs() {
+  return sql`SELECT s.*, u.lang FROM push_subscriptions s JOIN users u ON u.id = s.user_id WHERE u.removed_at IS NULL ORDER BY s.id`;
+}
 /** 记下这个提醒每台手机的结果（推送服务回的状态码，例如 "201,410"；没有手机 → "no_device"） */
 export async function savePushResults(eventId: number, minutes: number, start: string, results: string) {
   await sql`UPDATE push_sent SET results = ${results} WHERE event_id = ${eventId} AND minutes = ${minutes} AND start = ${start}`;

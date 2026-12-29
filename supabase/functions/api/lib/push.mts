@@ -92,6 +92,20 @@ function whenText(e: any, tz: string, lang: string, now: number) {
 }
 
 /** 到时间的提醒送出去（每个活动、每个提醒、每次开始时间只送一次）。慢了几分钟也会补送（最多 15 分钟） */
+/** 测试通知（维护用，要 cron 钥匙）：发 n 个「testing (1)…」给所有开了通知的设备，每个隔 gapMs */
+export async function sendTestPushes(siteUrl: string, n = 3, gapMs = 1500) {
+  const subject = siteUrl.startsWith("https://") ? siteUrl : "https://github.com/tris35/Shared-calendar-schedule-mode";
+  const subs: any[] = await db.allPushSubs();
+  const results: string[] = [];
+  for (let i = 1; i <= Math.min(n, 10); i++) {
+    if (i > 1) await new Promise((r) => setTimeout(r, gapMs));
+    for (const s of subs) {
+      const st = await sendPush(s, { title: `testing (${i})`, body: "", tag: `test-${Date.now()}-${i}`, url: siteUrl }, subject).catch(() => 0);
+      results.push(String(st));
+    }
+  }
+  return { devices: subs.length, results };
+}
 /**
  * 送出到时间的提醒（每分钟跑一次）。每个活动各一个通知（跟 Google 日历一样，叠在一起、往下拉一个一个看）。
  * 同一时间有好几个：每个之间隔 gapMs（默认 1.5 秒），手机才不会把几个一起到的吞掉、只显示一个。
