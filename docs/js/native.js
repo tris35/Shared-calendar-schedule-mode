@@ -25,11 +25,12 @@ async function nativeSetup(force = false) {
   if (!s.exact && (await confirmBox({ title: t("nat_title"), text: t("nat_exact"), ok: t("nat_go"), no: t("later"), danger: false }))) await Native.askExact().catch(() => {});
 }
 
-/** 设置里的状态：已开启、几个提醒已排好 */
-async function nativeStatusText() {
+/** 设置里的状态：已开启、几个提醒已排好；ok = 通知、后台、闹钟都允许了 */
+async function nativeStatus() {
   const s = Native ? await Native.status().catch(() => null) : null;
-  if (!s) return "";
-  return s.notifications && s.battery && s.exact ? t("nat_ok", { n: s.scheduled }) : t("nat_bad");
+  if (!s) return { ok: false, text: "" };
+  const ok = !!(s.notifications && s.battery && s.exact);
+  return { ok, text: ok ? t("nat_ok", { n: s.scheduled }) : t("nat_bad") };
 }
 async function nativeTest() {
   if (!Native) return;

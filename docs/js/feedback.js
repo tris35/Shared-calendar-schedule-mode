@@ -32,12 +32,37 @@ async function takeShot() {
   await loadH2c();
   const hidden = $$(".fb-btn, #dlg2[open]"); hidden.forEach((x) => (x.style.visibility = "hidden"));
   try {
-    const bg = getComputedStyle(document.body).backgroundColor;
+    const bg = getComputedStyle(document.body).backgroundColor, scale = Math.min(devicePixelRatio || 1, 2);
+    const noAnim = (doc) => { const st = doc.createElement("style"); st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}"; doc.head.append(st); };
+    // 1) 后面的页面（不含视窗）
     const c = await window.html2canvas(document.body, {
       useCORS: true, logging: false, backgroundColor: bg && bg !== "rgba(0, 0, 0, 0)" ? bg : "#ffffff",
-      x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, windowWidth: innerWidth, windowHeight: innerHeight,
-      scale: Math.min(devicePixelRatio || 1, 2),
+      x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, windowWidth: innerWidth, windowHeight: innerHeight, scale,
+      ignoreElements: (el) => el.tagName === "DIALOG", onclone: noAnim,
     });
+    // 2) 打开的视窗（设置、活动…）：另外截视窗的卡片，贴在跟手机上一样的位置
+    const ctx = c.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // 截图工具留下了「按滑动位置移动」的设定，要清掉，不然画的位置会偏
+    for (const d of [...document.querySelectorAll("dialog[open]")].filter((x) => x.id !== "dlg2" && x.style.visibility !== "hidden")) {
+      const card = d.firstElementChild; if (!card) continue;
+      const r = card.getBoundingClientRect();
+      const scrolls = [...card.querySelectorAll("*")].map((el, j) => [j, el.scrollTop]).filter(([, v]) => v > 0);
+      card.dataset.shot = "1";
+      try {
+        const cc = await window.html2canvas(card, {
+          useCORS: true, logging: false, backgroundColor: null, scale,
+          onclone: (doc) => {
+            noAnim(doc);
+            const k = doc.querySelector('[data-shot="1"]'); if (!k) return;
+            k.style.cssText += `;height:${r.height}px;max-height:none;width:${r.width}px`;
+            const els = k.querySelectorAll("*"); // 视窗里滑到哪里，截图也在哪里
+            for (const [j, v] of scrolls) if (els[j]) els[j].scrollTop = v;
+          },
+        });
+        ctx.fillStyle = "rgba(2,6,16,.6)"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(cc, r.left * scale, r.top * scale, r.width * scale, r.height * scale);
+      } finally { delete card.dataset.shot; }
+    }
     return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error(t("fb_shot_fail")))), "image/jpeg", 0.82));
   } finally { hidden.forEach((x) => (x.style.visibility = "")); }
 }
