@@ -1467,3 +1467,25 @@ dialog,dialog .dlg,dialog .dlg-body,dialog .day-scroll{overscroll-behavior:conta
 .act-when{flex:none}
 .act-text{flex:1 1 0}
 .act-text{word-break:keep-all;overflow-wrap:anywhere}
+
+/* 最新动态：每行一行字（第一行：谁做了什么 + 时间；第二行：日期 / 内容），放不下用 … */
+.act-row{flex-wrap:nowrap}
+.act-row .act-text{min-width:0;flex:1 1 0}
+.act-top{display:flex;align-items:baseline;gap:10px;min-width:0}
+.act-head{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.act-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.act-day.act-line{display:flex;align-items:center;gap:4px}
+.act-day.act-line>span{overflow:hidden;text-overflow:ellipsis}
+.act-day.act-line svg{flex:none}
+
+/* 手机字大 / 画面窄：每个地方的字都放在一行 */
+.day-month{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#bk-info:empty{display:none}
+.seg button,.seg .btn,.rp-seg button{white-space:nowrap}
+@media (max-width:420px){
+  .act-row{gap:10px;padding:10px 12px}
+  .act-when{font-size:11px}
+  .act-top{gap:6px}
+}
+.act-bin{display:inline-flex;vertical-align:-3px}
+.act-bin svg{width:15px;height:15px;stroke:#ef4444}

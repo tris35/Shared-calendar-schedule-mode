@@ -5,10 +5,10 @@
 <!-- 安全政策（CSP）：只准载入这个网站自己的程式、Google 字体，和后端（Supabase）。换后端网址时，这里也要一起改（index.html、dashboard.html、privacy.html） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://nfgurpefaszqymudfiop.supabase.co; connect-src 'self' https://nfgurpefaszqymudfiop.supabase.co; frame-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script src="js/theme.js?v=330"></script>
+<script src="js/theme.js?v=331"></script>
 <title>Dashboard</title>
 <script src="js/config.js"></script>
-<script src="js/dashboard/dash-head.js?v=330"></script>
+<script src="js/dashboard/dash-head.js?v=331"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap">
@@ -434,7 +434,15 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
   .seg button{font-size:13px}
   .evm-row{padding:10px 6px;gap:10px}
   .evm-main b{font-size:13.5px}
+  /* 手机字大 / 画面窄：每个地方的字都放在一行 */
+  .seg button{white-space:nowrap}
+  .embed .controls .sel{min-width:0;padding-inline:10px}
+  .embed .controls .seg button{padding-inline:8px}
+  .title{font-size:min(28px,5.2vw);white-space:nowrap}
+  .kpi-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+/* 很窄的手机：拿掉导览按钮，月份才放得下 */
+@media (max-width:380px){ .embed .controls #tour-btn{display:none} }
 /* 浅色模式（白天）：三个品牌各自的浅色 */
 :root[data-theme="light"]{color-scheme:light}
 [data-theme="light"] .app[data-t="all"],[data-theme="light"] .app[data-t="Legends"]{--bg:#f3f6fb;--panel:#ffffff;--panel-2:rgba(37,99,235,.07);--line:rgba(15,23,42,.10);--side:#fff;--fg:#0f172a;--muted:#55657f}
@@ -625,6 +633,6 @@ h1,h2,h3,.title,.logo-name,.cal-month,.tot-head{font-family:var(--font-title);fo
   </div>
 </div></div>
 
-<script src="js/dashboard/dashboard.js?v=330"></script>
+<script src="js/dashboard/dashboard.js?v=331"></script>
 </body>
 </html>

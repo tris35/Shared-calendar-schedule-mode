@@ -85,7 +85,8 @@ function dayBody(ymd) {
   const allDay = list.filter(wholeDay), timed = list.filter((e) => !wholeDay(e));
   const d0 = new Date(ymd + "T12:00:00Z");
   const wk = d0.toLocaleDateString(loc(), { weekday: "short", timeZone: "UTC" }).toUpperCase();
-  const my = d0.toLocaleDateString(loc(), { month: "long", year: "numeric", timeZone: "UTC" });
+  const sameYear = d0.getUTCFullYear() === new Date().getFullYear();
+  const my = d0.toLocaleDateString(loc(), sameYear ? { month: "short", timeZone: "UTC" } : { month: "short", year: "numeric", timeZone: "UTC" });
   const hourLbl = (h) => new Date(Date.UTC(2024, 0, 1, h)).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", { hour: "numeric", hour12: true, timeZone: "UTC" });
   const laid = layoutDay(timed, ymd);
   const more = new Map(); for (const it of laid) if (it.hidden) { if (!more.has(it.gid)) more.set(it.gid, []); more.get(it.gid).push(it); }
