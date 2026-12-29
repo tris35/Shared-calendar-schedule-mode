@@ -23,6 +23,7 @@ import { saveBackup } from "./lib/backup.mts";
 import { backupPhoto, dropPhotoBackup } from "./lib/photos.mts";
 import { checkHealth, healthDue, publicHealth } from "./lib/health.mts";
 import { onceByKey } from "./lib/opkey.mts";
+import { later } from "./lib/env.mts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*", // 登录用 Authorization 标头（不用 cookie），所以可以开放
@@ -87,7 +88,10 @@ export async function handle(req: Request): Promise<Response> {
       else if (seg[2] === "warm") res = Response.json({ ok: true }); // 每分钟叫醒一次，保存时不用等伺服器启动
       else if (seg[2] === "health") { await db.cleanOpKeys().catch((e) => console.error("[op-key]", e)); res = Response.json((await healthDue()) ? await checkHealth() : { skipped: true }); } // 每 15 分钟检查一次
       else if (seg[2] === "test-push") res = Response.json(await sendTestPushes(mainUrl(""), Number(seg[3]) || 3, Math.min(20, Math.max(0, Number(seg[4]) || 1.5)) * 1000)); // 维护用：/cron/test-push/个数/间隔秒数
-      else if (seg[2] === "reminders") res = Response.json(await sendDueReminders(mainUrl(""))); // 每分钟：到时间的提醒送到手机
+      else if (seg[2] === "reminders") { // 每分钟：到时间的提醒送到手机；下一分钟的也准备好、等到那一秒才发 → 在背景做，排程马上回覆
+        later(sendDueReminders(mainUrl("")).then((r) => { if (r.due) console.log("[提醒]", JSON.stringify(r)); }));
+        res = Response.json({ ok: true });
+      }
       // 维护用（要 cron key）：和「设置」里取消勾选一样（只拿掉对应，App 活动保留，那个 Google 日历不动）
       else if (seg[2] === "google-untick") { const b: any = await req.json(); const r = await setCalendarEnabled(Number(b.userId), String(b.calendarId), false); res = Response.json({ ok: true, unlinked: r.unlinked.length }); }
       // 维护用（要 cron key）：和 /api/google/sync-all 一样；done: false → 再呼叫一次

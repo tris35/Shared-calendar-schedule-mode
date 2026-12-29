@@ -48,7 +48,7 @@ const server = Deno.serve({ port: PORT, onListen() {} }, async (req) => {
   if (!ph) return new Response(null, { status: 404 });
   if (!(await vapidOk(req.headers.get("authorization") || "", req.url))) badVapid++;
   if (ph.status !== 201) return new Response(null, { status: ph.status });
-  ph.got.push(await decrypt(ph, new Uint8Array(await req.arrayBuffer())));
+  ph.got.push({ ...(await decrypt(ph, new Uint8Array(await req.arrayBuffer()))), at: Date.now() }); // at = 收到的时间
   return new Response(null, { status: 201 });
 });
 
@@ -83,7 +83,8 @@ const titles = (n: string) => phones.get(n)!.got.map((g) => g.title).sort().join
 
 const t1 = Date.now();
 const r1 = await sendDueReminders("https://site.example/app/", now, { gapMs: 200 });
-check(Date.now() - t1 >= 5 * 200, `6 则一个一个送，中间隔开（不是同时到）：${Date.now() - t1} ms`);
+const gaps = ["a1", "a2", "b1"].map((n) => { const g = phones.get(n)!.got; return g.length === 2 ? g[1].at - g[0].at : -1; });
+check(gaps.every((x) => x >= 150), `同一台手机的 2 则一个一个到，中间隔开（不是同时到）：${gaps.join(", ")} ms`);
 const res = (await db.query("SELECT results FROM push_sent ORDER BY event_id")).rows.map((r: any) => r.results);
 check(res.length === 2 && res.every((x: string) => x === "201,201,201"), `每个提醒记下每台手机的结果：${JSON.stringify(res)}`);
 check(r1.due === 2 && r1.sent === 6, `到时间的提醒：2 个，送出 6 则（3 台成员手机 × 2） → ${JSON.stringify(r1)}`);
@@ -111,6 +112,19 @@ await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES
 const r4 = await sendDueReminders("https://site.example/app/", now + 2 * 60_000);
 const left = (await db.query("SELECT endpoint FROM push_subscriptions ORDER BY id")).rows.map((r: any) => r.endpoint.split("/").pop()).join(",");
 check(r4.gone === 1 && left === "a1,b1,c1", `取消通知的手机删掉订阅：${left}`);
+
+// 准时：下一分钟内要发的先准备好，等到那一秒才发；同一秒有 3 个 → 每个隔 1 秒
+phones.get("a2")!.status = 201;
+for (const t of ["on1", "on2", "on3"]) await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES ($1, $2, 1, '[{"n":10,"u":"min"}]')`, [t, new Date(now + 3_000 + 10 * 60_000).toISOString()]);
+const t9 = Date.now();
+const r9 = await sendDueReminders("https://site.example/app/", now, { gapMs: 1000 });
+const gotAt = phones.get("b1")!.got.filter((g) => g.title.startsWith("on")).map((g) => g.at as number);
+const ons = phones.get("b1")!.got.filter((g) => g.title.startsWith("on")).map((g) => g.title).join(",");
+check(r9.due === 3 && ons === "on1,on2,on3", `下一分钟内的提醒也发了，顺序对：${ons} ${JSON.stringify(r9)}`);
+check(gotAt.length === 3 && gotAt[0] - t9 >= 2_900 && gotAt[0] - t9 <= 3_400, `等到那一秒才发（不早、不慢）：第一个在 ${gotAt[0] - t9} ms（应该约 3000）`);
+check(gotAt.length === 3 && gotAt[1] - gotAt[0] >= 900 && gotAt[2] - gotAt[1] >= 900 && gotAt[2] - gotAt[0] <= 2_600, `每个隔约 1 秒：${gotAt.map((x) => x - t9).join(", ")} ms`);
+const r10 = await sendDueReminders("https://site.example/app/", now + 60_000, { gapMs: 0 });
+check(r10.due === 0, "下一次排程不会重复发");
 
 // 晚了几分钟（排程慢了）→ 15 分钟内补送
 await db.query(`INSERT INTO events (title, start, calendar_id, reminders) VALUES ('late', $1, 1, '[{"n":10,"u":"min"}]')`, [iso(2)]);
