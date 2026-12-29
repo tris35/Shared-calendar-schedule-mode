@@ -1,3 +1,14 @@
+/** 一行字放不下 → 把那一行的字缩小到刚好放得下（不换行、不用 …）；最小 10px */
+function fitLines(root) {
+  if (!root) return;
+  for (const el of root.querySelectorAll(".act-bot .act-day")) { // 名字可以换行；日期那一行一定一行
+    el.style.fontSize = "";
+    let fs = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && fs > 10) { fs -= 0.5; el.style.fontSize = fs + "px"; }
+  }
+}
+let fitTimer = 0;
+addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitLines(document.getElementById("acts")), 150); });
 /** 活动日期那一行（一行字）：今年的不写年份；日期、时间、「在回收站」 */
 function actDay(start, allDay, deleted) {
   const y = ymdIn(start), thisYear = y.slice(0, 4) === ymdIn(new Date().toISOString()).slice(0, 4);
@@ -21,8 +32,8 @@ async function renderActivity() {
     const split = a.action === "event_template" || a.action === "template_renamed"; // 「选了模板：8 个活动 → 普通」→ 两行
     const head = split ? t("a_" + a.action + "_h", { who: a.name }) : t("a_" + a.action, { who: a.name, t: a.title || "" });
     const when = `<span class="act-when" data-t="${esc(a.created_at)}" title="${esc(agoFull(a.created_at))}">${esc(ago(a.created_at))}</span>`;
-    const top = `<div class="act-head">${head}</div>`;
-    const bot = (detail) => `<div class="act-bot">${detail}${when}</div>`; // 第二行：日期 / 内容，时间放最右边
+    const top = `<div class="act-top"><div class="act-head">${head}</div>${when}</div>`; // 第一行（可以换行）+ 右上角的时间
+    const bot = (detail) => (detail ? `<div class="act-bot">${detail}</div>` : ""); // 第二行：日期 / 内容，一定一行
     if (a.n_events > 0) return `<div class="act-grp" data-grp="${a.id}"><div class="item rise act-open act-row" style="--i:${i}" role="button" tabindex="0" aria-expanded="false" data-list="${a.id}">${avatar(a.emoji, a.color, "sm", a.avatar)}
         <div class="grow act-text">${top}${bot(split ? `<div class="sub act-line">${esc(a.title || "")}</div>` : "")}</div><span class="act-go act-chev" aria-hidden="true">›</span></div><div class="act-sub" hidden></div></div>`;
     const open = a.event_id && a.ev_exists;
@@ -37,6 +48,7 @@ async function renderActivity() {
       // 第一次：整个清单错峰进来；按「更多」：只有新的那几笔错峰进来
       if (!before) $("#acts").innerHTML = more.length ? more.map(row).join("") : `<div class="empty">${t("no_activity")}${canEdit() ? `<button class="btn sm" data-empty-new>${ICON.plus}${t("new_event")}</button>` : ""}</div>`;
       else $("#acts").insertAdjacentHTML("beforeend", more.map(row).join(""));
+      fitLines($("#acts"));
       items = [...items, ...more];
       $("#act-more").hidden = more.length < 50;
       if (!before && more[0]) { api("/api/activity/seen", { method: "POST", body: { upTo: more[0].id } }).catch(() => {}); setActUnread(0); }

@@ -1471,10 +1471,13 @@ dialog,dialog .dlg,dialog .dlg-body,dialog .day-scroll{overscroll-behavior:conta
 /* 最新动态：第一行「谁做了什么」+ 右边的时间；第二行：日期 / 内容。字全部显示（不用 …），太长就在整个字 / 词之间换行 */
 .act-row{flex-wrap:nowrap}
 .act-row .act-text{min-width:0;flex:1 1 0}
-.act-head{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
-.act-bot{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;margin-top:2px}
-.act-bot .act-line{flex:0 1 auto}
-.act-bot .act-when{margin-left:auto}
+.act-top{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.act-head{flex:1 1 auto;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.act-top .act-when{flex:none;padding-top:2px}
+.act-bot{display:flex;flex-wrap:nowrap;align-items:baseline;column-gap:10px;margin-top:2px;min-width:0}
+.act-bot .act-line{flex:1 1 auto;min-width:0}
+.act-bot .act-day{white-space:nowrap;overflow:hidden}
+.act-bot .act-when{margin-left:auto;flex:none}
 .act-line{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 .act-day.act-line svg{flex:none}
 
