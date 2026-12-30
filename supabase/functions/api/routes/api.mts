@@ -44,7 +44,10 @@ async function warnSpace() {
 }
 async function savePhotos(files: File[], eventId: number | null, author: string | null) {
   const out: any[] = [];
-  const good = files.filter((f) => f instanceof File && IMAGE_TYPES.has(f.type));
+  const sent = files.filter((f) => f instanceof File && f.size > 0);
+  // 不认得的格式不可以默默丢掉（之前会回「成功」但照片没存）→ 直接告诉用户
+  if (sent.some((f) => !IMAGE_TYPES.has(f.type))) throw new Error("这张照片的格式不支持，请换一张（JPG / PNG）");
+  const good = sent;
   if (good.some((f) => f.size > MAX_PHOTO_BYTES)) throw new Error("照片太大（上限 4MB）");
   if (good.length) await checkSpace(good.reduce((n, f) => n + f.size, 0));
   for (const f of good) {

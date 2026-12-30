@@ -42,6 +42,7 @@ const T: [RegExp, Record<Exclude<Lang, "zh">, string>][] = [
   [/^原密码不正确$/, { en: "Current password is incorrect", "zh-TW": "原密碼不正確", ms: "Kata laluan semasa salah" }],
   [/^找不到$/, { en: "Not found", "zh-TW": "找不到", ms: "Tidak dijumpai" }],
   [/^找不到照片$/, { en: "Photo not found", "zh-TW": "找不到照片", ms: "Foto tidak dijumpai" }],
+  [/^这张照片的格式不支持，请换一张（JPG \/ PNG）$/, { en: "This photo's format isn't supported. Please pick another one (JPG / PNG)", "zh-TW": "這張照片的格式不支援，請換一張（JPG / PNG）", ms: "Format foto ini tidak disokong. Sila pilih foto lain (JPG / PNG)" }],
   [/^照片太大（上限 4MB）$/, { en: "Photo is too large (max 4 MB)", "zh-TW": "照片太大（上限 4MB）", ms: "Foto terlalu besar (maks 4 MB)" }],
   [/^请输入文字或选择照片$/, { en: "Write something or choose a photo", "zh-TW": "請輸入文字或選擇照片", ms: "Tulis sesuatu atau pilih foto" }],
   [/^内容不能为空$/, { en: "Can't be empty", "zh-TW": "內容不能為空", ms: "Tidak boleh kosong" }],
