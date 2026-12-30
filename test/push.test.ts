@@ -152,6 +152,22 @@ check(r5.due === 1, "晚了几分钟：15 分钟内还是会补送");
   }
 }
 
+// 多天的全天活动：每一天都提醒（30–31 → 29 号 9:00、30 号 9:00 各一次）
+{
+  const day0 = Date.UTC(2031, 0, 10) - 8 * 3600_000; // 吉隆坡 2031-01-10 00:00
+  await db.query(`INSERT INTO events (title, start, "end", all_day, calendar_id, reminders) VALUES ('multi', $1, $2, true, 1, '[{"n":1,"u":"day"}]')`, [new Date(day0).toISOString(), new Date(day0 + 86400_000).toISOString()]);
+  const nine1 = day0 - 15 * 3600_000, nine2 = nine1 + 86400_000; // 前一天 9:00、第一天 9:00
+  const a = await sendDueReminders("https://site.example/app/", nine1 - 30_000, { gapMs: 0 });
+  const b = await sendDueReminders("https://site.example/app/", nine2 - 30_000, { gapMs: 0 });
+  const rows = (await db.query("SELECT ps.start FROM push_sent ps JOIN events e ON e.id = ps.event_id WHERE e.title = 'multi' ORDER BY ps.start")).rows;
+  check(a.due >= 1 && b.due >= 1 && rows.length === 2, `多天活动：每一天都提醒（${rows.length} 次）`);
+  const owners = (await db.query("SELECT user_id FROM calendar_members WHERE calendar_id = 1 LIMIT 1")).rows;
+  if (owners[0]) {
+    const items = (await upcomingFor(owners[0].user_id, "zh", "https://site.example/app/", nine1 - 3600_000)).filter((x) => x.title === "multi");
+    check(items.length === 2 && items[0].at === nine1 && items[1].at === nine2 && items[0].key !== items[1].key, `Android：多天活动每一天各一个闹钟（${items.length} 个）`);
+  }
+}
+
 await db.end(); await server.shutdown();
 if (fails) { console.log(`❌ ${fails} 项没通过`); Deno.exit(1); }
 console.log("✅ 手机通知全部通过");
