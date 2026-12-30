@@ -531,14 +531,14 @@ export async function pushSubsForCalendar(calendarId: number) {
 /** 开始时间在这段时间内、还没删掉、有提醒的活动 */
 export async function eventsForReminders(from: string, to: string) {
   return (await sql`SELECT id, title, start, "end", all_day, remind, reminders, location, calendar_id, time_zone FROM events
-    WHERE deleted_at IS NULL AND calendar_id IS NOT NULL AND start >= ${from} AND start < ${to}
+    WHERE deleted_at IS NULL AND calendar_id IS NOT NULL AND (start >= ${from} OR (all_day AND "end" >= ${from})) AND start < ${to}
       AND (remind OR (reminders IS NOT NULL AND jsonb_array_length(reminders) > 0))`).map((r: any) => ({ ...r, start: iso(r.start), end: r.end ? iso(r.end) : null }));
 }
 /** 同上，只要这个人所在日历的活动（Android App 把这些提醒存在手机里） */
 export async function eventsForRemindersOfUser(userId: number, from: string, to: string) {
   return (await sql`SELECT e.id, e.title, e.start, e."end", e.all_day, e.remind, e.reminders, e.location, e.calendar_id, e.time_zone FROM events e
     JOIN calendar_members cm ON cm.calendar_id = e.calendar_id AND cm.user_id = ${userId}
-    WHERE e.deleted_at IS NULL AND e.start >= ${from} AND e.start < ${to}
+    WHERE e.deleted_at IS NULL AND (e.start >= ${from} OR (e.all_day AND e."end" >= ${from})) AND e.start < ${to}
       AND (e.remind OR (e.reminders IS NOT NULL AND jsonb_array_length(e.reminders) > 0))
     ORDER BY e.start LIMIT 2000`).map((r: any) => ({ ...r, start: iso(r.start), end: r.end ? iso(r.end) : null }));
 }
