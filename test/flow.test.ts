@@ -93,6 +93,9 @@ check("照片是原图（大小一样）", ok(r) && r.data.length === JPG.length
 const bad = new FormData(); bad.append("photos", new Blob(["hi"], { type: "text/plain" }), "a.txt");
 r = await call(O, "POST", `events/${e1}/posts`, bad);
 check("不是照片的档案 → 不会存成照片", r.status === 400 || photosOf(r.data).length === 1, r.status);
+const heic = new FormData(); heic.append("text", "有字也有照片"); heic.append("photos", new Blob(["xx"], { type: "image/heic" }), "a.heic");
+r = await call(O, "POST", `events/${e1}/posts`, heic);
+check("不支持的照片格式 → 告诉用户（不会回成功、照片默默不见）", r.status === 400 && /格式不支持|format/i.test(JSON.stringify(r.data)), { status: r.status, data: r.data });
 r = await call(O, "POST", `photos/${ph}/comments`, { body: "好看" });
 check("在照片留言", ok(r), r);
 r = await call(O, "GET", `photos/${ph}/comments`);

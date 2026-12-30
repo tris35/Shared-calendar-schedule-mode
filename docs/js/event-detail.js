@@ -239,13 +239,32 @@ function drawDetail() {
   // 寿星本人第一次打开：轻轻「叮」一声
   if (e.birthday_user_id && state.me && Number(e.birthday_user_id) === Number(state.me.id) && !e._bd) { e._bd = 1; setTimeout(() => chime("saved"), 500); }
 }
+/**
+ * 照片缩小成 JPG（最长边 1280，省照片空间）。
+ * 手机（尤其是 App 里选的照片）有时 createImageBitmap 打不开 → 改用 <img> 再试；
+ * 两种都打不开、原本的格式伺服器也不收 → 直接说「这张照片打不开」，不会默默把照片丢掉。
+ */
 async function shrink(file) {
+  if (!file || !file.size) throw new Error(t("photo_bad"));
+  const draw = async (src) => {
+    const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+    if (!w || !h) throw new Error("empty");
+    const s = Math.min(1, 1280 / Math.max(w, h));
+    const c = document.createElement("canvas"); c.width = Math.round(w * s); c.height = Math.round(h * s);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    const b = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.8));
+    if (!b || !b.size) throw new Error("empty");
+    return b;
+  };
+  try { return await draw(await createImageBitmap(file)); } catch {}
   try {
-    const bmp = await createImageBitmap(file);
-    const s = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)); // 照片缩小，省照片空间
-    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise((res) => c.toBlob((b) => res(b || file), "image/jpeg", 0.8));
-  } catch { return file; }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      return await draw(img);
+    } finally { URL.revokeObjectURL(url); }
+  } catch {}
+  if (["image/jpeg", "image/png", "image/gif", "image/webp"].includes(file.type) && file.size <= 4 * 1024 * 1024) return file;
+  throw new Error(t("photo_bad"));
 }
 function refreshCalendar() { if (state.page === "calendar") { (state.calView === "year" ? loadYear : loadMonth)(); } }
